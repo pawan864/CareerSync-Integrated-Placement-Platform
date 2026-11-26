@@ -177,7 +177,7 @@ const Login = () => {
                 if (res.success) {
                     const r = res.user?.role || 'student';
                     if (r === 'student') navigate('/student-dashboard');
-                    else if (r === 'recruiter') navigate('/employer');
+                    else if (r === 'recruiter') navigate('/recruiter-dashboard');
                     else if (r === 'faculty') navigate('/faculty-dashboard');
                     else if (r === 'admin') navigate('/admin-dashboard');
                     else if (r === 'tpo') navigate('/tpo-dashboard');
@@ -335,7 +335,7 @@ const Login = () => {
                         setTimeout(() => setDevOtp(''), 15000); // hide after 15s
                     }
                 } else if (res.success) {
-                    navigate(portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/employer' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/tpo-dashboard');
+                    navigate(portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/recruiter-dashboard' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/student-dashboard');
                 } else {
                     loginFailedRef.current = true;
                     turnstileTokenRef.current = '';
@@ -358,7 +358,7 @@ const Login = () => {
                     
                     // Wait 1.5s to show the green success state before redirecting
                     setTimeout(() => {
-                        window.location.href = portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/employer' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/tpo-dashboard';
+                        window.location.href = portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/recruiter-dashboard' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/student-dashboard';
                     }, 1500);
                 } else {
                     setIsVerifying(false);

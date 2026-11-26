@@ -295,9 +295,9 @@ const Navbar = () => {
                                         <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Opportunities</Link>
                                     </>
                                 )}
-                                {user.role === 'industry' && (
+                                {(user.role === 'industry' || user.role === 'recruiter') && (
                                     <>
-                                        <Link to="/employer" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Dashboard</Link>
+                                        <Link to="/recruiter-dashboard" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Recruiter Dashboard</Link>
                                         <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>All Postings</Link>
                                     </>
                                 )}
