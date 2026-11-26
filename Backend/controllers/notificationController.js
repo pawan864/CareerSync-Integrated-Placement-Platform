@@ -1,6 +1,6 @@
 const Notification = require('../models/Notification');
 
-const VALID_AUDIENCES = ['faculty', 'student', 'recruiter', 'tpo', 'home'];
+const VALID_AUDIENCES = ['faculty', 'student', 'recruiter', 'tpo', 'home', 'admin'];
 
 const normalizeAudience = (visibleTo) => {
     if (!visibleTo) return [...VALID_AUDIENCES];
@@ -104,12 +104,50 @@ exports.getNotifications = async (req, res) => {
 
         const filter = req.query.all === 'true' ? {} : { isActive: true };
 
-        // Support optional audience filtering (e.g. ?audience=student)
+        // Support audience filtering (e.g. ?audience=student or ?audience=admin)
         if (req.query.audience) {
             const aud = String(req.query.audience).toLowerCase().trim();
-            if (aud !== 'all' && VALID_AUDIENCES.includes(aud)) {
+            if (aud === 'admin') {
+                filter.$or = [
+                    { visibleTo: 'admin' },
+                    { visibleTo: 'home' },
+                    { visibleTo: { $exists: false } },
+                    { visibleTo: { $size: 0 } }
+                ];
+            } else if (aud === 'student') {
+                const studentOrConditions = [
+                    { visibleTo: 'student' },
+                    { visibleTo: 'home' },
+                    { visibleTo: { $exists: false } },
+                    { visibleTo: { $size: 0 } }
+                ];
+                
+                // If specific student email is provided, include notices matching their email OR notices with no recipient
+                if (req.query.email) {
+                    const cleanEmail = String(req.query.email).toLowerCase().trim();
+                    filter.$and = [
+                        { $or: studentOrConditions },
+                        {
+                            $or: [
+                                { recipientEmail: '' },
+                                { recipientEmail: { $exists: false } },
+                                { recipientEmail: cleanEmail }
+                            ]
+                        }
+                    ];
+                } else {
+                    filter.$or = studentOrConditions;
+                }
+            } else if (aud === 'home') {
+                filter.$or = [
+                    { visibleTo: 'home' },
+                    { visibleTo: { $exists: false } },
+                    { visibleTo: { $size: 0 } }
+                ];
+            } else if (VALID_AUDIENCES.includes(aud)) {
                 filter.$or = [
                     { visibleTo: aud },
+                    { visibleTo: 'home' },
                     { visibleTo: { $exists: false } },
                     { visibleTo: { $size: 0 } }
                 ];
@@ -252,5 +290,23 @@ exports.deleteNotification = async (req, res) => {
     } catch (error) {
         console.error('Error deleting notification:', error);
         res.status(500).json({ success: false, error: 'Server Error' });
+    }
+};
+
+// @desc    Mark a notification as read
+// @route   PATCH /api/notifications/:id/read
+// @access  Public / User
+exports.markAsRead = async (req, res) => {
+    try {
+        const { reader } = req.body;
+        const readerId = reader || 'read';
+        const notification = await Notification.findByIdAndUpdate(
+            req.params.id,
+            { $addToSet: { readBy: readerId } },
+            { new: true }
+        );
+        res.status(200).json({ success: true, data: notification });
+    } catch (error) {
+        res.status(500).json({ success: false, error: 'Server Error marking read' });
     }
 };

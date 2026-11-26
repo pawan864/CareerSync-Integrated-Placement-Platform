@@ -14,7 +14,7 @@ const NotificationSchema = new mongoose.Schema({
     },
     category: {
         type: String,
-        enum: ['drives', 'notices', 'events', 'academic'],
+        enum: ['drives', 'notices', 'events', 'academic', 'igrs', 'message'],
         default: 'notices'
     },
     sender: {
@@ -56,7 +56,21 @@ const NotificationSchema = new mongoose.Schema({
     },
     visibleTo: {
         type: [String],
-        default: ['faculty', 'student', 'recruiter', 'tpo', 'home']
+        default: ['faculty', 'student', 'recruiter', 'tpo', 'home', 'admin']
+    },
+    recipientEmail: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    targetTab: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    readBy: {
+        type: [String],
+        default: []
     },
     createdAt: {
         type: Date,

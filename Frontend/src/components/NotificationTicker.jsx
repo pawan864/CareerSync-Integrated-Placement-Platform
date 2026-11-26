@@ -53,7 +53,7 @@ const NotificationTicker = () => {
 
   const fetchNotices = async () => {
     try {
-      const res = await api.get('/notifications?all=true');
+      const res = await api.get('/notifications?audience=home');
       if (res.data && res.data.success && Array.isArray(res.data.data)) {
         setNotifications(res.data.data);
       }

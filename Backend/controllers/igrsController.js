@@ -6,7 +6,7 @@
  * Handles serial ticket allocation, user tracking, admin forwarding, and status updates.
  */
 const GrievanceTicket = require('../models/GrievanceTicket');
-// const Notification = require('../models/Notification');
+const Notification = require('../models/Notification');
 const User = require('../models/User');
 
 // @desc    Submit a new grievance ticket
@@ -66,7 +66,42 @@ exports.createTicket = async (req, res, next) => {
             }]
         });
 
-        // Grievances are managed internally in GrievanceTicket collection (not public circulars)
+        // Notify Admins in real-time
+        try {
+            await Notification.create({
+                title: `[IGRS #${ticket.ticketNumber}] New Grievance: ${subject.slice(0, 45)}`,
+                description: `${name} (${role.toUpperCase()}) submitted a new grievance. Tracking: ${ticketCode}. Category: ${category}`,
+                category: 'igrs',
+                sender: name,
+                senderRole: role.charAt(0).toUpperCase() + role.slice(1),
+                priority: priority === 'Urgent' || priority === 'High' ? 'high' : 'normal',
+                visibleTo: ['admin'],
+                targetTab: 'IGRS Grievance Redressal',
+                actionText: 'View in IGRS',
+                isTicker: false
+            });
+        } catch (errNotif) {
+            console.error('Error creating admin IGRS notification:', errNotif);
+        }
+
+        // Notify Student / Submitter
+        try {
+            await Notification.create({
+                title: `[IGRS #${ticket.ticketNumber}] Grievance Registered (#${ticket.ticketNumber})`,
+                description: `Your query regarding "${subject}" is registered under tracking ${ticketCode}. Status: Pending review.`,
+                category: 'igrs',
+                sender: 'IGRS Redressal Cell',
+                senderRole: 'Support Desk',
+                priority: 'normal',
+                recipientEmail: email ? email.toLowerCase().trim() : '',
+                visibleTo: ['student'],
+                targetTab: 'support',
+                actionText: 'Track Status',
+                isTicker: false
+            });
+        } catch (errNotif) {
+            console.error('Error creating student IGRS notification:', errNotif);
+        }
 
         res.status(201).json({
             success: true,
@@ -221,6 +256,25 @@ exports.forwardTicket = async (req, res, next) => {
 
         await ticket.save();
 
+        // Notify Student when ticket is forwarded
+        try {
+            await Notification.create({
+                title: `[IGRS #${ticket.ticketNumber}] Grievance Forwarded to Specialist`,
+                description: `Your grievance (${ticket.ticketCode}) has been forwarded to ${personName} (${personRole || department || 'Specialist'}) for resolution.${notes ? ' Note: ' + notes : ''}`,
+                category: 'igrs',
+                sender: 'IGRS Grievance Cell',
+                senderRole: 'Administration',
+                priority: 'high',
+                recipientEmail: ticket.email ? ticket.email.toLowerCase().trim() : '',
+                visibleTo: ['student'],
+                targetTab: 'support',
+                actionText: 'View Details',
+                isTicker: false
+            });
+        } catch (errNotif) {
+            console.error('Error sending forward notification:', errNotif);
+        }
+
         res.status(200).json({
             success: true,
             message: `Ticket ${ticket.ticketCode} forwarded to ${personName} successfully`,
@@ -265,6 +319,27 @@ exports.updateTicketStatus = async (req, res, next) => {
         });
 
         await ticket.save();
+
+        // Notify Student when ticket status is updated or resolved
+        try {
+            await Notification.create({
+                title: `[IGRS #${ticket.ticketNumber}] Status: ${status}`,
+                description: resolutionNotes 
+                    ? `Your grievance ${ticket.ticketCode} is marked "${status}". Note: ${resolutionNotes}`
+                    : `Grievance ticket ${ticket.ticketCode} has been updated to "${status}".`,
+                category: 'igrs',
+                sender: 'IGRS Grievance Cell',
+                senderRole: 'Administration',
+                priority: status === 'Resolved' || status === 'Closed' ? 'high' : 'normal',
+                recipientEmail: ticket.email ? ticket.email.toLowerCase().trim() : '',
+                visibleTo: ['student'],
+                targetTab: 'support',
+                actionText: 'View Details',
+                isTicker: false
+            });
+        } catch (errNotif) {
+            console.error('Error sending status notification:', errNotif);
+        }
 
         res.status(200).json({
             success: true,

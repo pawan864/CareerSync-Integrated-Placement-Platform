@@ -1,5 +1,5 @@
 import api from '../../services/api';
-import React, { useState, useEffect, useContext, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useContext, useMemo, useCallback, useRef } from 'react';
 import { AuthContext } from '../../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -7279,8 +7279,73 @@ const AdminDashboard = () => {
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState('Overview');
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
     const [adminVisibleItemIds, setAdminVisibleItemIds] = useState(null);
+
+    // Live Admin Notification Center
+    const [adminNotifs, setAdminNotifs] = useState([]);
+    const [adminReadIds, setAdminReadIds] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem('careersync_admin_read_notifs')) || [];
+        } catch {
+            return [];
+        }
+    });
+    const [isAdminNotifOpen, setIsAdminNotifOpen] = useState(false);
+    const adminNotifRef = useRef(null);
+
+    const fetchAdminNotifs = async () => {
+        try {
+            const res = await api.get('/notifications?audience=admin');
+            if (res.data?.success && Array.isArray(res.data.data)) {
+                setAdminNotifs(res.data.data);
+            }
+        } catch (err) {
+            console.error('Failed to fetch admin notifications:', err);
+        }
+    };
+
+    useEffect(() => {
+        fetchAdminNotifs();
+        const interval = setInterval(fetchAdminNotifs, 4000);
+        return () => clearInterval(interval);
+    }, []);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (adminNotifRef.current && !adminNotifRef.current.contains(event.target)) {
+                setIsAdminNotifOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const adminUnreadCount = adminNotifs.filter(n => !adminReadIds.includes(n._id)).length;
+
+    const markAllAdminNotifsRead = () => {
+        const allIds = adminNotifs.map(n => n._id);
+        const combined = Array.from(new Set([...adminReadIds, ...allIds]));
+        setAdminReadIds(combined);
+        try {
+            localStorage.setItem('careersync_admin_read_notifs', JSON.stringify(combined));
+        } catch {}
+    };
+
+    const handleAdminNotifClick = (notif) => {
+        if (!adminReadIds.includes(notif._id)) {
+            const updated = [...adminReadIds, notif._id];
+            setAdminReadIds(updated);
+            try {
+                localStorage.setItem('careersync_admin_read_notifs', JSON.stringify(updated));
+            } catch {}
+        }
+        setIsAdminNotifOpen(false);
+        if (notif.category === 'igrs' || (notif.title && notif.title.includes('IGRS')) || notif.targetTab === 'IGRS Grievance Redressal') {
+            setActiveTab('IGRS Grievance Redressal');
+        } else {
+            setActiveTab('Notifications');
+        }
+    };
 
     React.useEffect(() => {
         const fetchAdminNav = async () => {
@@ -7452,10 +7517,114 @@ const AdminDashboard = () => {
                                 className="pl-9 pr-4 py-2 bg-[#121212] border border-gray-800 rounded-full text-sm focus:outline-none focus:border-red-500/50 focus:ring-1 focus:ring-red-500/50 text-white placeholder-gray-600 transition-all w-32 md:w-64"
                             />
                         </div>
-                        <button className="relative p-2 text-gray-400 hover:text-white transition-colors">
-                            <Bell className="w-5 h-5" />
-                            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border border-[#0a0a0a]"></span>
-                        </button>
+                        {/* Admin Notification Center */}
+                        <div ref={adminNotifRef} className="relative">
+                            <button 
+                                onClick={() => setIsAdminNotifOpen(prev => !prev)}
+                                className="relative p-2 text-gray-400 hover:text-white transition-colors cursor-pointer rounded-lg hover:bg-gray-800"
+                                title="Admin Alerts & IGRS Grievances"
+                            >
+                                <Bell className="w-5 h-5" />
+                                {adminUnreadCount > 0 && (
+                                    <span className="absolute -top-1 -right-1 min-w-[18px] h-4.5 px-1 bg-red-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-[#0a0a0a] animate-pulse">
+                                        {adminUnreadCount > 9 ? '9+' : adminUnreadCount}
+                                    </span>
+                                )}
+                            </button>
+
+                            <AnimatePresence>
+                                {isAdminNotifOpen && (
+                                    <motion.div
+                                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                                        transition={{ duration: 0.15 }}
+                                        className="absolute top-full mt-3 right-0 w-[340px] sm:w-[420px] bg-[#141414] border border-gray-800 rounded-2xl shadow-2xl overflow-hidden z-50 text-white"
+                                    >
+                                        <div className="p-4 border-b border-gray-800 bg-[#1c1c1c] flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <Bell className="w-4 h-4 text-red-400" />
+                                                <h3 className="font-bold text-sm text-white">Admin Command Alerts</h3>
+                                                {adminUnreadCount > 0 && (
+                                                    <span className="text-[10px] bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-0.5 rounded-full font-bold">
+                                                        {adminUnreadCount} new
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {adminUnreadCount > 0 && (
+                                                <button
+                                                    onClick={markAllAdminNotifsRead}
+                                                    className="text-xs text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
+                                                >
+                                                    <CheckCheck className="w-3.5 h-3.5" />
+                                                    <span>Mark all read</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="max-h-[360px] overflow-y-auto divide-y divide-gray-800/60 slim-scrollbar">
+                                            {adminNotifs.length === 0 ? (
+                                                <div className="py-12 px-4 text-center text-gray-500">
+                                                    <Bell className="w-8 h-8 mx-auto mb-2 text-gray-600 stroke-1" />
+                                                    <p className="text-xs">No alerts right now</p>
+                                                    <p className="text-[11px] text-gray-600 mt-0.5">IGRS grievances from students/faculty will pop up here.</p>
+                                                </div>
+                                            ) : (
+                                                adminNotifs.map(notif => {
+                                                    const isRead = adminReadIds.includes(notif._id);
+                                                    const isIgrs = notif.category === 'igrs' || (notif.title && notif.title.includes('IGRS'));
+                                                    return (
+                                                        <div
+                                                            key={notif._id}
+                                                            onClick={() => handleAdminNotifClick(notif)}
+                                                            className={`p-3.5 hover:bg-gray-800/60 transition-colors cursor-pointer flex gap-3 items-start ${!isRead ? 'bg-red-500/5' : 'bg-transparent'}`}
+                                                        >
+                                                            <div className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold ${
+                                                                isIgrs 
+                                                                    ? 'bg-red-500/10 text-red-400 border border-red-500/20' 
+                                                                    : 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                                                            }`}>
+                                                                {isIgrs ? <ShieldAlert className="w-4 h-4 text-red-400" /> : <Bell className="w-4 h-4 text-blue-400" />}
+                                                            </div>
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center justify-between gap-1 mb-0.5">
+                                                                    <div className="flex items-center gap-1.5 truncate">
+                                                                        <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                                                                            isIgrs ? 'bg-red-500/20 text-red-400' : 'bg-blue-500/20 text-blue-400'
+                                                                        }`}>
+                                                                            {isIgrs ? 'IGRS' : 'Notice'}
+                                                                        </span>
+                                                                        <span className="text-xs font-bold text-gray-200 truncate">
+                                                                            {notif.title}
+                                                                        </span>
+                                                                    </div>
+                                                                    {!isRead && (
+                                                                        <span className="w-2 h-2 rounded-full bg-red-500 shrink-0"></span>
+                                                                    )}
+                                                                </div>
+                                                                <p className="text-xs text-gray-400 line-clamp-2 leading-relaxed">
+                                                                    {notif.description}
+                                                                </p>
+                                                                <div className="flex items-center justify-between mt-1 text-[11px] text-gray-500">
+                                                                    <span>
+                                                                        {notif.createdAt ? new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
+                                                                    </span>
+                                                                    {isIgrs && (
+                                                                        <span className="text-red-400 font-semibold hover:underline">
+                                                                            Manage in IGRS →
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                        </div>
                         <div className="flex items-center space-x-3 pl-6 border-l border-gray-800">
                             <div className="text-right hidden md:block">
                                 <p className="text-sm font-bold text-white leading-none">Super Admin</p>

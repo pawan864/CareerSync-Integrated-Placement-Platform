@@ -4,7 +4,7 @@ import api from '../../services/api';
 
 import { 
     GraduationCap, LogOut, User, BookOpen, Briefcase, FileText, BrainCircuit, MessageSquare, Calendar, Home, ChevronRight,
-    Award, Users, Building2, Network, LayoutTemplate, Map, Bookmark, MailOpen, Settings, HelpCircle, Menu, X, ShieldAlert, AlertTriangle, RefreshCw, Power
+    Award, Users, Building2, Network, LayoutTemplate, Map, Bookmark, MailOpen, Settings, HelpCircle, Menu, X, ShieldAlert, AlertTriangle, RefreshCw, Power, Bell, CheckCheck, Clock
 } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -36,11 +36,46 @@ const StudentDashboard = () => {
     const [visibleItemIds, setVisibleItemIds] = useState(null);
     const [maintenanceInfo, setMaintenanceInfo] = useState({ isMaintenance: false, message: '' });
     const dropdownRef = useRef(null);
+    const notifRef = useRef(null);
+
+    // Live Notification Center State
+    const [notifications, setNotifications] = useState([]);
+    const [readNotifIds, setReadNotifIds] = useState(() => {
+        try {
+            const key = `careersync_notif_read_${user?.email || 'student'}`;
+            return JSON.parse(localStorage.getItem(key)) || [];
+        } catch {
+            return [];
+        }
+    });
+    const [isNotifOpen, setIsNotifOpen] = useState(false);
+    const [notifFilter, setNotifFilter] = useState('all');
+
+    const fetchNotifications = async () => {
+        try {
+            const emailParam = user?.email ? `&email=${encodeURIComponent(user.email)}` : '';
+            const res = await api.get(`/notifications?audience=student${emailParam}`);
+            if (res.data?.success && Array.isArray(res.data.data)) {
+                setNotifications(res.data.data);
+            }
+        } catch (err) {
+            console.error('Failed to fetch student notifications:', err);
+        }
+    };
+
+    useEffect(() => {
+        fetchNotifications();
+        const interval = setInterval(fetchNotifications, 4000);
+        return () => clearInterval(interval);
+    }, [user?.email]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
                 setIsDropdownOpen(false);
+            }
+            if (notifRef.current && !notifRef.current.contains(event.target)) {
+                setIsNotifOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
@@ -48,6 +83,62 @@ const StudentDashboard = () => {
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, []);
+
+    const markSingleNotifRead = (id) => {
+        if (!readNotifIds.includes(id)) {
+            const updated = [...readNotifIds, id];
+            setReadNotifIds(updated);
+            try {
+                localStorage.setItem(`careersync_notif_read_${user?.email || 'student'}`, JSON.stringify(updated));
+            } catch {}
+        }
+    };
+
+    const markAllNotifsRead = () => {
+        const allIds = notifications.map(n => n._id);
+        const combined = Array.from(new Set([...readNotifIds, ...allIds]));
+        setReadNotifIds(combined);
+        try {
+            localStorage.setItem(`careersync_notif_read_${user?.email || 'student'}`, JSON.stringify(combined));
+        } catch {}
+    };
+
+    const unreadNotifCount = notifications.filter(n => !readNotifIds.includes(n._id)).length;
+
+    const filteredNotifs = notifications.filter(n => {
+        if (notifFilter === 'igrs') {
+            return n.category === 'igrs' || (n.title && n.title.includes('IGRS'));
+        }
+        if (notifFilter === 'notices') {
+            return n.category !== 'igrs' && !(n.title && n.title.includes('IGRS'));
+        }
+        return true;
+    });
+
+    const formatNotifTime = (dateStr) => {
+        if (!dateStr) return 'Recent';
+        try {
+            const diff = (Date.now() - new Date(dateStr).getTime()) / 1000;
+            if (diff < 60) return 'Just now';
+            if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+            if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+            return new Date(dateStr).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+        } catch {
+            return 'Recent';
+        }
+    };
+
+    const handleNotifClick = (notif) => {
+        markSingleNotifRead(notif._id);
+        setIsNotifOpen(false);
+        if (notif.category === 'igrs' || notif.targetTab === 'support' || (notif.title && notif.title.includes('IGRS'))) {
+            setActiveTab('support');
+        } else if (notif.targetTab) {
+            setActiveTab(notif.targetTab);
+        } else if (notif.actionUrl && notif.actionUrl.startsWith('/')) {
+            navigate(notif.actionUrl);
+        }
+    };
 
     const fetchNav = async () => {
         try {
@@ -260,12 +351,159 @@ const StudentDashboard = () => {
                         </p>
                         </div>
                     </div>
-                    <div 
-                        ref={dropdownRef}
-                        className="flex items-center space-x-4 relative" 
-                        onMouseEnter={() => setIsDropdownOpen(true)} 
-                        onMouseLeave={() => setIsDropdownOpen(false)}
-                    >
+                    <div className="flex items-center space-x-3 sm:space-x-4">
+                        {/* Bell Icon Notification Button & Live Popup */}
+                        <div ref={notifRef} className="relative">
+                            <button
+                                onClick={() => setIsNotifOpen(prev => !prev)}
+                                className="relative p-2.5 rounded-full text-blue-900 bg-white/80 hover:bg-blue-50 border border-blue-200 shadow-xs transition-all cursor-pointer hover:shadow-md active:scale-95 flex items-center justify-center"
+                                title="Notifications & IGRS Alerts"
+                            >
+                                <Bell className="w-5 h-5 text-blue-900" />
+                                {unreadNotifCount > 0 && (
+                                    <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 bg-red-600 text-white text-[11px] font-bold rounded-full flex items-center justify-center ring-2 ring-white animate-pulse shadow-xs">
+                                        {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                                    </span>
+                                )}
+                            </button>
+
+                            {/* Dropdown Notification Drawer */}
+                            <AnimatePresence>
+                                {isNotifOpen && (
+                                    <motion.div
+                                        initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                        exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                                        transition={{ duration: 0.16 }}
+                                        className="absolute top-full mt-2 right-0 sm:-right-8 w-[330px] sm:w-[410px] bg-white rounded-2xl shadow-2xl border border-blue-100 overflow-hidden z-50 ring-1 ring-black/10"
+                                    >
+                                        {/* Header */}
+                                        <div className="p-4 border-b border-gray-100 bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-900 text-white flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <Bell className="w-4 h-4 text-amber-300" />
+                                                <h3 className="font-bold text-sm tracking-wide">Notifications</h3>
+                                                {unreadNotifCount > 0 && (
+                                                    <span className="text-[10px] bg-red-500 text-white px-2 py-0.5 rounded-full font-bold">
+                                                        {unreadNotifCount} new
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {unreadNotifCount > 0 && (
+                                                <button
+                                                    onClick={markAllNotifsRead}
+                                                    className="text-xs text-blue-200 hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
+                                                    title="Mark all as read"
+                                                >
+                                                    <CheckCheck className="w-3.5 h-3.5" />
+                                                    <span>Mark all read</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {/* Filter Tabs */}
+                                        <div className="flex items-center px-3 pt-2.5 pb-1.5 border-b border-gray-100 bg-gray-50/80 gap-1.5 text-xs">
+                                            <button
+                                                onClick={() => setNotifFilter('all')}
+                                                className={`px-3 py-1 rounded-md font-medium transition-all cursor-pointer ${notifFilter === 'all' ? 'bg-white text-blue-900 shadow-xs font-semibold' : 'text-gray-500 hover:text-gray-900'}`}
+                                            >
+                                                All ({notifications.length})
+                                            </button>
+                                            <button
+                                                onClick={() => setNotifFilter('igrs')}
+                                                className={`px-3 py-1 rounded-md font-medium transition-all cursor-pointer ${notifFilter === 'igrs' ? 'bg-white text-blue-900 shadow-xs font-semibold' : 'text-gray-500 hover:text-gray-900'}`}
+                                            >
+                                                IGRS ({notifications.filter(n => n.category === 'igrs' || (n.title && n.title.includes('IGRS'))).length})
+                                            </button>
+                                            <button
+                                                onClick={() => setNotifFilter('notices')}
+                                                className={`px-3 py-1 rounded-md font-medium transition-all cursor-pointer ${notifFilter === 'notices' ? 'bg-white text-blue-900 shadow-xs font-semibold' : 'text-gray-500 hover:text-gray-900'}`}
+                                            >
+                                                Notices
+                                            </button>
+                                        </div>
+
+                                        {/* List */}
+                                        <div className="max-h-[380px] overflow-y-auto divide-y divide-gray-100">
+                                            {filteredNotifs.length === 0 ? (
+                                                <div className="py-12 px-4 text-center text-gray-400">
+                                                    <Bell className="w-8 h-8 mx-auto mb-2 text-gray-300 stroke-1" />
+                                                    <p className="text-xs font-medium">No notifications in this tab</p>
+                                                    <p className="text-[11px] text-gray-400 mt-0.5">IGRS updates and campus circulars appear here.</p>
+                                                </div>
+                                            ) : (
+                                                filteredNotifs.map((item) => {
+                                                    const isRead = readNotifIds.includes(item._id);
+                                                    const isIgrs = item.category === 'igrs' || (item.title && item.title.includes('IGRS'));
+                                                    return (
+                                                        <div
+                                                            key={item._id}
+                                                            onClick={() => handleNotifClick(item)}
+                                                            className={`p-3.5 hover:bg-blue-50/60 transition-colors cursor-pointer flex gap-3 items-start relative ${!isRead ? 'bg-blue-50/40' : 'bg-white'}`}
+                                                        >
+                                                            {/* Category Icon */}
+                                                            <div className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold ${
+                                                                isIgrs 
+                                                                    ? 'bg-amber-100 text-amber-800 border border-amber-200' 
+                                                                    : item.category === 'drives'
+                                                                    ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                                                                    : item.category === 'message'
+                                                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                                                    : 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                                                            }`}>
+                                                                {isIgrs ? <ShieldAlert className="w-4 h-4 text-amber-700" /> : <Bell className="w-4 h-4 text-blue-700" />}
+                                                            </div>
+
+                                                            {/* Content */}
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center justify-between gap-1 mb-0.5">
+                                                                    <div className="flex items-center gap-1.5 truncate">
+                                                                        <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                                                                            isIgrs 
+                                                                                ? 'bg-amber-100 text-amber-800' 
+                                                                                : 'bg-blue-100 text-blue-800'
+                                                                        }`}>
+                                                                            {isIgrs ? 'IGRS' : item.category || 'Notice'}
+                                                                        </span>
+                                                                        <span className="text-xs font-bold text-gray-900 truncate">
+                                                                            {item.title}
+                                                                        </span>
+                                                                    </div>
+                                                                    {!isRead && (
+                                                                        <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0 ring-2 ring-white"></span>
+                                                                    )}
+                                                                </div>
+                                                                <p className="text-xs text-gray-600 line-clamp-2 leading-relaxed">
+                                                                    {item.description}
+                                                                </p>
+                                                                <div className="flex items-center justify-between mt-1.5 text-[11px] text-gray-400">
+                                                                    <span className="flex items-center gap-1">
+                                                                        <Clock className="w-3 h-3" />
+                                                                        {formatNotifTime(item.createdAt)}
+                                                                    </span>
+                                                                    {isIgrs && (
+                                                                        <span className="text-blue-600 font-semibold hover:underline">
+                                                                            View Ticket Status →
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                        </div>
+
+                        {/* Profile Dropdown */}
+                        <div 
+                            ref={dropdownRef}
+                            className="flex items-center space-x-3 relative" 
+                            onMouseEnter={() => setIsDropdownOpen(true)} 
+                            onMouseLeave={() => setIsDropdownOpen(false)}
+                        >
                         <div 
                             className="flex flex-col text-right mr-2 cursor-pointer select-none"
                             onClick={() => setIsDropdownOpen(prev => !prev)}
@@ -338,6 +576,7 @@ const StudentDashboard = () => {
                                 </motion.div>
                             )}
                         </AnimatePresence>
+                        </div>
                     </div>
                 </header>
 
