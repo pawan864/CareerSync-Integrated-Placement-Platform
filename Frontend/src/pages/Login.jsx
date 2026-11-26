@@ -61,7 +61,10 @@ const Login = () => {
     const [error, setError] = useState('');
     const [successMsg, setSuccessMsg] = useState('');
     const [turnstileToken, setTurnstileToken] = useState('');
+    const [turnstileKey, setTurnstileKey] = useState(0);
     const turnstileTokenRef = useRef(turnstileToken);
+    const loginFailedRef = useRef(false);
+
     useEffect(() => {
         turnstileTokenRef.current = turnstileToken;
     }, [turnstileToken]);
@@ -73,8 +76,20 @@ const Login = () => {
         try {
             if (typeof window !== 'undefined' && window.turnstile && turnstileRef.current) {
                 turnstileRef.current.reset();
+            } else {
+                setTurnstileKey(prev => prev + 1);
             }
-        } catch (e) {}
+        } catch (e) {
+            setTurnstileKey(prev => prev + 1);
+        }
+    };
+
+    const handleInputInteraction = () => {
+        if (error || loginFailedRef.current) {
+            setError('');
+            loginFailedRef.current = false;
+            resetTurnstile();
+        }
     };
     const [currentSlide, setCurrentSlide] = useState(0);
     const [showPassword, setShowPassword] = useState(false);
@@ -246,6 +261,7 @@ const Login = () => {
         if (!activeToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
             // Auto-wait up to 2.5 seconds for Turnstile to finish resolving after an error/reset
             setIsVerifying(true);
+            resetTurnstile();
             for (let i = 0; i < 25; i++) {
                 await new Promise(res => setTimeout(res, 100));
                 if (turnstileTokenRef.current) {
@@ -321,7 +337,9 @@ const Login = () => {
                 } else if (res.success) {
                     navigate(portal === 'Recruiter' ? '/employer' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/');
                 } else {
-                    resetTurnstile();
+                    loginFailedRef.current = true;
+                    turnstileTokenRef.current = '';
+                    setTurnstileToken('');
                     setError(res?.error || 'Invalid credentials');
                 }
             } else {
@@ -348,7 +366,9 @@ const Login = () => {
             }
         } catch (err) {
             setIsVerifying(false);
-            resetTurnstile();
+            loginFailedRef.current = true;
+            turnstileTokenRef.current = '';
+            setTurnstileToken('');
             console.error("API Error:", err);
             console.error("API Error Details:", err.response?.data?.error || err.response?.data || err.message);
             if (!err.response) {
@@ -632,7 +652,12 @@ const Login = () => {
                                                     className="w-full bg-transparent text-gray-800 md:text-gray-200 focus:outline-none text-sm placeholder-gray-500 md:placeholder-gray-400 autofill-student"
                                                     style={{ WebkitBoxShadow: (typeof window !== 'undefined' && window.innerWidth >= 768) ? '0 0 0px 1000px #1e1e24 inset' : undefined }}
                                                     value={email}
-                                                    onChange={(e) => setEmail(e.target.value)}
+                                                    onFocus={handleInputInteraction}
+                                                    onClick={handleInputInteraction}
+                                                    onChange={(e) => {
+                                                        handleInputInteraction();
+                                                        setEmail(e.target.value);
+                                                    }}
                                                 />
                                             </div>
 
@@ -645,7 +670,12 @@ const Login = () => {
                                                         className="w-full bg-transparent text-gray-800 md:text-gray-200 focus:outline-none text-sm pr-10 placeholder-gray-500 md:placeholder-gray-400 autofill-student"
                                                         style={{ WebkitBoxShadow: (typeof window !== 'undefined' && window.innerWidth >= 768) ? '0 0 0px 1000px #1e1e24 inset' : undefined }}
                                                         value={password}
-                                                        onChange={(e) => setPassword(e.target.value)}
+                                                        onFocus={handleInputInteraction}
+                                                        onClick={handleInputInteraction}
+                                                        onChange={(e) => {
+                                                            handleInputInteraction();
+                                                            setPassword(e.target.value);
+                                                        }}
                                                     />
                                                     <button
                                                         type="button"
@@ -693,6 +723,7 @@ const Login = () => {
 
                                             <div className="mt-4 flex justify-center w-full">
                                                 <Turnstile 
+                                                    key={turnstileKey}
                                                     ref={turnstileRef}
                                                     siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
                                                     onSuccess={(token) => {
@@ -855,7 +886,12 @@ const Login = () => {
                                                         placeholder="Enter email or ID"
                                                         className="w-full bg-transparent focus:outline-none text-sm text-gray-800 autofill-light"
                                                         value={email}
-                                                        onChange={(e) => setEmail(e.target.value)}
+                                                        onFocus={handleInputInteraction}
+                                                        onClick={handleInputInteraction}
+                                                        onChange={(e) => {
+                                                            handleInputInteraction();
+                                                            setEmail(e.target.value);
+                                                        }}
                                                     />
                                                 </div>
                                             </div>
@@ -874,7 +910,12 @@ const Login = () => {
                                                             placeholder="Enter password"
                                                             className="w-full bg-transparent focus:outline-none text-sm text-gray-800 autofill-light"
                                                             value={password}
-                                                            onChange={(e) => setPassword(e.target.value)}
+                                                            onFocus={handleInputInteraction}
+                                                            onClick={handleInputInteraction}
+                                                            onChange={(e) => {
+                                                                handleInputInteraction();
+                                                                setPassword(e.target.value);
+                                                            }}
                                                         />
                                                     </div>
                                                     <button
@@ -920,6 +961,7 @@ const Login = () => {
 
                                             <div className="mt-4 flex justify-center w-full">
                                                 <Turnstile 
+                                                    key={turnstileKey}
                                                     ref={turnstileRef}
                                                     siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
                                                     onSuccess={(token) => {
@@ -1125,7 +1167,12 @@ const Login = () => {
                                                     placeholder="Enter your corporate email"
                                                     className="w-full bg-transparent text-gray-900 focus:outline-none text-sm placeholder-gray-400 autofill-light"
                                                     value={email}
-                                                    onChange={(e) => setEmail(e.target.value)}
+                                                    onFocus={handleInputInteraction}
+                                                    onClick={handleInputInteraction}
+                                                    onChange={(e) => {
+                                                        handleInputInteraction();
+                                                        setEmail(e.target.value);
+                                                    }}
                                                 />
                                             </div>
                                         </div>
@@ -1140,7 +1187,12 @@ const Login = () => {
                                                     placeholder="Enter your password"
                                                     className="w-full bg-transparent text-gray-900 focus:outline-none text-sm placeholder-gray-400 autofill-light"
                                                     value={password}
-                                                    onChange={(e) => setPassword(e.target.value)}
+                                                    onFocus={handleInputInteraction}
+                                                    onClick={handleInputInteraction}
+                                                    onChange={(e) => {
+                                                        handleInputInteraction();
+                                                        setPassword(e.target.value);
+                                                    }}
                                                 />
                                                 <button
                                                     type="button"
@@ -1195,6 +1247,7 @@ const Login = () => {
 
                                         <div className="mt-4 flex justify-center w-full">
                                             <Turnstile 
+                                                key={turnstileKey}
                                                 ref={turnstileRef}
                                                 siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
                                                 onSuccess={(token) => {
@@ -1372,9 +1425,15 @@ const Login = () => {
                                             <input
                                                 type="text"
                                                 required
+                                                placeholder="e.g. tpo@college.edu or TPO ID"
                                                 className={`w-full px-4 py-2.5 bg-[#f0f4f8] border-transparent text-gray-900 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} focus:bg-white transition-colors text-sm placeholder-gray-400`}
                                                 value={email}
-                                                onChange={(e) => setEmail(e.target.value)}
+                                                onFocus={handleInputInteraction}
+                                                onClick={handleInputInteraction}
+                                                onChange={(e) => {
+                                                    handleInputInteraction();
+                                                    setEmail(e.target.value);
+                                                }}
                                             />
                                         </div>
 
@@ -1388,7 +1447,12 @@ const Login = () => {
                                                 placeholder="e.g. INST-2023"
                                                 className={`w-full px-4 py-2.5 bg-[#f0f4f8] border-transparent text-gray-900 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} focus:bg-white transition-colors text-sm placeholder-gray-400`}
                                                 value={institutionCode}
-                                                onChange={(e) => setInstitutionCode(e.target.value)}
+                                                onFocus={handleInputInteraction}
+                                                onClick={handleInputInteraction}
+                                                onChange={(e) => {
+                                                    handleInputInteraction();
+                                                    setInstitutionCode(e.target.value);
+                                                }}
                                             />
                                         </div>
 
@@ -1401,9 +1465,15 @@ const Login = () => {
                                                 <input
                                                     type={showPassword ? "text" : "password"}
                                                     required
+                                                    placeholder="Enter your password"
                                                     className="w-full bg-transparent text-gray-900 focus:outline-none text-sm placeholder-gray-400 autofill-light"
                                                     value={password}
-                                                    onChange={(e) => setPassword(e.target.value)}
+                                                    onFocus={handleInputInteraction}
+                                                    onClick={handleInputInteraction}
+                                                    onChange={(e) => {
+                                                        handleInputInteraction();
+                                                        setPassword(e.target.value);
+                                                    }}
                                                 />
                                                 <button
                                                     type="button"
@@ -1455,6 +1525,7 @@ const Login = () => {
 
                                         <div className="mt-4 flex justify-center w-full">
                                             <Turnstile 
+                                                key={turnstileKey}
                                                 ref={turnstileRef}
                                                 siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
                                                 onSuccess={(token) => {
@@ -1605,7 +1676,12 @@ const Login = () => {
                                                         placeholder="admin@careersync.com"
                                                         className="w-full bg-transparent text-gray-900 md:text-white focus:outline-none text-sm placeholder-gray-500 md:placeholder-gray-400 autofill-admin"
                                                         value={email}
-                                                        onChange={(e) => setEmail(e.target.value)}
+                                                        onFocus={handleInputInteraction}
+                                                        onClick={handleInputInteraction}
+                                                        onChange={(e) => {
+                                                            handleInputInteraction();
+                                                            setEmail(e.target.value);
+                                                        }}
                                                     />
                                                 </div>
                                             </div>
@@ -1624,7 +1700,12 @@ const Login = () => {
                                                             placeholder="Enter master password"
                                                             className="w-full bg-transparent text-gray-900 md:text-white focus:outline-none text-sm placeholder-gray-500 md:placeholder-gray-400 autofill-admin"
                                                             value={password}
-                                                            onChange={(e) => setPassword(e.target.value)}
+                                                            onFocus={handleInputInteraction}
+                                                            onClick={handleInputInteraction}
+                                                            onChange={(e) => {
+                                                                handleInputInteraction();
+                                                                setPassword(e.target.value);
+                                                            }}
                                                         />
                                                     </div>
                                                     <button type="button" onClick={() => setShowPassword(!showPassword)} className="text-gray-600 hover:text-gray-400 focus:outline-none ml-2">
@@ -1661,6 +1742,7 @@ const Login = () => {
 
                                             <div className="mt-4 flex justify-center w-full">
                                                 <Turnstile 
+                                                    key={turnstileKey}
                                                     ref={turnstileRef}
                                                     siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
                                                     onSuccess={(token) => {
