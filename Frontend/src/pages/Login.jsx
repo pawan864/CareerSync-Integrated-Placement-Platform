@@ -61,9 +61,14 @@ const Login = () => {
     const [error, setError] = useState('');
     const [successMsg, setSuccessMsg] = useState('');
     const [turnstileToken, setTurnstileToken] = useState('');
+    const turnstileTokenRef = useRef(turnstileToken);
+    useEffect(() => {
+        turnstileTokenRef.current = turnstileToken;
+    }, [turnstileToken]);
     const turnstileRef = useRef(null);
 
     const resetTurnstile = () => {
+        turnstileTokenRef.current = '';
         setTurnstileToken('');
         try {
             turnstileRef.current?.reset();
@@ -235,8 +240,22 @@ const Login = () => {
         e.preventDefault();
         setError('');
         
-        if (!turnstileToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
-            setError('Please complete the security check.');
+        let activeToken = turnstileTokenRef.current || turnstileToken;
+        if (!activeToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
+            // Auto-wait up to 2.5 seconds for Turnstile to finish resolving after an error/reset
+            setIsVerifying(true);
+            for (let i = 0; i < 25; i++) {
+                await new Promise(res => setTimeout(res, 100));
+                if (turnstileTokenRef.current) {
+                    activeToken = turnstileTokenRef.current;
+                    break;
+                }
+            }
+            setIsVerifying(false);
+        }
+        
+        if (!activeToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
+            setError('Please complete the security check below.');
             return;
         }
         
@@ -260,7 +279,7 @@ const Login = () => {
                     loginEmail = mappedEmail;
                 }
 
-                const res = await login({ email: loginEmail, password, institutionCode: institutionCode ? institutionCode.trim() : "", portal, turnstileToken });
+                const res = await login({ email: loginEmail, password, institutionCode: institutionCode ? institutionCode.trim() : "", portal, turnstileToken: activeToken });
                 if (res.success && res.userId) {
                     setUserId(res.userId);
                     setOtpSent(true);
@@ -648,6 +667,7 @@ const Login = () => {
                                                     ref={turnstileRef}
                                                     siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
                                                     onSuccess={(token) => {
+                                                        turnstileTokenRef.current = token;
                                                         setTurnstileToken(token);
                                                         setError('');
                                                     }}
@@ -874,6 +894,7 @@ const Login = () => {
                                                     ref={turnstileRef}
                                                     siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
                                                     onSuccess={(token) => {
+                                                        turnstileTokenRef.current = token;
                                                         setTurnstileToken(token);
                                                         setError('');
                                                     }}
@@ -1148,6 +1169,7 @@ const Login = () => {
                                                 ref={turnstileRef}
                                                 siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
                                                 onSuccess={(token) => {
+                                                    turnstileTokenRef.current = token;
                                                     setTurnstileToken(token);
                                                     setError('');
                                                 }}
@@ -1407,6 +1429,7 @@ const Login = () => {
                                                 ref={turnstileRef}
                                                 siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
                                                 onSuccess={(token) => {
+                                                    turnstileTokenRef.current = token;
                                                     setTurnstileToken(token);
                                                     setError('');
                                                 }}
@@ -1612,6 +1635,7 @@ const Login = () => {
                                                     ref={turnstileRef}
                                                     siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
                                                     onSuccess={(token) => {
+                                                        turnstileTokenRef.current = token;
                                                         setTurnstileToken(token);
                                                         setError('');
                                                     }}
