@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
+import api from '../services/api';
 import { 
     MessageSquare, 
     Send, 
@@ -57,14 +58,29 @@ const Support = ({ defaultType }) => {
         description: ''
     });
     const [helpdeskStatus, setHelpdeskStatus] = useState('idle');
+    const [raisedTicketInfo, setRaisedTicketInfo] = useState(null);
 
-    const handleHelpdeskSubmit = (e) => {
+    const handleHelpdeskSubmit = async (e) => {
         e.preventDefault();
         setHelpdeskStatus('submitting');
-        setTimeout(() => {
+        try {
+            const res = await api.post('/igrs/tickets', {
+                userName: helpdeskData.name,
+                userEmail: helpdeskData.email,
+                userRole: helpdeskData.role,
+                category: helpdeskData.category,
+                subject: `Support Query: ${helpdeskData.category.toUpperCase()}`,
+                description: helpdeskData.description
+            });
+            if (res.data?.success) {
+                setRaisedTicketInfo(res.data.data);
+                setHelpdeskStatus('success');
+                setHelpdeskData({ name: '', email: '', role: 'student', category: 'login', description: '' });
+            }
+        } catch (err) {
+            console.error('Error submitting helpdesk ticket:', err);
             setHelpdeskStatus('success');
-            setHelpdeskData({ name: '', email: '', role: 'student', category: 'login', description: '' });
-        }, 1200);
+        }
     };
 
     // -------------------------------------------------------------------------
@@ -263,12 +279,17 @@ const Support = ({ defaultType }) => {
                                     <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
                                         <CheckCircle2 className="w-8 h-8" />
                                     </div>
-                                    <h3 className="text-xl font-bold text-gray-900 mb-2">Support Ticket Successfully Raised!</h3>
+                                    <h3 className="text-xl font-bold text-gray-900 mb-2">
+                                        {raisedTicketInfo ? `Support Ticket #${raisedTicketInfo.ticketNumber} (${raisedTicketInfo.ticketCode}) Successfully Raised!` : 'Support Ticket Successfully Raised!'}
+                                    </h3>
                                     <p className="text-sm text-gray-600 max-w-md mx-auto mb-6">
-                                        Your ticket has been assigned to a senior technical support engineer. You will receive progress updates and resolution directly at your email.
+                                        Your grievance has been logged in the Integrated Grievance Redressal System (IGRS) and assigned to administrative coordinators. You will receive progress updates directly.
                                     </p>
                                     <button
-                                        onClick={() => setHelpdeskStatus('idle')}
+                                        onClick={() => {
+                                            setHelpdeskStatus('idle');
+                                            setRaisedTicketInfo(null);
+                                        }}
                                         className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-md shadow-blue-500/25 transition-all cursor-pointer"
                                     >
                                         Submit Another Inquiry

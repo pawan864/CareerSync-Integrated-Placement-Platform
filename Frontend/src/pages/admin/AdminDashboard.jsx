@@ -4121,6 +4121,638 @@ const AIEngineModule = () => (
     </div>
 );
 
+/* =========================================================================
+   IGRS: INTEGRATED GRIEVANCE REDRESSAL SYSTEM MODULE
+   ========================================================================= */
+const IgrsModule = () => {
+    const [tickets, setTickets] = React.useState([]);
+    const [stats, setStats] = React.useState({
+        totalCount: 0,
+        pendingCount: 0,
+        underReviewCount: 0,
+        forwardedCount: 0,
+        resolvedCount: 0,
+        breakdown: { studentCount: 0, facultyCount: 0, recruiterCount: 0 }
+    });
+    const [loading, setLoading] = React.useState(true);
+    const [filterStatus, setFilterStatus] = React.useState('All');
+    const [filterRole, setFilterRole] = React.useState('All');
+    const [searchQuery, setSearchQuery] = React.useState('');
+
+    // Modals
+    const [forwardModalTicket, setForwardModalTicket] = React.useState(null);
+    const [forwardForm, setForwardForm] = React.useState({
+        personName: '',
+        personEmail: '',
+        personRole: 'TPO Placement Coordinator',
+        department: 'Placement Cell',
+        notes: ''
+    });
+    const [forwardLoading, setForwardLoading] = React.useState(false);
+
+    const [statusModalTicket, setStatusModalTicket] = React.useState(null);
+    const [statusForm, setStatusForm] = React.useState({
+        status: 'Resolved',
+        resolutionNotes: '',
+        actionTaken: ''
+    });
+    const [statusLoading, setStatusLoading] = React.useState(false);
+
+    const [detailModalTicket, setDetailModalTicket] = React.useState(null);
+    const [actionMessage, setActionMessage] = React.useState({ text: '', type: '' });
+
+    const fetchTickets = async () => {
+        try {
+            setLoading(true);
+            const res = await api.get('/igrs/admin/tickets', {
+                params: {
+                    status: filterStatus,
+                    role: filterRole,
+                    search: searchQuery
+                }
+            });
+            if (res.data?.success) {
+                setTickets(res.data.data || []);
+                setStats(res.data.stats || {
+                    totalCount: 0,
+                    pendingCount: 0,
+                    underReviewCount: 0,
+                    forwardedCount: 0,
+                    resolvedCount: 0,
+                    breakdown: { studentCount: 0, facultyCount: 0, recruiterCount: 0 }
+                });
+            }
+        } catch (err) {
+            console.error('Error fetching admin IGRS tickets:', err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    React.useEffect(() => {
+        fetchTickets();
+    }, [filterStatus, filterRole]);
+
+    const handleSearchSubmit = (e) => {
+        e.preventDefault();
+        fetchTickets();
+    };
+
+    const handleForwardSubmit = async (e) => {
+        e.preventDefault();
+        if (!forwardModalTicket || !forwardForm.personName) return;
+        setForwardLoading(true);
+        try {
+            const res = await api.patch(`/igrs/admin/tickets/${forwardModalTicket._id}/forward`, forwardForm);
+            if (res.data?.success) {
+                setActionMessage({ text: `Ticket ${forwardModalTicket.ticketCode} forwarded to ${forwardForm.personName} successfully.`, type: 'success' });
+                setForwardModalTicket(null);
+                setForwardForm({ personName: '', personEmail: '', personRole: 'TPO Placement Coordinator', department: 'Placement Cell', notes: '' });
+                fetchTickets();
+            }
+        } catch (err) {
+            setActionMessage({ text: err.response?.data?.error || 'Failed to forward ticket.', type: 'error' });
+        } finally {
+            setForwardLoading(false);
+            setTimeout(() => setActionMessage({ text: '', type: '' }), 4000);
+        }
+    };
+
+    const handleStatusSubmit = async (e) => {
+        e.preventDefault();
+        if (!statusModalTicket) return;
+        setStatusLoading(true);
+        try {
+            const res = await api.patch(`/igrs/admin/tickets/${statusModalTicket._id}/status`, statusForm);
+            if (res.data?.success) {
+                setActionMessage({ text: `Ticket ${statusModalTicket.ticketCode} updated to ${statusForm.status}.`, type: 'success' });
+                setStatusModalTicket(null);
+                setStatusForm({ status: 'Resolved', resolutionNotes: '', actionTaken: '' });
+                fetchTickets();
+            }
+        } catch (err) {
+            setActionMessage({ text: err.response?.data?.error || 'Failed to update ticket status.', type: 'error' });
+        } finally {
+            setStatusLoading(false);
+            setTimeout(() => setActionMessage({ text: '', type: '' }), 4000);
+        }
+    };
+
+    const getStatusStyle = (status) => {
+        switch (status) {
+            case 'Resolved':
+            case 'Closed':
+                return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30';
+            case 'Forwarded':
+                return 'bg-blue-500/10 text-blue-400 border-blue-500/30';
+            case 'Under Review':
+                return 'bg-purple-500/10 text-purple-400 border-purple-500/30';
+            case 'Pending':
+            default:
+                return 'bg-amber-500/10 text-amber-400 border-amber-500/30';
+        }
+    };
+
+    const getRoleBadge = (role) => {
+        switch (role) {
+            case 'student':
+                return 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+            case 'faculty':
+                return 'bg-purple-500/15 text-purple-400 border-purple-500/30';
+            case 'recruiter':
+                return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+            default:
+                return 'bg-gray-500/15 text-gray-400 border-gray-500/30';
+        }
+    };
+
+    return (
+        <div className="space-y-6">
+            {/* Header banner */}
+            <div className="bg-[#121212]/90 backdrop-blur-md border border-gray-800/80 rounded-2xl p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/30 text-red-400 text-[11px] font-bold uppercase tracking-wider mb-2">
+                        <Layers className="w-3.5 h-3.5" />
+                        <span>Integrated Grievance Redressal System (IGRS)</span>
+                    </div>
+                    <h2 className="text-2xl font-bold text-white tracking-tight">Central Grievance Command Center</h2>
+                    <p className="text-gray-400 text-xs mt-1">
+                        Triage student, faculty, and recruiter queries with sequential tracking codes, multi-tier forwarding, and resolution workflows.
+                    </p>
+                </div>
+                <button
+                    onClick={fetchTickets}
+                    className="p-2.5 bg-white/5 hover:bg-white/10 text-gray-300 rounded-xl border border-gray-800 transition-colors flex items-center gap-2 text-xs font-semibold"
+                    title="Refresh Records"
+                >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                    <span>Sync Live</span>
+                </button>
+            </div>
+
+            {/* Notification alert */}
+            {actionMessage.text && (
+                <div className={`p-4 rounded-xl text-xs font-semibold border ${
+                    actionMessage.type === 'success' 
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' 
+                        : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                }`}>
+                    {actionMessage.text}
+                </div>
+            )}
+
+            {/* Summary KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div className="bg-[#121212]/80 border border-gray-800/80 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">Total IGRS Logged</span>
+                    <div className="text-2xl font-extrabold text-white">{stats.totalCount}</div>
+                    <span className="text-[10px] text-gray-400 mt-1 block">Across all platform roles</span>
+                </div>
+
+                <div className="bg-[#121212]/80 border border-amber-500/30 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block mb-1">Pending Action</span>
+                    <div className="text-2xl font-extrabold text-amber-400">{stats.pendingCount}</div>
+                    <span className="text-[10px] text-gray-400 mt-1 block">Awaiting triage</span>
+                </div>
+
+                <div className="bg-[#121212]/80 border border-purple-500/30 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-400 block mb-1">Under Review</span>
+                    <div className="text-2xl font-extrabold text-purple-400">{stats.underReviewCount}</div>
+                    <span className="text-[10px] text-gray-400 mt-1 block">Under examination</span>
+                </div>
+
+                <div className="bg-[#121212]/80 border border-blue-500/30 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400 block mb-1">Forwarded</span>
+                    <div className="text-2xl font-extrabold text-blue-400">{stats.forwardedCount}</div>
+                    <span className="text-[10px] text-gray-400 mt-1 block">Assigned to specialists</span>
+                </div>
+
+                <div className="bg-[#121212]/80 border border-emerald-500/30 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block mb-1">Resolved & Closed</span>
+                    <div className="text-2xl font-extrabold text-emerald-400">{stats.resolvedCount}</div>
+                    <span className="text-[10px] text-gray-400 mt-1 block">Resolution issued</span>
+                </div>
+            </div>
+
+            {/* Filter and Search controls */}
+            <div className="bg-[#121212]/80 border border-gray-800/80 rounded-2xl p-4 flex flex-col md:flex-row gap-4 justify-between items-center">
+                <form onSubmit={handleSearchSubmit} className="relative w-full md:w-80">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                    <input
+                        type="text"
+                        placeholder="Search ticket #, name, or subject..."
+                        value={searchQuery}
+                        onChange={e => setSearchQuery(e.target.value)}
+                        className="w-full bg-[#0a0a0a] border border-gray-800 text-gray-200 text-xs rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:border-red-500/60"
+                    />
+                </form>
+
+                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                    {/* Status filter pills */}
+                    <div className="flex bg-[#0a0a0a] border border-gray-800 rounded-xl p-1 overflow-x-auto max-w-full">
+                        {['All', 'Pending', 'Under Review', 'Forwarded', 'Resolved', 'Closed'].map(st => (
+                            <button
+                                key={st}
+                                onClick={() => setFilterStatus(st)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                                    filterStatus === st 
+                                        ? 'bg-red-500 text-white shadow-sm' 
+                                        : 'text-gray-400 hover:text-white'
+                                }`}
+                            >
+                                {st}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Role Filter */}
+                    <select
+                        value={filterRole}
+                        onChange={e => setFilterRole(e.target.value)}
+                        className="bg-[#0a0a0a] border border-gray-800 text-gray-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-red-500/60"
+                    >
+                        <option value="All">All Roles</option>
+                        <option value="student">Students ({stats.breakdown?.studentCount || 0})</option>
+                        <option value="faculty">Faculty ({stats.breakdown?.facultyCount || 0})</option>
+                        <option value="recruiter">Recruiters ({stats.breakdown?.recruiterCount || 0})</option>
+                    </select>
+                </div>
+            </div>
+
+            {/* Tickets Table */}
+            <div className="bg-[#121212]/80 border border-gray-800/80 rounded-2xl overflow-hidden shadow-xl">
+                {loading ? (
+                    <div className="p-16 text-center text-gray-400 space-y-3">
+                        <div className="animate-spin w-8 h-8 border-4 border-red-500 border-t-transparent rounded-full mx-auto"></div>
+                        <p className="text-xs">Fetching grievance tickets from database...</p>
+                    </div>
+                ) : tickets.length === 0 ? (
+                    <div className="p-16 text-center text-gray-500">
+                        <Layers className="w-12 h-12 text-gray-600 mx-auto mb-3" />
+                        <h4 className="text-base font-bold text-gray-300">No grievance tickets match your query</h4>
+                        <p className="text-xs text-gray-500 mt-1">Adjust your filters or search keywords.</p>
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr className="border-b border-gray-800 bg-[#0a0a0a]/60 text-gray-400 uppercase tracking-wider font-bold text-[10px]">
+                                    <th className="py-4 pl-6">Serial Ref #</th>
+                                    <th className="py-4 px-4">User Details</th>
+                                    <th className="py-4 px-4">Subject & Category</th>
+                                    <th className="py-4 px-4">Priority</th>
+                                    <th className="py-4 px-4">Current Status</th>
+                                    <th className="py-4 px-4">Forwarded To</th>
+                                    <th className="py-4 pr-6 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-800/60 text-gray-300">
+                                {tickets.map(ticket => (
+                                    <tr key={ticket._id} className="hover:bg-white/[0.02] transition-colors">
+                                        <td className="py-4 pl-6 font-mono font-bold text-white whitespace-nowrap">
+                                            <span className="px-2.5 py-1 rounded bg-red-500/10 border border-red-500/30 text-red-400">
+                                                #{ticket.ticketNumber} ({ticket.ticketCode})
+                                            </span>
+                                        </td>
+                                        <td className="py-4 px-4">
+                                            <div className="font-semibold text-white">{ticket.userName}</div>
+                                            <div className="text-[11px] text-gray-400">{ticket.userEmail}</div>
+                                            <span className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getRoleBadge(ticket.userRole)}`}>
+                                                {ticket.userRole}
+                                            </span>
+                                        </td>
+                                        <td className="py-4 px-4 max-w-xs">
+                                            <div className="font-semibold text-gray-200 truncate">{ticket.subject}</div>
+                                            <div className="text-[11px] text-gray-500 mt-0.5">{ticket.category}</div>
+                                        </td>
+                                        <td className="py-4 px-4 whitespace-nowrap">
+                                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                                ticket.priority === 'Urgent' 
+                                                    ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' 
+                                                    : ticket.priority === 'High' 
+                                                    ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30' 
+                                                    : 'bg-gray-800 text-gray-300'
+                                            }`}>
+                                                {ticket.priority}
+                                            </span>
+                                        </td>
+                                        <td className="py-4 px-4 whitespace-nowrap">
+                                            <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${getStatusStyle(ticket.status)}`}>
+                                                {ticket.status}
+                                            </span>
+                                        </td>
+                                        <td className="py-4 px-4 text-[11px]">
+                                            {ticket.forwardedTo?.personName ? (
+                                                <div>
+                                                    <span className="font-semibold text-blue-400 block">{ticket.forwardedTo.personName}</span>
+                                                    <span className="text-gray-500">{ticket.forwardedTo.personRole || ticket.forwardedTo.department}</span>
+                                                </div>
+                                            ) : (
+                                                <span className="text-gray-500 italic">Not Assigned</span>
+                                            )}
+                                        </td>
+                                        <td className="py-4 pr-6 text-right whitespace-nowrap">
+                                            <div className="flex items-center justify-end gap-2">
+                                                <button
+                                                    onClick={() => {
+                                                        setForwardModalTicket(ticket);
+                                                        setForwardForm({
+                                                            personName: ticket.forwardedTo?.personName || '',
+                                                            personEmail: ticket.forwardedTo?.personEmail || '',
+                                                            personRole: ticket.forwardedTo?.personRole || 'TPO Placement Coordinator',
+                                                            department: ticket.forwardedTo?.department || 'Placement Cell',
+                                                            notes: ticket.forwardedTo?.notes || ''
+                                                        });
+                                                    }}
+                                                    className="px-2.5 py-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/30 font-semibold transition-colors"
+                                                    title="Forward Ticket to Specialist"
+                                                >
+                                                    Forward
+                                                </button>
+
+                                                <button
+                                                    onClick={() => {
+                                                        setStatusModalTicket(ticket);
+                                                        setStatusForm({
+                                                            status: ticket.status === 'Resolved' ? 'Resolved' : 'Resolved',
+                                                            resolutionNotes: ticket.resolution?.notes || '',
+                                                            actionTaken: ticket.resolution?.actionTaken || ''
+                                                        });
+                                                    }}
+                                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold transition-colors"
+                                                    title="Resolve or Change Status"
+                                                >
+                                                    Resolve
+                                                </button>
+
+                                                <button
+                                                    onClick={() => setDetailModalTicket(ticket)}
+                                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white border border-gray-800 transition-colors"
+                                                    title="View Full Details"
+                                                >
+                                                    <Eye className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
+            {/* FORWARD MODAL */}
+            {forwardModalTicket && (
+                <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-[#121212] border border-gray-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+                        <div className="flex justify-between items-start border-b border-gray-800 pb-3">
+                            <div>
+                                <span className="text-[10px] font-mono font-bold text-red-400 uppercase tracking-wider">
+                                    Forward Grievance #{forwardModalTicket.ticketNumber} ({forwardModalTicket.ticketCode})
+                                </span>
+                                <h3 className="text-base font-bold text-white mt-0.5">{forwardModalTicket.subject}</h3>
+                            </div>
+                            <button onClick={() => setForwardModalTicket(null)} className="text-gray-400 hover:text-white">✕</button>
+                        </div>
+
+                        <form onSubmit={handleForwardSubmit} className="space-y-3.5 text-xs font-semibold text-gray-300">
+                            <div>
+                                <label className="block mb-1 text-gray-400">Forward To Person / Specialist Name *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="e.g. Dr. Rajesh Kumar or Placement Lead"
+                                    value={forwardForm.personName}
+                                    onChange={e => setForwardForm({ ...forwardForm, personName: e.target.value })}
+                                    className="w-full bg-[#0a0a0a] border border-gray-800 rounded-xl p-2.5 text-white font-normal focus:outline-none focus:border-red-500/60"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block mb-1 text-gray-400">Official Email</label>
+                                    <input
+                                        type="email"
+                                        placeholder="e.g. rajesh@careersync.edu"
+                                        value={forwardForm.personEmail}
+                                        onChange={e => setForwardForm({ ...forwardForm, personEmail: e.target.value })}
+                                        className="w-full bg-[#0a0a0a] border border-gray-800 rounded-xl p-2.5 text-white font-normal focus:outline-none focus:border-red-500/60"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block mb-1 text-gray-400">Designation / Role</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. HOD CSE or TPO Coordinator"
+                                        value={forwardForm.personRole}
+                                        onChange={e => setForwardForm({ ...forwardForm, personRole: e.target.value })}
+                                        className="w-full bg-[#0a0a0a] border border-gray-800 rounded-xl p-2.5 text-white font-normal focus:outline-none focus:border-red-500/60"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block mb-1 text-gray-400">Department / Cell</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. Placement Cell or Academic Grievance Cell"
+                                    value={forwardForm.department}
+                                    onChange={e => setForwardForm({ ...forwardForm, department: e.target.value })}
+                                    className="w-full bg-[#0a0a0a] border border-gray-800 rounded-xl p-2.5 text-white font-normal focus:outline-none focus:border-red-500/60"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block mb-1 text-gray-400">Instructions / Forwarding Notes</label>
+                                <textarea
+                                    rows="3"
+                                    placeholder="Add any specific instructions or actions required from the specialist..."
+                                    value={forwardForm.notes}
+                                    onChange={e => setForwardForm({ ...forwardForm, notes: e.target.value })}
+                                    className="w-full bg-[#0a0a0a] border border-gray-800 rounded-xl p-2.5 text-white font-normal focus:outline-none focus:border-red-500/60"
+                                />
+                            </div>
+
+                            <div className="flex justify-end gap-2 pt-2 border-t border-gray-800">
+                                <button
+                                    type="button"
+                                    onClick={() => setForwardModalTicket(null)}
+                                    className="px-4 py-2 bg-white/5 hover:bg-white/10 text-gray-300 rounded-xl font-semibold"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={forwardLoading}
+                                    className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-md disabled:opacity-50"
+                                >
+                                    {forwardLoading ? 'Forwarding...' : 'Confirm Forwarding'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* RESOLVE / UPDATE STATUS MODAL */}
+            {statusModalTicket && (
+                <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-[#121212] border border-gray-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+                        <div className="flex justify-between items-start border-b border-gray-800 pb-3">
+                            <div>
+                                <span className="text-[10px] font-mono font-bold text-emerald-400 uppercase tracking-wider">
+                                    Update Grievance #{statusModalTicket.ticketNumber} ({statusModalTicket.ticketCode})
+                                </span>
+                                <h3 className="text-base font-bold text-white mt-0.5">{statusModalTicket.subject}</h3>
+                            </div>
+                            <button onClick={() => setStatusModalTicket(null)} className="text-gray-400 hover:text-white">✕</button>
+                        </div>
+
+                        <form onSubmit={handleStatusSubmit} className="space-y-3.5 text-xs font-semibold text-gray-300">
+                            <div>
+                                <label className="block mb-1 text-gray-400">Target Grievance Status *</label>
+                                <select
+                                    value={statusForm.status}
+                                    onChange={e => setStatusForm({ ...statusForm, status: e.target.value })}
+                                    className="w-full bg-[#0a0a0a] border border-gray-800 rounded-xl p-2.5 text-white font-normal focus:outline-none focus:border-emerald-500/60"
+                                >
+                                    <option value="Under Review">Under Review</option>
+                                    <option value="Forwarded">Forwarded</option>
+                                    <option value="Resolved">Resolved (Resolution Approved)</option>
+                                    <option value="Closed">Closed</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block mb-1 text-gray-400">Official Resolution Notes / Reply to User *</label>
+                                <textarea
+                                    rows="4"
+                                    required
+                                    placeholder="Explain how the issue was resolved or current findings (this will be directly visible to the student/user)..."
+                                    value={statusForm.resolutionNotes}
+                                    onChange={e => setStatusForm({ ...statusForm, resolutionNotes: e.target.value })}
+                                    className="w-full bg-[#0a0a0a] border border-gray-800 rounded-xl p-2.5 text-white font-normal focus:outline-none focus:border-emerald-500/60 leading-relaxed"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block mb-1 text-gray-400">Corrective Action Executed</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. Test slot rescheduled; profile verified; recruiter contacted"
+                                    value={statusForm.actionTaken}
+                                    onChange={e => setStatusForm({ ...statusForm, actionTaken: e.target.value })}
+                                    className="w-full bg-[#0a0a0a] border border-gray-800 rounded-xl p-2.5 text-white font-normal focus:outline-none focus:border-emerald-500/60"
+                                />
+                            </div>
+
+                            <div className="flex justify-end gap-2 pt-2 border-t border-gray-800">
+                                <button
+                                    type="button"
+                                    onClick={() => setStatusModalTicket(null)}
+                                    className="px-4 py-2 bg-white/5 hover:bg-white/10 text-gray-300 rounded-xl font-semibold"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={statusLoading}
+                                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold shadow-md disabled:opacity-50"
+                                >
+                                    {statusLoading ? 'Updating...' : 'Save Resolution'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* DETAIL & AUDIT MODAL */}
+            {detailModalTicket && (
+                <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-[#121212] border border-gray-800 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+                        <div className="flex justify-between items-start border-b border-gray-800 pb-3">
+                            <div>
+                                <span className="font-mono font-bold text-xs text-red-400 px-2 py-0.5 rounded bg-red-500/10 border border-red-500/30">
+                                    Serial #{detailModalTicket.ticketNumber} ({detailModalTicket.ticketCode})
+                                </span>
+                                <h3 className="text-lg font-bold text-white mt-2">{detailModalTicket.subject}</h3>
+                            </div>
+                            <button onClick={() => setDetailModalTicket(null)} className="text-gray-400 hover:text-white font-bold text-sm">✕</button>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-[#0a0a0a] p-3 rounded-xl border border-gray-800">
+                            <div>
+                                <span className="text-gray-500 block">User Name</span>
+                                <span className="text-white font-bold">{detailModalTicket.userName}</span>
+                            </div>
+                            <div>
+                                <span className="text-gray-500 block">Role</span>
+                                <span className="text-blue-400 font-bold uppercase">{detailModalTicket.userRole}</span>
+                            </div>
+                            <div>
+                                <span className="text-gray-500 block">Category</span>
+                                <span className="text-gray-300 font-semibold">{detailModalTicket.category}</span>
+                            </div>
+                            <div>
+                                <span className="text-gray-500 block">Logged On</span>
+                                <span className="text-gray-300 font-semibold">{new Date(detailModalTicket.createdAt).toLocaleDateString()}</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <span className="text-xs font-bold uppercase tracking-wider text-gray-500 block mb-1">Grievance Description</span>
+                            <div className="bg-[#0a0a0a] border border-gray-800 rounded-xl p-3.5 text-xs text-gray-300 leading-relaxed">
+                                {detailModalTicket.description}
+                            </div>
+                        </div>
+
+                        {detailModalTicket.forwardedTo?.personName && (
+                            <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl p-3.5 text-xs text-blue-300">
+                                <span className="font-bold text-white block mb-0.5">Assigned / Forwarded Specialist</span>
+                                <p><strong>{detailModalTicket.forwardedTo.personName}</strong> ({detailModalTicket.forwardedTo.personRole || detailModalTicket.forwardedTo.department})</p>
+                                {detailModalTicket.forwardedTo.notes && (
+                                    <p className="mt-1 text-gray-400 italic">Notes: "{detailModalTicket.forwardedTo.notes}"</p>
+                                )}
+                            </div>
+                        )}
+
+                        {detailModalTicket.resolution?.notes && (
+                            <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3.5 text-xs text-emerald-300">
+                                <span className="font-bold text-emerald-400 block mb-0.5">Official Administrative Resolution</span>
+                                <p>{detailModalTicket.resolution.notes}</p>
+                                {detailModalTicket.resolution.actionTaken && (
+                                    <p className="mt-1 text-emerald-400 font-semibold">Action: {detailModalTicket.resolution.actionTaken}</p>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Audit Timeline */}
+                        {detailModalTicket.timeline && detailModalTicket.timeline.length > 0 && (
+                            <div>
+                                <span className="text-xs font-bold uppercase tracking-wider text-gray-500 block mb-2">Audit Event Chronology</span>
+                                <div className="space-y-2 bg-[#0a0a0a] p-3 rounded-xl border border-gray-800 text-xs">
+                                    {detailModalTicket.timeline.map((ev, i) => (
+                                        <div key={i} className="flex items-start gap-2 border-b border-gray-800/40 pb-2 last:border-0 last:pb-0">
+                                            <div className="w-2 h-2 rounded-full bg-red-400 mt-1.5 shrink-0" />
+                                            <div>
+                                                <span className="font-bold text-white">{ev.action}</span>
+                                                <span className="text-gray-500 text-[11px] ml-2">{new Date(ev.timestamp).toLocaleString()} ({ev.updatedBy})</span>
+                                                {ev.notes && <p className="text-gray-400 text-[11px] mt-0.5">{ev.notes}</p>}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
 const FeedbackModule = () => (
     <div className="bg-[#121212]/80 backdrop-blur-md border border-gray-800/60 rounded-2xl p-6">
         <h3 className="text-lg font-bold text-white mb-6">UC-36/37/38: Feedback & Continuous Improvement</h3>
@@ -6673,6 +7305,7 @@ const AdminDashboard = () => {
     const defaultSidebarItems = [
         { name: 'Overview', icon: LayoutDashboard },
         { name: 'User Verification', icon: UserCheck },
+        { name: 'IGRS Grievance Redressal', icon: Layers },
         { name: 'Notifications', icon: Bell },
         { name: 'Content Moderation', icon: ShieldAlert },
         { name: 'Database Management', icon: Database },
@@ -6689,7 +7322,7 @@ const AdminDashboard = () => {
 
     const sidebarItems = defaultSidebarItems.filter(item => {
         if (!adminVisibleItemIds) return true;
-        if (item.name === 'Overview' || item.name === 'Access Control') return true;
+        if (item.name === 'Overview' || item.name === 'Access Control' || item.name === 'IGRS Grievance Redressal') return true;
         return adminVisibleItemIds.has(item.name);
     });
 
@@ -6699,6 +7332,8 @@ const AdminDashboard = () => {
                 return <OverviewModule onNavigate={setActiveTab} />;
             case 'User Verification':
                 return <VerificationModule />;
+            case 'IGRS Grievance Redressal':
+                return <IgrsModule />;
             case 'Notifications':
                 return <NotificationsModule />;
             case 'Content Moderation':
