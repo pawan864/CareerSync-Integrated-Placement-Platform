@@ -129,10 +129,16 @@ const NotificationTicker = () => {
 
   const currentTheme = themeStyles[tickerTheme] || themeStyles.indigo;
 
+  const isVisibleOnHome = (item) => {
+    if (!item?.visibleTo || !Array.isArray(item.visibleTo) || item.visibleTo.length === 0) return true;
+    return item.visibleTo.includes('home');
+  };
+
   const markAllAsRead = () => {
-    const allIds = notifications.map(n => n._id);
-    setReadIds(allIds);
-    localStorage.setItem('careersync_read_notices', JSON.stringify(allIds));
+    const allIds = notifications.filter(n => isVisibleOnHome(n) && n.isActive !== false).map(n => n._id);
+    const combined = Array.from(new Set([...readIds, ...allIds]));
+    setReadIds(combined);
+    localStorage.setItem('careersync_read_notices', JSON.stringify(combined));
   };
 
   const markSingleAsRead = (id) => {
@@ -143,7 +149,7 @@ const NotificationTicker = () => {
     }
   };
 
-  const unreadCount = notifications.filter(n => !readIds.includes(n._id)).length;
+  const unreadCount = notifications.filter(n => isVisibleOnHome(n) && n.isActive !== false && !readIds.includes(n._id)).length;
 
   const matchesHistoryDate = (itemDateStr) => {
     if (!itemDateStr || historyDateFilter === 'all') return true;
@@ -207,10 +213,6 @@ const NotificationTicker = () => {
     return true;
   };
 
-  const isVisibleOnHome = (item) => {
-    if (!item?.visibleTo || !Array.isArray(item.visibleTo) || item.visibleTo.length === 0) return true;
-    return item.visibleTo.includes('home');
-  };
 
   const filteredNotifications = notifications.filter(item => {
     if (!isVisibleOnHome(item)) return false;

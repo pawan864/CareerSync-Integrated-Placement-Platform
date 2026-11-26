@@ -69,16 +69,7 @@ exports.requestMentorshipSession = async (req, res, next) => {
 
         const { topic, message } = req.body;
 
-        // Post a notification in system
-        await Notification.create({
-            title: `New Mentorship Request from ${req.user.name}`,
-            description: `Student ${req.user.name} requested a mentorship session on: ${topic || 'Career Guidance'}. Note: ${message || 'No additional notes'}`,
-            category: 'notices',
-            sender: req.user.name,
-            senderRole: 'Student',
-            priority: 'high',
-            visibleTo: [mentor.role, 'student', 'faculty', 'admin']
-        });
+        // Session request logged successfully
 
         res.status(200).json({
             success: true,

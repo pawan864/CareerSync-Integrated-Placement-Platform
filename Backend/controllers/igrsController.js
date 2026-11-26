@@ -6,7 +6,7 @@
  * Handles serial ticket allocation, user tracking, admin forwarding, and status updates.
  */
 const GrievanceTicket = require('../models/GrievanceTicket');
-const Notification = require('../models/Notification');
+// const Notification = require('../models/Notification');
 const User = require('../models/User');
 
 // @desc    Submit a new grievance ticket
@@ -66,20 +66,7 @@ exports.createTicket = async (req, res, next) => {
             }]
         });
 
-        // Notify Admins in real-time
-        try {
-            await Notification.create({
-                title: `[IGRS ${ticketCode}] New ${category} Logged`,
-                description: `${name} (${role.toUpperCase()}) submitted grievance: "${subject}". Tracking Ref: ${ticketCode}`,
-                category: 'notices',
-                sender: name,
-                senderRole: role.charAt(0).toUpperCase() + role.slice(1),
-                priority: priority === 'Urgent' || priority === 'High' ? 'high' : 'normal',
-                visibleTo: ['admin']
-            });
-        } catch (notifErr) {
-            console.error('Notification creation error:', notifErr);
-        }
+        // Grievances are managed internally in GrievanceTicket collection (not public circulars)
 
         res.status(201).json({
             success: true,
