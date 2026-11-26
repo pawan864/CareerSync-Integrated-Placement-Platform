@@ -90,7 +90,12 @@ exports.register = async (req, res, next) => {
 exports.login = async (req, res, next) => {
     try {
         let { email, password, institutionCode, portal, turnstileToken } = req.body;
-        if (email) email = email.trim().toLowerCase();
+        if (email) {
+            email = email.trim().toLowerCase();
+            if (email.endsWith('@careersync')) {
+                email = email + '.com';
+            }
+        }
         if (institutionCode) institutionCode = institutionCode.trim();
 
         // Turnstile Verification
@@ -134,6 +139,7 @@ exports.login = async (req, res, next) => {
         const user = await User.findOne({
             $or: [
                 { email: email },
+                { email: email + '.com' },
                 { tpoId: email },
                 { studentId: email },
                 { facultyId: email }
@@ -160,8 +166,9 @@ exports.login = async (req, res, next) => {
         }
         if (portal === 'TPO' && institutionCode) {
             const userInstCode = (user.institutionCode || '').trim().toLowerCase();
+            const userTpoId = (user.tpoId || '').trim().toLowerCase();
             const inputInstCode = institutionCode.trim().toLowerCase();
-            if (userInstCode !== inputInstCode) {
+            if (userInstCode !== inputInstCode && userTpoId !== inputInstCode) {
                 return res.status(401).json({ success: false, error: 'Invalid Institution Code' });
             }
         }
