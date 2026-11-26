@@ -48,6 +48,7 @@ app.use('/api/events', require('./routes/eventRoutes'));
 app.use('/api/companies', require('./routes/companyRoutes'));
 app.use('/api/community', require('./routes/communityRoutes'));
 app.use('/api/igrs', require('./routes/igrsRoutes'));
+app.use('/api/tpo', require('./routes/tpoRoutes'));
 
 app.get('/', (req, res) => {
     res.send('API is running...');
