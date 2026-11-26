@@ -1,21 +1,38 @@
 import React, { useState, useEffect, useContext } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import { AuthContext } from '../context/AuthContext';
 import api from '../services/api';
 import {
     Users, Briefcase, CheckCircle2, TrendingUp, BarChart3, ShieldAlert,
     RefreshCw, Building2, Calendar, Award, AlertTriangle, XCircle,
     Send, Download, Search, Check, X, BookOpen, Layers,
-    Clock, ChevronRight, PieChart, Sparkles, Plus, GraduationCap
+    Clock, ChevronRight, PieChart, Sparkles, Plus, GraduationCap,
+    Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck
 } from 'lucide-react';
 
 const InstitutionDashboard = () => {
     const { logout, user } = useContext(AuthContext);
+    const navigate = useNavigate();
 
     // Active Tab Navigation (UC-25 to UC-28)
     const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'companies' | 'analytics' | 'readiness'
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [toastMessage, setToastMessage] = useState('');
+
+    const handleLogout = async () => {
+        await logout();
+        navigate('/login');
+    };
+
+    const sidebarItems = [
+        { id: 'overview', label: 'Placement Dashboard (UC-25)', icon: BarChart3 },
+        { id: 'companies', label: 'Company Management (UC-26)', icon: Building2 },
+        { id: 'analytics', label: 'Placement Analytics (UC-27)', icon: PieChart },
+        { id: 'readiness', label: 'Skill Readiness Index (UC-28)', icon: Award }
+    ];
 
     // Dashboard Data States
     const [overviewData, setOverviewData] = useState(null);
@@ -258,7 +275,17 @@ const InstitutionDashboard = () => {
     });
 
     return (
-        <div className="min-h-screen bg-[#f8fafc] text-gray-900 font-sans pb-16">
+        <div className="flex flex-col h-screen w-full max-w-[100vw] overflow-hidden bg-gray-50 font-sans">
+            {/* Maintenance Banner */}
+            {maintenanceInfo.isMaintenance && (
+                <div className="bg-amber-500 text-black font-semibold text-xs px-4 py-2 flex items-center justify-between z-50 shadow-md shrink-0">
+                    <div className="flex items-center space-x-2">
+                        <ShieldAlert className="w-4 h-4 shrink-0" />
+                        <span>MAINTENANCE MODE ACTIVE: TPO portal is currently undergoing scheduled maintenance.</span>
+                    </div>
+                </div>
+            )}
+
             {/* TOAST ALERT */}
             {toastMessage && (
                 <div className="fixed bottom-6 right-6 z-50 bg-[#0f172a] text-white px-5 py-3 rounded-xl shadow-2xl border border-blue-500/30 flex items-center space-x-3 text-sm animate-slide-up">
@@ -267,86 +294,149 @@ const InstitutionDashboard = () => {
                 </div>
             )}
 
-            {/* TOP INSTITUTIONAL BRANDING HEADER */}
-            <header className="bg-gradient-to-r from-[#0f172a] via-[#1e293b] to-[#1e3a8a] text-white shadow-lg sticky top-0 z-40 border-b border-gray-800">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                    <div className="flex items-center space-x-4">
-                        <div className="w-12 h-12 bg-blue-600/30 border border-blue-400/30 rounded-2xl flex items-center justify-center text-blue-400 font-extrabold text-2xl shadow-inner">
-                            <GraduationCap className="w-7 h-7" />
+            <div className="flex flex-1 overflow-hidden">
+                {/* SIDEBAR */}
+                <motion.div 
+                    initial={{ x: -280 }}
+                    animate={{ x: 0 }}
+                    className={`fixed md:relative w-64 h-full bg-[#1e3a8a] flex flex-col z-30 shadow-2xl transition-transform duration-300 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
+                >
+                    <div className="absolute inset-0 bg-gradient-to-b from-[#1e3a8a]/90 via-[#1e3a8a]/80 to-[#172554] z-0"></div>
+
+                    {/* Brand */}
+                    <div className="h-20 flex items-center px-6 border-b border-blue-900/50 relative z-10 bg-black/30 shadow-inner">
+                        <div className="w-8 h-8 bg-gradient-to-br from-amber-400 to-orange-500 rounded-lg flex items-center justify-center mr-3 shadow-[0_0_15px_rgba(245,158,11,0.4)]">
+                            <span className="text-white font-bold text-lg">C</span>
                         </div>
                         <div>
-                            <div className="flex items-center space-x-2">
-                                <h1 className="text-xl font-bold tracking-tight text-white">
-                                    {user?.college || 'Apex Institute of Engineering & Technology'}
-                                </h1>
-                                <span className="bg-blue-500/20 text-blue-300 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-blue-400/30">
-                                    Code: {user?.institutionCode || 'INST-2026'}
-                                </span>
-                            </div>
-                            <p className="text-xs text-gray-400 mt-0.5 flex items-center space-x-2">
-                                <span>TPO Administration Gateway</span>
-                                <span>•</span>
-                                <span className="text-blue-200">Officer: {user?.name || 'Head of Placement Cell'}</span>
-                            </p>
+                            <h2 className="text-xl font-bold tracking-tight text-white">Career<span className="text-amber-400">Sync</span></h2>
+                            <span className="text-[10px] uppercase tracking-widest text-blue-300 font-semibold">TPO Portal</span>
                         </div>
                     </div>
 
-                    <div className="flex items-center space-x-3">
-                        <button
-                            onClick={handleExportReport}
-                            className="px-3.5 py-2 bg-white/10 hover:bg-white/15 text-white border border-white/20 rounded-xl text-xs font-semibold flex items-center space-x-2 transition-all cursor-pointer shadow-sm active:scale-95"
-                        >
-                            <Download className="w-4 h-4 text-blue-300" />
-                            <span>Export Report</span>
-                        </button>
+                    {/* Institution Code badge */}
+                    <div className="px-5 py-3.5 border-b border-blue-900/40 relative z-10 bg-black/10">
+                        <p className="text-xs font-bold text-white truncate" title={user?.college || 'Apex Institute of Technology'}>
+                            {user?.college || 'Apex Institute of Technology'}
+                        </p>
+                        <div className="flex items-center space-x-1.5 mt-1.5">
+                            <span className="text-[10px] font-semibold text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded-md border border-amber-400/20">
+                                Code: {user?.institutionCode || 'INST-2026'}
+                            </span>
+                        </div>
+                    </div>
 
-                        <button
-                            onClick={loadAllData}
-                            disabled={refreshing}
-                            className="p-2 bg-white/10 hover:bg-white/15 text-white border border-white/20 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95"
-                            title="Refresh Data"
-                        >
-                            <RefreshCw className={`w-4 h-4 text-blue-300 ${refreshing ? 'animate-spin' : ''}`} />
-                        </button>
+                    {/* Navigation */}
+                    <nav className="flex-1 overflow-y-auto slim-scrollbar py-4 px-3 space-y-1 relative z-10">
+                        {sidebarItems.map(item => (
+                            <button
+                                key={item.id}
+                                onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
+                                className={`w-full flex items-center py-2.5 px-3 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 text-left cursor-pointer ${
+                                    activeTab === item.id
+                                        ? 'bg-white text-blue-900 shadow-md font-bold'
+                                        : 'text-blue-100 hover:bg-white/10 hover:text-white'
+                                }`}
+                            >
+                                <item.icon className={`w-4 h-4 mr-3 shrink-0 ${activeTab === item.id ? 'text-blue-600' : 'text-blue-200'}`} />
+                                <span className="truncate">{item.label}</span>
+                            </button>
+                        ))}
+                    </nav>
 
-                        <button
-                            onClick={logout}
-                            className="px-3.5 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/30 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                    {/* Officer Profile & Sign Out */}
+                    <div className="p-4 border-t border-blue-900/50 relative z-10 bg-black/20 space-y-3">
+                        <div className="flex items-center space-x-3">
+                            <div className="w-8 h-8 rounded-full bg-blue-500/30 border border-blue-400/40 flex items-center justify-center text-white font-bold text-xs shrink-0">
+                                {user?.name ? user.name.charAt(0).toUpperCase() : 'T'}
+                            </div>
+                            <div className="overflow-hidden">
+                                <p className="text-xs font-bold text-white truncate">{user?.name || 'Placement Officer'}</p>
+                                <p className="text-[10px] text-blue-300 truncate">Placement Cell Head</p>
+                            </div>
+                        </div>
+                        <button 
+                            onClick={handleLogout}
+                            className="w-full flex items-center justify-center py-2 px-3 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg transition-all duration-200 active:scale-95 text-xs font-semibold border border-red-500/20 hover:border-red-500 hover:shadow-[0_0_12px_rgba(239,68,68,0.4)] group cursor-pointer"
                         >
+                            <LogOut className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />
                             Sign Out
                         </button>
                     </div>
-                </div>
+                </motion.div>
 
-                {/* 4 CORE USE CASE TABS */}
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-2 flex space-x-1 border-t border-gray-800/80 pt-1 overflow-x-auto">
-                    {[
-                        { id: 'overview', label: 'Placement Dashboard (UC-25)', icon: BarChart3 },
-                        { id: 'companies', label: 'Company Management (UC-26)', icon: Building2 },
-                        { id: 'analytics', label: 'Placement Analytics (UC-27)', icon: PieChart },
-                        { id: 'readiness', label: 'Skill Readiness Index (UC-28)', icon: Award }
-                    ].map(tab => {
-                        const Icon = tab.icon;
-                        const isActive = activeTab === tab.id;
-                        return (
-                            <button
-                                key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
-                                className={`px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer border-b-2 ${
-                                    isActive
-                                        ? 'bg-white text-blue-900 border-blue-500 shadow-sm'
-                                        : 'text-gray-400 hover:text-gray-200 border-transparent hover:bg-white/5'
-                                }`}
+                {/* Mobile Overlay */}
+                {mobileMenuOpen && (
+                    <div 
+                        className="fixed inset-0 bg-black/50 z-20 md:hidden" 
+                        onClick={() => setMobileMenuOpen(false)}
+                    />
+                )}
+
+                {/* Main Content Area */}
+                <div className="flex-1 flex flex-col relative z-10 overflow-hidden bg-[#f8fafc]">
+                    {/* Top Bar */}
+                    <header className="h-16 md:h-20 bg-white border-b border-gray-200 flex items-center justify-between px-4 md:px-8 z-20 shadow-sm shrink-0">
+                        <div className="flex items-center space-x-3">
+                            <button 
+                                onClick={() => setMobileMenuOpen(true)} 
+                                className="md:hidden p-2 -ml-2 text-gray-500 hover:text-gray-800 rounded-lg hover:bg-gray-100 cursor-pointer"
                             >
-                                <Icon className={`w-4 h-4 ${isActive ? 'text-blue-600' : 'text-gray-400'}`} />
-                                <span>{tab.label}</span>
+                                <Menu className="w-6 h-6" />
                             </button>
-                        );
-                    })}
-                </div>
-            </header>
+                            <div>
+                                <h1 className="text-base md:text-xl font-bold text-gray-900 leading-tight">
+                                    {activeTab === 'overview' && 'Placement Dashboard (UC-25)'}
+                                    {activeTab === 'companies' && 'Company Management (UC-26)'}
+                                    {activeTab === 'analytics' && 'Placement Analytics (UC-27)'}
+                                    {activeTab === 'readiness' && 'Skill Readiness Index (UC-28)'}
+                                </h1>
+                                <p className="text-[11px] md:text-xs text-gray-500 hidden sm:block">
+                                    {activeTab === 'overview' && 'Real-time placement monitoring, drive schedule & student metrics'}
+                                    {activeTab === 'companies' && 'Verify recruiting companies & moderate job/internship opportunities'}
+                                    {activeTab === 'analytics' && 'Branch, company, conversion & salary distribution reports'}
+                                    {activeTab === 'readiness' && 'Formula-based readiness index & department skill gap analysis'}
+                                </p>
+                            </div>
+                        </div>
 
-            <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                        {/* Top Right Quick Actions */}
+                        <div className="flex items-center space-x-2 md:space-x-3">
+                            <button
+                                onClick={() => setShowScheduleModal(true)}
+                                className="px-3 py-1.5 md:px-4 md:py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+                            >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Schedule Drive</span>
+                            </button>
+                            <button
+                                onClick={() => setShowCommunicateModal(true)}
+                                className="px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer"
+                            >
+                                <Send className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Broadcast</span>
+                            </button>
+                            <button
+                                onClick={handleExportReport}
+                                className="p-2 md:px-3.5 md:py-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
+                                title="Export CSV Report"
+                            >
+                                <Download className="w-4 h-4 text-blue-600" />
+                                <span className="hidden md:inline">Export</span>
+                            </button>
+                            <button
+                                onClick={loadAllData}
+                                disabled={refreshing}
+                                className="p-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95"
+                                title="Refresh Data"
+                            >
+                                <RefreshCw className={`w-4 h-4 text-blue-600 ${refreshing ? 'animate-spin' : ''}`} />
+                            </button>
+                        </div>
+                    </header>
+
+                    {/* Scrollable Content Container */}
+                    <main className="flex-1 overflow-y-auto p-4 md:p-8 space-y-8 slim-scrollbar">
                 {/* ============================================================ */}
                 {/* UC-25: PLACEMENT DASHBOARD */}
                 {/* ============================================================ */}
@@ -1195,6 +1285,8 @@ const InstitutionDashboard = () => {
                     </div>
                 )}
             </main>
+        </div>
+    </div>
 
             {/* ============================================================ */}
             {/* MODAL 1: SCHEDULE CAMPUS DRIVE (UC-26) */}

@@ -301,10 +301,22 @@ const Navbar = () => {
                                         <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>All Postings</Link>
                                     </>
                                 )}
-                                {['faculty', 'tpo', 'admin'].includes(user.role) && (
+                                {user.role === 'faculty' && (
                                     <>
-                                        <Link to="/institution" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Analytics Dashboard</Link>
-                                        <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>View Opportunities</Link>
+                                        <Link to="/faculty-dashboard" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Faculty Dashboard</Link>
+                                        <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Opportunities</Link>
+                                    </>
+                                )}
+                                {user.role === 'tpo' && (
+                                    <>
+                                        <Link to="/tpo-dashboard" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>TPO Dashboard</Link>
+                                        <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Opportunities</Link>
+                                    </>
+                                )}
+                                {user.role === 'admin' && (
+                                    <>
+                                        <Link to="/admin-dashboard" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Admin Dashboard</Link>
+                                        <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Opportunities</Link>
                                     </>
                                 )}
                                 <span className="text-gray-500 text-sm hidden md:inline ml-4 border-l pl-4">

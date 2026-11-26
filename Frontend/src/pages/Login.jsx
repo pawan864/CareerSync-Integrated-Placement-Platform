@@ -180,7 +180,7 @@ const Login = () => {
                     else if (r === 'recruiter') navigate('/employer');
                     else if (r === 'faculty') navigate('/faculty-dashboard');
                     else if (r === 'admin') navigate('/admin-dashboard');
-                    else if (r === 'tpo') navigate('/institution');
+                    else if (r === 'tpo') navigate('/tpo-dashboard');
                     else navigate('/profile');
                 } else {
                     setError(res.error || 'Google authentication failed');
@@ -335,7 +335,7 @@ const Login = () => {
                         setTimeout(() => setDevOtp(''), 15000); // hide after 15s
                     }
                 } else if (res.success) {
-                    navigate(portal === 'Recruiter' ? '/employer' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/');
+                    navigate(portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/employer' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/tpo-dashboard');
                 } else {
                     loginFailedRef.current = true;
                     turnstileTokenRef.current = '';
@@ -358,7 +358,7 @@ const Login = () => {
                     
                     // Wait 1.5s to show the green success state before redirecting
                     setTimeout(() => {
-                        window.location.href = portal === 'Recruiter' ? '/employer' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/';
+                        window.location.href = portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/employer' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/tpo-dashboard';
                     }, 1500);
                 } else {
                     setIsVerifying(false);

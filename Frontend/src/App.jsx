@@ -29,7 +29,7 @@ import Footer from './components/Footer';
 
 const AppContent = () => {
   const location = useLocation();
-  const isAuthPage = location.pathname === '/login' || location.pathname === '/github/callback' || location.pathname === '/register' || location.pathname === '/forgot-password' || location.pathname === '/admin-login' || location.pathname === '/otp-verify' || location.pathname === '/student-dashboard' || location.pathname === '/admin-dashboard' || location.pathname === '/faculty-dashboard';
+  const isAuthPage = location.pathname === '/login' || location.pathname === '/github/callback' || location.pathname === '/register' || location.pathname === '/forgot-password' || location.pathname === '/admin-login' || location.pathname === '/otp-verify' || location.pathname === '/student-dashboard' || location.pathname === '/admin-dashboard' || location.pathname === '/faculty-dashboard' || location.pathname === '/tpo-dashboard' || location.pathname === '/institution';
   const showNav = !isAuthPage;
 
   return (
@@ -58,7 +58,7 @@ const AppContent = () => {
           <Route path="/employer" element={<EmployerDashboard />} />
           <Route path="/faculty-dashboard" element={<FacultyDashboard />} />
           <Route path="/student-dashboard" element={<StudentDashboard />} />
-
+          <Route path="/tpo-dashboard" element={<InstitutionDashboard />} />
           <Route path="/institution" element={<InstitutionDashboard />} />
         </Routes>
       </main>
