@@ -436,12 +436,20 @@ const InstitutionDashboard = () => {
                     </header>
 
                     {/* Scrollable Content Container */}
-                    <main className="flex-1 overflow-y-auto p-4 md:p-8 space-y-8 slim-scrollbar">
-                {/* ============================================================ */}
-                {/* UC-25: PLACEMENT DASHBOARD */}
-                {/* ============================================================ */}
-                {activeTab === 'overview' && (
-                    <div className="space-y-8 animate-fade-in">
+                    <main className="flex-1 overflow-y-auto p-4 md:p-8 space-y-8 slim-scrollbar relative">
+                        <AnimatePresence mode="wait">
+                            {/* ============================================================ */}
+                            {/* UC-25: PLACEMENT DASHBOARD */}
+                            {/* ============================================================ */}
+                            {activeTab === 'overview' && (
+                                <motion.div
+                                    key="overview"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-8"
+                                >
                         {/* Section Header */}
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
@@ -679,14 +687,21 @@ const InstitutionDashboard = () => {
                                 </table>
                             </div>
                         </div>
-                    </div>
-                )}
+                                </motion.div>
+                            )}
 
-                {/* ============================================================ */}
-                {/* UC-26: COMPANY MANAGEMENT */}
-                {/* ============================================================ */}
-                {activeTab === 'companies' && (
-                    <div className="space-y-8 animate-fade-in">
+                            {/* ============================================================ */}
+                            {/* UC-26: COMPANY MANAGEMENT */}
+                            {/* ============================================================ */}
+                            {activeTab === 'companies' && (
+                                <motion.div
+                                    key="companies"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-8"
+                                >
                         {/* Section Header */}
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
@@ -930,14 +945,21 @@ const InstitutionDashboard = () => {
                                 </table>
                             </div>
                         </div>
-                    </div>
-                )}
+                                </motion.div>
+                            )}
 
-                {/* ============================================================ */}
-                {/* UC-27: PLACEMENT ANALYTICS */}
-                {/* ============================================================ */}
-                {activeTab === 'analytics' && (
-                    <div className="space-y-8 animate-fade-in">
+                            {/* ============================================================ */}
+                            {/* UC-27: PLACEMENT ANALYTICS */}
+                            {/* ============================================================ */}
+                            {activeTab === 'analytics' && (
+                                <motion.div
+                                    key="analytics"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-8"
+                                >
                         {/* Section Header */}
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
@@ -1132,14 +1154,21 @@ const InstitutionDashboard = () => {
                                 ))}
                             </div>
                         </div>
-                    </div>
-                )}
+                                </motion.div>
+                            )}
 
-                {/* ============================================================ */}
-                {/* UC-28: SKILL READINESS INDEX (SRI) */}
-                {/* ============================================================ */}
-                {activeTab === 'readiness' && (
-                    <div className="space-y-8 animate-fade-in">
+                            {/* ============================================================ */}
+                            {/* UC-28: SKILL READINESS INDEX (SRI) */}
+                            {/* ============================================================ */}
+                            {activeTab === 'readiness' && (
+                                <motion.div
+                                    key="readiness"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-8"
+                                >
                         {/* Section Header */}
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
@@ -1282,181 +1311,208 @@ const InstitutionDashboard = () => {
                                 );
                             })}
                         </div>
-                    </div>
+                    </motion.div>
                 )}
-            </main>
-        </div>
-    </div>
+                        </AnimatePresence>
+                    </main>
+                </div>
+            </div>
 
             {/* ============================================================ */}
             {/* MODAL 1: SCHEDULE CAMPUS DRIVE (UC-26) */}
             {/* ============================================================ */}
-            {showScheduleModal && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-scale-up">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                            <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
-                                <Calendar className="w-5 h-5 text-blue-600" />
-                                <span>Schedule Recruitment Drive / Interview</span>
-                            </h3>
-                            <button onClick={() => setShowScheduleModal(false)} className="text-gray-400 hover:text-gray-600">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleScheduleDriveSubmit} className="space-y-3.5 text-xs">
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">Company / Recruiter Name</label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="e.g. Amazon Web Services, Google, Deloitte"
-                                    value={scheduleForm.company}
-                                    onChange={(e) => setScheduleForm({ ...scheduleForm, company: e.target.value })}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                />
+            <AnimatePresence>
+                {showScheduleModal && (
+                    <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div 
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <Calendar className="w-5 h-5 text-blue-600" />
+                                    <span>Schedule Recruitment Drive / Interview</span>
+                                </h3>
+                                <button onClick={() => setShowScheduleModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                                    <X className="w-5 h-5" />
+                                </button>
                             </div>
 
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">Drive Title / Role Profile</label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="e.g. Cloud Engineer Campus Placement Drive"
-                                    value={scheduleForm.title}
-                                    onChange={(e) => setScheduleForm({ ...scheduleForm, title: e.target.value })}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
+                            <form onSubmit={handleScheduleDriveSubmit} className="space-y-3.5 text-xs">
                                 <div>
-                                    <label className="block font-bold text-gray-700 mb-1">Date</label>
+                                    <label className="block font-bold text-gray-700 mb-1">Company / Recruiter Name</label>
                                     <input
-                                        type="date"
+                                        type="text"
                                         required
-                                        value={scheduleForm.eventDate}
-                                        onChange={(e) => setScheduleForm({ ...scheduleForm, eventDate: e.target.value })}
+                                        placeholder="e.g. Amazon Web Services, Google, Deloitte"
+                                        value={scheduleForm.company}
+                                        onChange={(e) => setScheduleForm({ ...scheduleForm, company: e.target.value })}
                                         className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                                     />
                                 </div>
+
                                 <div>
-                                    <label className="block font-bold text-gray-700 mb-1">Mode</label>
-                                    <select
-                                        value={scheduleForm.format}
-                                        onChange={(e) => setScheduleForm({ ...scheduleForm, format: e.target.value })}
+                                    <label className="block font-bold text-gray-700 mb-1">Drive Title / Role Profile</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="e.g. Cloud Engineer Campus Placement Drive"
+                                        value={scheduleForm.title}
+                                        onChange={(e) => setScheduleForm({ ...scheduleForm, title: e.target.value })}
                                         className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    >
-                                        <option value="In-Person">In-Person (On-Campus)</option>
-                                        <option value="Hybrid">Hybrid</option>
-                                        <option value="Online">Online / Virtual</option>
-                                    </select>
+                                    />
                                 </div>
-                            </div>
 
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">Venue / Location Details</label>
-                                <input
-                                    type="text"
-                                    placeholder="e.g. Auditorium Hall A or Google Meet link"
-                                    value={scheduleForm.location}
-                                    onChange={(e) => setScheduleForm({ ...scheduleForm, location: e.target.value })}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                />
-                            </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block font-bold text-gray-700 mb-1">Date</label>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={scheduleForm.eventDate}
+                                            onChange={(e) => setScheduleForm({ ...scheduleForm, eventDate: e.target.value })}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-gray-700 mb-1">Mode</label>
+                                        <select
+                                            value={scheduleForm.format}
+                                            onChange={(e) => setScheduleForm({ ...scheduleForm, format: e.target.value })}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        >
+                                            <option value="In-Person">In-Person (On-Campus)</option>
+                                            <option value="Hybrid">Hybrid</option>
+                                            <option value="Online">Online / Virtual</option>
+                                        </select>
+                                    </div>
+                                </div>
 
-                            <div className="pt-2 flex justify-end space-x-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowScheduleModal(false)}
-                                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm"
-                                >
-                                    Confirm Drive
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Venue / Location Details</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. Auditorium Hall A or Google Meet link"
+                                        value={scheduleForm.location}
+                                        onChange={(e) => setScheduleForm({ ...scheduleForm, location: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    />
+                                </div>
+
+                                <div className="pt-2 flex justify-end space-x-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowScheduleModal(false)}
+                                        className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 cursor-pointer"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm cursor-pointer"
+                                    >
+                                        Confirm Drive
+                                    </button>
+                                </div>
+                            </form>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             {/* ============================================================ */}
             {/* MODAL 2: COMMUNICATE WITH RECRUITERS (UC-26) */}
             {/* ============================================================ */}
-            {showCommunicateModal && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-scale-up">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                            <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
-                                <Send className="w-5 h-5 text-indigo-600" />
-                                <span>Broadcast Notice to Corporate Recruiters</span>
-                            </h3>
-                            <button onClick={() => setShowCommunicateModal(false)} className="text-gray-400 hover:text-gray-600">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleCommunicateSubmit} className="space-y-3.5 text-xs">
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">Subject / Header</label>
-                                <input
-                                    type="text"
-                                    required
-                                    placeholder="e.g. Guidelines for Upcoming Campus Placement Week 2026"
-                                    value={commForm.subject}
-                                    onChange={(e) => setCommForm({ ...commForm, subject: e.target.value })}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">Urgency Level</label>
-                                <select
-                                    value={commForm.urgency}
-                                    onChange={(e) => setCommForm({ ...commForm, urgency: e.target.value })}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                >
-                                    <option value="Normal">Normal Notification</option>
-                                    <option value="High">High Priority / Urgent Circular</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">Detailed Message / Circular Content</label>
-                                <textarea
-                                    rows="4"
-                                    required
-                                    placeholder="Type official communication, interview instructions, or student shortlists..."
-                                    value={commForm.message}
-                                    onChange={(e) => setCommForm({ ...commForm, message: e.target.value })}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                ></textarea>
-                            </div>
-
-                            <div className="pt-2 flex justify-end space-x-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowCommunicateModal(false)}
-                                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-sm"
-                                >
-                                    Dispatch Circular
+            <AnimatePresence>
+                {showCommunicateModal && (
+                    <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div 
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <Send className="w-5 h-5 text-indigo-600" />
+                                    <span>Broadcast Notice to Corporate Recruiters</span>
+                                </h3>
+                                <button onClick={() => setShowCommunicateModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                                    <X className="w-5 h-5" />
                                 </button>
                             </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+
+                            <form onSubmit={handleCommunicateSubmit} className="space-y-3.5 text-xs">
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Subject / Header</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="e.g. Guidelines for Upcoming Campus Placement Week 2026"
+                                        value={commForm.subject}
+                                        onChange={(e) => setCommForm({ ...commForm, subject: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Urgency Level</label>
+                                    <select
+                                        value={commForm.urgency}
+                                        onChange={(e) => setCommForm({ ...commForm, urgency: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                    >
+                                        <option value="Normal">Normal Notification</option>
+                                        <option value="High">High Priority / Urgent Circular</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Detailed Message / Circular Content</label>
+                                    <textarea
+                                        rows="4"
+                                        required
+                                        placeholder="Type official communication, interview instructions, or student shortlists..."
+                                        value={commForm.message}
+                                        onChange={(e) => setCommForm({ ...commForm, message: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                    ></textarea>
+                                </div>
+
+                                <div className="pt-2 flex justify-end space-x-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowCommunicateModal(false)}
+                                        className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 cursor-pointer"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-sm cursor-pointer"
+                                    >
+                                        Dispatch Circular
+                                    </button>
+                                </div>
+                            </form>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 };

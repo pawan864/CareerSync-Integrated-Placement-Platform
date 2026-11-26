@@ -248,6 +248,20 @@ const EmployerDashboard = () => {
         }
     };
 
+    const handleMentorSubmit = async (e) => {
+        e.preventDefault();
+        try {
+            const res = await api.post('/recruiter/mentorship/feedback', mentorForm);
+            if (res.data?.success) {
+                showToast('Milestone review and mentorship feedback submitted successfully!');
+                setShowMentorFeedbackModal(false);
+                loadAllRecruiterData();
+            }
+        } catch (err) {
+            showToast('Failed to submit mentorship review.');
+        }
+    };
+
     const handleShortlistCandidate = async (candidateId, newStatus) => {
         try {
             const res = await api.post('/recruiter/shortlist', { candidateId, status: newStatus });
@@ -473,13 +487,20 @@ const EmployerDashboard = () => {
                     </header>
 
                     {/* Scrollable Content Container */}
-                    <main className="flex-1 overflow-y-auto p-4 md:p-8 space-y-8 slim-scrollbar">
-
-                        {/* ============================================================ */}
-                        {/* 1. EXECUTIVE OVERVIEW & HIRING PIPELINE */}
-                        {/* ============================================================ */}
-                        {activeTab === 'overview' && (
-                            <div className="space-y-8 animate-fade-in">
+                    <main className="flex-1 overflow-y-auto p-4 md:p-8 space-y-8 slim-scrollbar relative">
+                        <AnimatePresence mode="wait">
+                            {/* ============================================================ */}
+                            {/* 1. EXECUTIVE OVERVIEW & HIRING PIPELINE */}
+                            {/* ============================================================ */}
+                            {activeTab === 'overview' && (
+                                <motion.div
+                                    key="overview"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-8"
+                                >
                                 {/* Top KPI Cards */}
                                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
                                     <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow">
@@ -648,14 +669,21 @@ const EmployerDashboard = () => {
                                         ))}
                                     </div>
                                 </div>
-                            </div>
-                        )}
+                                </motion.div>
+                            )}
 
-                        {/* ============================================================ */}
-                        {/* 2. COMPANY PROFILE & REGISTRATION (UC-15) */}
-                        {/* ============================================================ */}
-                        {activeTab === 'profile' && (
-                            <div className="space-y-6 animate-fade-in">
+                            {/* ============================================================ */}
+                            {/* 2. COMPANY PROFILE & REGISTRATION (UC-15) */}
+                            {/* ============================================================ */}
+                            {activeTab === 'profile' && (
+                                <motion.div
+                                    key="profile"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
                                 <div className="bg-white rounded-2xl border border-gray-200 p-6 md:p-8 shadow-sm">
                                     <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-gray-100 pb-6 gap-4">
                                         <div className="flex items-center space-x-4">
@@ -750,14 +778,21 @@ const EmployerDashboard = () => {
                                         </div>
                                     </div>
                                 </div>
-                            </div>
-                        )}
+                                </motion.div>
+                            )}
 
-                        {/* ============================================================ */}
-                        {/* 3. INDUSTRY SKILL REQUIREMENT MAPPING (UC-16) */}
-                        {/* ============================================================ */}
-                        {activeTab === 'skills' && (
-                            <div className="space-y-6 animate-fade-in">
+                            {/* ============================================================ */}
+                            {/* 3. INDUSTRY SKILL REQUIREMENT MAPPING (UC-16) */}
+                            {/* ============================================================ */}
+                            {activeTab === 'skills' && (
+                                <motion.div
+                                    key="skills"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div>
                                         <h2 className="text-xl font-extrabold text-gray-900">Industry Skill Requirement Mapping (UC-16)</h2>
@@ -818,14 +853,21 @@ const EmployerDashboard = () => {
                                         </div>
                                     ))}
                                 </div>
-                            </div>
-                        )}
+                                </motion.div>
+                            )}
 
-                        {/* ============================================================ */}
-                        {/* 4. OPPORTUNITIES HUB: JOBS & INTERNSHIPS (UC-17 & UC-18) */}
-                        {/* ============================================================ */}
-                        {activeTab === 'opportunities' && (
-                            <div className="space-y-6 animate-fade-in">
+                            {/* ============================================================ */}
+                            {/* 4. OPPORTUNITIES HUB: JOBS & INTERNSHIPS (UC-17 & UC-18) */}
+                            {/* ============================================================ */}
+                            {activeTab === 'opportunities' && (
+                                <motion.div
+                                    key="opportunities"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div>
                                         <h2 className="text-xl font-extrabold text-gray-900">Opportunities Hub (UC-17 & UC-18)</h2>
@@ -917,14 +959,21 @@ const EmployerDashboard = () => {
                                         </table>
                                     </div>
                                 </div>
-                            </div>
-                        )}
+                                </motion.div>
+                            )}
 
-                        {/* ============================================================ */}
-                        {/* 5. CANDIDATE DISCOVERY & SHORTLISTING (UC-19 & UC-20) */}
-                        {/* ============================================================ */}
-                        {activeTab === 'talent' && (
-                            <div className="space-y-6 animate-fade-in">
+                            {/* ============================================================ */}
+                            {/* 5. CANDIDATE DISCOVERY & SHORTLISTING (UC-19 & UC-20) */}
+                            {/* ============================================================ */}
+                            {activeTab === 'talent' && (
+                                <motion.div
+                                    key="talent"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div>
                                         <h2 className="text-xl font-extrabold text-gray-900">Candidate Discovery & Shortlisting (UC-19 & UC-20)</h2>
@@ -1047,46 +1096,61 @@ const EmployerDashboard = () => {
                                         </div>
                                     ))}
                                 </div>
-                            </div>
-                        )}
+                                </motion.div>
+                            )}
 
-                        {/* ============================================================ */}
-                        {/* 6. ACADEMIA–INDUSTRY COLLABORATION (UC-21 TO UC-24) */}
-                        {/* ============================================================ */}
-                        {activeTab === 'collaboration' && (
-                            <div className="space-y-6 animate-fade-in">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <div>
-                                        <h2 className="text-xl font-extrabold text-gray-900">Academia–Industry Collaboration Hub</h2>
-                                        <p className="text-xs text-gray-500">
-                                            Institutional partnerships, industry mentorship, real-world capstone problem statements, and curriculum advisory.
-                                        </p>
+                            {/* ============================================================ */}
+                            {/* 6. ACADEMIA–INDUSTRY COLLABORATION (UC-21 TO UC-24) */}
+                            {/* ============================================================ */}
+                            {activeTab === 'collaboration' && (
+                                <motion.div
+                                    key="collaboration"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-xl font-extrabold text-gray-900">Academia–Industry Collaboration Hub</h2>
+                                            <p className="text-xs text-gray-500">
+                                                Institutional partnerships, industry mentorship, real-world capstone problem statements, and curriculum advisory.
+                                            </p>
+                                        </div>
+
+                                        {/* Sub-tab Switcher */}
+                                        <div className="flex bg-gray-200 p-1 rounded-xl">
+                                            {[
+                                                { id: 'partnerships', label: 'College Partnerships (UC-21)' },
+                                                { id: 'mentorship', label: 'Mentorship (UC-22)' },
+                                                { id: 'curriculum', label: 'Curriculum Advisory (UC-23)' },
+                                                { id: 'problems', label: 'Real-World Problems (UC-24)' }
+                                            ].map(tab => (
+                                                <button
+                                                    key={tab.id}
+                                                    onClick={() => setCollabSubTab(tab.id)}
+                                                    className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                                                        collabSubTab === tab.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                                                    }`}
+                                                >
+                                                    {tab.label}
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
 
-                                    {/* Sub-tab Switcher */}
-                                    <div className="flex bg-gray-200 p-1 rounded-xl">
-                                        {[
-                                            { id: 'partnerships', label: 'College Partnerships (UC-21)' },
-                                            { id: 'mentorship', label: 'Mentorship (UC-22)' },
-                                            { id: 'curriculum', label: 'Curriculum Advisory (UC-23)' },
-                                            { id: 'problems', label: 'Real-World Problems (UC-24)' }
-                                        ].map(tab => (
-                                            <button
-                                                key={tab.id}
-                                                onClick={() => setCollabSubTab(tab.id)}
-                                                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                                                    collabSubTab === tab.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-                                                }`}
+                                    <AnimatePresence mode="wait">
+                                        {/* UC-21: College Partnerships */}
+                                        {collabSubTab === 'partnerships' && (
+                                            <motion.div
+                                                key="partnerships"
+                                                initial={{ opacity: 0, y: 12 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                exit={{ opacity: 0, y: -10 }}
+                                                transition={{ duration: 0.2 }}
+                                                className="space-y-4"
                                             >
-                                                {tab.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* UC-21: College Partnerships */}
-                                {collabSubTab === 'partnerships' && (
-                                    <div className="space-y-4">
                                         <div className="flex justify-between items-center">
                                             <h3 className="font-bold text-sm text-gray-800">Active College MoUs & Collaboration Agreements (UC-21)</h3>
                                             <button
@@ -1131,12 +1195,19 @@ const EmployerDashboard = () => {
                                                 </div>
                                             ))}
                                         </div>
-                                    </div>
+                                    </motion.div>
                                 )}
 
                                 {/* UC-22: Industry Mentorship */}
                                 {collabSubTab === 'mentorship' && (
-                                    <div className="space-y-4">
+                                    <motion.div
+                                        key="mentorship"
+                                        initial={{ opacity: 0, y: 12 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -10 }}
+                                        transition={{ duration: 0.2 }}
+                                        className="space-y-4"
+                                    >
                                         <div className="flex justify-between items-center">
                                             <h3 className="font-bold text-sm text-gray-800">Assigned Student Project Teams & Mentorship Reviews (UC-22)</h3>
                                             <span className="text-xs font-semibold text-indigo-600">Company → Mentor → Student Team Pipeline</span>
@@ -1171,19 +1242,26 @@ const EmployerDashboard = () => {
                                                             setMentorForm({ teamId: m.id, readinessScore: m.readinessScore, feedback: m.feedback, milestoneStatus: m.status });
                                                             setShowMentorFeedbackModal(true);
                                                         }}
-                                                        className="w-full py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold border border-indigo-200"
+                                                        className="w-full py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold border border-indigo-200 cursor-pointer"
                                                     >
                                                         Submit Milestone Review & Feedback
                                                     </button>
                                                 </div>
                                             ))}
                                         </div>
-                                    </div>
+                                    </motion.div>
                                 )}
 
                                 {/* UC-23: Curriculum Advisory Feedback */}
                                 {collabSubTab === 'curriculum' && (
-                                    <div className="space-y-4">
+                                    <motion.div
+                                        key="curriculum"
+                                        initial={{ opacity: 0, y: 12 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -10 }}
+                                        transition={{ duration: 0.2 }}
+                                        className="space-y-4"
+                                    >
                                         <div className="flex justify-between items-center">
                                             <div>
                                                 <h3 className="font-bold text-sm text-gray-800">Industry-Defined Curriculum Feedback (UC-23)</h3>
@@ -1191,7 +1269,7 @@ const EmployerDashboard = () => {
                                             </div>
                                             <button
                                                 onClick={() => setShowCurriculumModal(true)}
-                                                className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5"
+                                                className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 cursor-pointer"
                                             >
                                                 <Plus className="w-3.5 h-3.5" />
                                                 <span>Submit Advisory Feedback</span>
@@ -1234,12 +1312,19 @@ const EmployerDashboard = () => {
                                                 </div>
                                             ))}
                                         </div>
-                                    </div>
+                                    </motion.div>
                                 )}
 
                                 {/* UC-24: Real-World Problem Statements */}
                                 {collabSubTab === 'problems' && (
-                                    <div className="space-y-4">
+                                    <motion.div
+                                        key="problems"
+                                        initial={{ opacity: 0, y: 12 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -10 }}
+                                        transition={{ duration: 0.2 }}
+                                        className="space-y-4"
+                                    >
                                         <div className="flex justify-between items-center">
                                             <div>
                                                 <h3 className="font-bold text-sm text-gray-800">Real-World Problem Statements & Capstone Pipeline (UC-24)</h3>
@@ -1247,7 +1332,7 @@ const EmployerDashboard = () => {
                                             </div>
                                             <button
                                                 onClick={() => setShowProblemModal(true)}
-                                                className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-indigo-600 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-indigo-600/20"
+                                                className="px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-indigo-600 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-indigo-600/20 cursor-pointer"
                                             >
                                                 <Plus className="w-3.5 h-3.5" />
                                                 <span>Post New Problem Statement</span>
@@ -1275,36 +1360,50 @@ const EmployerDashboard = () => {
 
                                                     <button
                                                         onClick={() => showToast(`Reviewing ${prob.submissionsCount} student team submissions for "${prob.title}"`)}
-                                                        className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm"
+                                                        className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm cursor-pointer"
                                                     >
                                                         Review Student Team Submissions ({prob.submissionsCount})
                                                     </button>
                                                 </div>
                                             ))}
                                         </div>
-                                    </div>
+                                    </motion.div>
                                 )}
-                            </div>
-                        )}
-                    </main>
-                </div>
-            </div>
+                            </AnimatePresence>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+            </main>
+        </div>
+    </div>
 
             {/* ============================================================ */}
             {/* MODAL 1: POST OPPORTUNITY (UC-17, UC-18) */}
             {/* ============================================================ */}
-            {showPostModal && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 animate-scale-up max-h-[90vh] overflow-y-auto slim-scrollbar">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                            <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
-                                <Briefcase className="w-5 h-5 text-indigo-600" />
-                                <span>Post Opportunity (UC-17 Internship / UC-18 Job)</span>
-                            </h3>
-                            <button onClick={() => setShowPostModal(false)} className="text-gray-400 hover:text-gray-600">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
+            <AnimatePresence>
+                {showPostModal && (
+                    <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div 
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto slim-scrollbar"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <Briefcase className="w-5 h-5 text-indigo-600" />
+                                    <span>Post Opportunity (UC-17 Internship / UC-18 Job)</span>
+                                </h3>
+                                <button onClick={() => setShowPostModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
 
                         <form onSubmit={handleCreateOpportunity} className="space-y-3.5 text-xs">
                             <div className="grid grid-cols-2 gap-3">
@@ -1452,25 +1551,38 @@ const EmployerDashboard = () => {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             {/* ============================================================ */}
             {/* MODAL 2: MAP ROLE SKILLS (UC-16) */}
             {/* ============================================================ */}
-            {showSkillModal && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-scale-up">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                            <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
-                                <Cpu className="w-5 h-5 text-purple-600" />
-                                <span>Skill Requirement Mapping (UC-16)</span>
-                            </h3>
-                            <button onClick={() => setShowSkillModal(false)} className="text-gray-400 hover:text-gray-600">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
+            <AnimatePresence>
+                {showSkillModal && (
+                    <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div 
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <Cpu className="w-5 h-5 text-purple-600" />
+                                    <span>Skill Requirement Mapping (UC-16)</span>
+                                </h3>
+                                <button onClick={() => setShowSkillModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
 
                         <form onSubmit={handleSaveSkillMapping} className="space-y-3.5 text-xs">
                             <div>
@@ -1537,25 +1649,38 @@ const EmployerDashboard = () => {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             {/* ============================================================ */}
             {/* MODAL 3: POST PROBLEM STATEMENT (UC-24) */}
             {/* ============================================================ */}
-            {showProblemModal && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-scale-up">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                            <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
-                                <Award className="w-5 h-5 text-amber-500" />
-                                <span>Real-World Industrial Problem Statement (UC-24)</span>
-                            </h3>
-                            <button onClick={() => setShowProblemModal(false)} className="text-gray-400 hover:text-gray-600">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
+            <AnimatePresence>
+                {showProblemModal && (
+                    <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div 
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <Award className="w-5 h-5 text-amber-500" />
+                                    <span>Real-World Industrial Problem Statement (UC-24)</span>
+                                </h3>
+                                <button onClick={() => setShowProblemModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
 
                         <form onSubmit={handleCreateProblemStatement} className="space-y-3.5 text-xs">
                             <div>
@@ -1632,25 +1757,38 @@ const EmployerDashboard = () => {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             {/* ============================================================ */}
             {/* MODAL 4: PROPOSE PARTNERSHIP (UC-21) */}
             {/* ============================================================ */}
-            {showPartnershipModal && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-scale-up">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                            <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
-                                <Handshake className="w-5 h-5 text-indigo-600" />
-                                <span>Propose College Partnership (UC-21)</span>
-                            </h3>
-                            <button onClick={() => setShowPartnershipModal(false)} className="text-gray-400 hover:text-gray-600">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
+            <AnimatePresence>
+                {showPartnershipModal && (
+                    <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div 
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <Handshake className="w-5 h-5 text-indigo-600" />
+                                    <span>Propose College Partnership (UC-21)</span>
+                                </h3>
+                                <button onClick={() => setShowPartnershipModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
 
                         <form onSubmit={handleRequestPartnership} className="space-y-3.5 text-xs">
                             <div>
@@ -1701,107 +1839,210 @@ const EmployerDashboard = () => {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             {/* ============================================================ */}
             {/* MODAL 5: SUBMIT CURRICULUM ADVISORY (UC-23) */}
             {/* ============================================================ */}
-            {showCurriculumModal && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-scale-up">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                            <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
-                                <BookOpen className="w-5 h-5 text-indigo-600" />
-                                <span>Industry-Defined Curriculum Feedback (UC-23)</span>
-                            </h3>
-                            <button onClick={() => setShowCurriculumModal(false)} className="text-gray-400 hover:text-gray-600">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleSubmitCurriculumFeedback} className="space-y-3.5 text-xs">
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">Industry Domain</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={curriculumForm.industryDomain}
-                                    onChange={(e) => setCurriculumForm({ ...curriculumForm, industryDomain: e.target.value })}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">Increasing Skills Demanded (Comma separated)</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={curriculumForm.skillsDemanded}
-                                    onChange={(e) => setCurriculumForm({ ...curriculumForm, skillsDemanded: e.target.value })}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block font-bold text-gray-700 mb-1">Current Student Proficiency</label>
-                                    <select
-                                        value={curriculumForm.currentStudentProficiency}
-                                        onChange={(e) => setCurriculumForm({ ...curriculumForm, currentStudentProficiency: e.target.value })}
-                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                                    >
-                                        <option value="Low">Low (Urgent training needed)</option>
-                                        <option value="Moderate">Moderate</option>
-                                        <option value="High">High</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block font-bold text-gray-700 mb-1">Market Urgency</label>
-                                    <select
-                                        value={curriculumForm.marketUrgency}
-                                        onChange={(e) => setCurriculumForm({ ...curriculumForm, marketUrgency: e.target.value })}
-                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                                    >
-                                        <option value="High">High</option>
-                                        <option value="Very High">Very High</option>
-                                        <option value="Critical">Critical</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="block font-bold text-gray-700 mb-1">Recommendation for Academic Planning Council</label>
-                                <textarea
-                                    rows="3"
-                                    required
-                                    placeholder="e.g. Recommend introducing elective on Cloud-Native microservices..."
-                                    value={curriculumForm.feedbackDetails}
-                                    onChange={(e) => setCurriculumForm({ ...curriculumForm, feedbackDetails: e.target.value })}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                                />
-                            </div>
-
-                            <div className="pt-2 flex justify-end space-x-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowCurriculumModal(false)}
-                                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-sm"
-                                >
-                                    Deliver to College Leadership
+            <AnimatePresence>
+                {showCurriculumModal && (
+                    <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div 
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <BookOpen className="w-5 h-5 text-indigo-600" />
+                                    <span>Industry-Defined Curriculum Feedback (UC-23)</span>
+                                </h3>
+                                <button onClick={() => setShowCurriculumModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                                    <X className="w-5 h-5" />
                                 </button>
                             </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+
+                            <form onSubmit={handleSubmitCurriculumFeedback} className="space-y-3.5 text-xs">
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Industry Domain</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={curriculumForm.industryDomain}
+                                        onChange={(e) => setCurriculumForm({ ...curriculumForm, industryDomain: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Increasing Skills Demanded (Comma separated)</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={curriculumForm.skillsDemanded}
+                                        onChange={(e) => setCurriculumForm({ ...curriculumForm, skillsDemanded: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block font-bold text-gray-700 mb-1">Current Student Proficiency</label>
+                                        <select
+                                            value={curriculumForm.currentStudentProficiency}
+                                            onChange={(e) => setCurriculumForm({ ...curriculumForm, currentStudentProficiency: e.target.value })}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                        >
+                                            <option value="Low">Low (Urgent training needed)</option>
+                                            <option value="Moderate">Moderate</option>
+                                            <option value="High">High</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-gray-700 mb-1">Market Urgency</label>
+                                        <select
+                                            value={curriculumForm.marketUrgency}
+                                            onChange={(e) => setCurriculumForm({ ...curriculumForm, marketUrgency: e.target.value })}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                        >
+                                            <option value="High">High</option>
+                                            <option value="Very High">Very High</option>
+                                            <option value="Critical">Critical</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Recommendation for Academic Planning Council</label>
+                                    <textarea
+                                        rows="3"
+                                        required
+                                        placeholder="e.g. Recommend introducing elective on Cloud-Native microservices..."
+                                        value={curriculumForm.feedbackDetails}
+                                        onChange={(e) => setCurriculumForm({ ...curriculumForm, feedbackDetails: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                    />
+                                </div>
+
+                                <div className="pt-2 flex justify-end space-x-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowCurriculumModal(false)}
+                                        className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 cursor-pointer"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-sm cursor-pointer"
+                                    >
+                                        Deliver to College Leadership
+                                    </button>
+                                </div>
+                            </form>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* ============================================================ */}
+            {/* MODAL 6: SUBMIT MENTORSHIP REVIEW & FEEDBACK (UC-22) */}
+            {/* ============================================================ */}
+            <AnimatePresence>
+                {showMentorFeedbackModal && (
+                    <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div 
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <Users className="w-5 h-5 text-indigo-600" />
+                                    <span>Mentorship Review & Milestone Evaluation (UC-22)</span>
+                                </h3>
+                                <button onClick={() => setShowMentorFeedbackModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+
+                            <form onSubmit={handleMentorSubmit} className="space-y-3.5 text-xs">
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Readiness Score (0 - 100)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                        required
+                                        value={mentorForm.readinessScore}
+                                        onChange={(e) => setMentorForm({ ...mentorForm, readinessScore: Number(e.target.value) })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Milestone Progress Status</label>
+                                    <select
+                                        value={mentorForm.milestoneStatus}
+                                        onChange={(e) => setMentorForm({ ...mentorForm, milestoneStatus: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                    >
+                                        <option value="Sprint In Progress">Sprint In Progress</option>
+                                        <option value="On Track">On Track</option>
+                                        <option value="Milestone Achieved">Milestone Achieved</option>
+                                        <option value="Needs Revision">Needs Revision</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Industry Feedback & Recommendations</label>
+                                    <textarea
+                                        rows="3"
+                                        required
+                                        placeholder="Review student progress, architecture choices, deliverable quality..."
+                                        value={mentorForm.feedback}
+                                        onChange={(e) => setMentorForm({ ...mentorForm, feedback: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg"
+                                    />
+                                </div>
+
+                                <div className="pt-2 flex justify-end space-x-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowMentorFeedbackModal(false)}
+                                        className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 cursor-pointer"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-sm cursor-pointer"
+                                    >
+                                        Submit Evaluation
+                                    </button>
+                                </div>
+                            </form>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 };
