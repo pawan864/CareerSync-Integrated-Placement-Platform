@@ -13,8 +13,7 @@ const axios = require('axios');
 // @access  Public
 exports.register = async (req, res, next) => {
     try {
-        
-        const { 
+        let { 
             name, email, password, role,
             studentId, college, course, branch, semester, phone,
             facultyId, department, designation, expertise,
@@ -23,13 +22,20 @@ exports.register = async (req, res, next) => {
             turnstileToken
         } = req.body;
 
+        if (email) email = email.trim().toLowerCase();
+        if (institutionCode) institutionCode = institutionCode.trim();
+        if (tpoId) tpoId = tpoId.trim();
+        if (studentId) studentId = studentId.trim();
+        if (facultyId) facultyId = facultyId.trim();
+        if (phone) phone = phone.trim();
+
         // Turnstile Verification
         if (!turnstileToken) {
             return res.status(400).json({ success: false, error: 'Turnstile token missing. Please complete the security check.' });
         }
 
         const formData = new URLSearchParams();
-        formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '0x4AAAAAAFRwCTSCRIo9uqjIKmFn8DGR7LU');
+        formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '1x0000000000000000000000000000000AA');
         formData.append('response', turnstileToken);
 
         const turnstileResponse = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -94,7 +100,7 @@ exports.login = async (req, res, next) => {
 
         if (turnstileToken && portal !== 'Admin') {
             const formData = new URLSearchParams();
-            formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '0x4AAAAAAFRwCTSCRIo9uqjIKmFn8DGR7LU');
+            formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '1x0000000000000000000000000000000AA');
             formData.append('response', turnstileToken);
 
             const turnstileResponse = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -124,8 +130,15 @@ exports.login = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Please provide an email and password' });
         }
 
-        // Check for user
-        const user = await User.findOne({ email }).select('+password');
+        // Check for user: allow login by email OR ID (tpoId, studentId, facultyId)
+        const user = await User.findOne({
+            $or: [
+                { email: email },
+                { tpoId: email },
+                { studentId: email },
+                { facultyId: email }
+            ]
+        }).select('+password');
 
         if (!user) {
             return res.status(401).json({ success: false, error: 'Invalid credentials' });
@@ -145,8 +158,12 @@ exports.login = async (req, res, next) => {
                 return res.status(401).json({ success: false, error: `Access Denied: You are registered as a ${user.role.charAt(0).toUpperCase() + user.role.slice(1)}. Please switch to the ${user.role.charAt(0).toUpperCase() + user.role.slice(1)} tab to login.` });
             }
         }
-        if (portal === 'TPO' && institutionCode && user.institutionCode !== institutionCode) {
-            return res.status(401).json({ success: false, error: 'Invalid Institution Code' });
+        if (portal === 'TPO' && institutionCode) {
+            const userInstCode = (user.institutionCode || '').trim().toLowerCase();
+            const inputInstCode = institutionCode.trim().toLowerCase();
+            if (userInstCode !== inputInstCode) {
+                return res.status(401).json({ success: false, error: 'Invalid Institution Code' });
+            }
         }
 
         // Check if password matches

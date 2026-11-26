@@ -478,7 +478,7 @@ const Register = () => {
                         <div className="mt-4 flex justify-center w-full">
                             <Turnstile 
                                 ref={turnstileRef}
-                                siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                siteKey="3x00000000000000000000FF" 
                                 onSuccess={(token) => {
                                     setTurnstileToken(token);
                                     setError('');
