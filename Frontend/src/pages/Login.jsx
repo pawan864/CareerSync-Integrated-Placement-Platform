@@ -71,7 +71,9 @@ const Login = () => {
         turnstileTokenRef.current = '';
         setTurnstileToken('');
         try {
-            turnstileRef.current?.reset();
+            if (typeof window !== 'undefined' && window.turnstile && turnstileRef.current) {
+                turnstileRef.current.reset();
+            }
         } catch (e) {}
     };
     const [currentSlide, setCurrentSlide] = useState(0);
@@ -348,6 +350,7 @@ const Login = () => {
             setIsVerifying(false);
             resetTurnstile();
             console.error("API Error:", err);
+            console.error("API Error Details:", err.response?.data?.error || err.response?.data || err.message);
             if (!err.response) {
                 setError('Network error: Unable to connect to server. Is the backend running?');
             } else {
