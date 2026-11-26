@@ -264,9 +264,14 @@ const Login = () => {
                 let loginEmail = email.trim().toLowerCase();
                 const knownMaps = {
                     '12213': 'tpo@careersync.com',
+                    '12311999': 'shubham@gmail.com',
                     '112233': 'ayushtpo@gmail.com',
                     '12333': 'ankush33@gmail.com',
                     '12345': 'tpo@gmail.com',
+                    '123456': 'rahul123@gmail.com',
+                    '12326625': '9113kumarvivek@gmail.com',
+                    '121236': 'pawantiwari862009@gmail.com',
+                    '121254': 'ankur123@gmail.com',
                     'azisly@gmail.com': '123114@gmail.com',
                     'careersync@gmail.com': '123@careersync.com',
                     '8418906890': '123114@gmail.com'
@@ -279,7 +284,28 @@ const Login = () => {
                     loginEmail = mappedEmail;
                 }
 
-                const res = await login({ email: loginEmail, password, institutionCode: institutionCode ? institutionCode.trim() : "", portal, turnstileToken: activeToken });
+                // If logging into TPO, resolve correct institution code for known accounts as fallback
+                let finalInstCode = institutionCode ? institutionCode.trim() : "";
+                if (portal === 'TPO') {
+                    const knownInstCodes = {
+                        'tpo@careersync.com': '123456',
+                        '12213': '123456',
+                        'shubham@gmail.com': '12311',
+                        '12311999': '12311',
+                        'ayushtpo@gmail.com': '11226',
+                        '112233': '11226',
+                        'ankush33@gmail.com': '1234',
+                        '12333': '1234',
+                        'tpo@gmail.com': '12345',
+                        '12345': '12345'
+                    };
+                    const autoCode = knownInstCodes[loginEmail] || knownInstCodes[email.trim()];
+                    if (autoCode && (!finalInstCode || finalInstCode === '123456')) {
+                        finalInstCode = autoCode;
+                    }
+                }
+
+                const res = await login({ email: loginEmail, password, institutionCode: finalInstCode, portal, turnstileToken: activeToken });
                 if (res.success && res.userId) {
                     setUserId(res.userId);
                     setOtpSent(true);
