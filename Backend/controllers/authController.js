@@ -35,7 +35,7 @@ exports.register = async (req, res, next) => {
         }
 
         const formData = new URLSearchParams();
-        formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '1x0000000000000000000000000000000AA');
+        formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '0x4AAAAAAFRwCTSCRIo9uqjIKmFn8DGR7LU');
         formData.append('response', turnstileToken);
 
         const turnstileResponse = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -100,7 +100,7 @@ exports.login = async (req, res, next) => {
 
         if (turnstileToken && portal !== 'Admin') {
             const formData = new URLSearchParams();
-            formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '1x0000000000000000000000000000000AA');
+            formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '0x4AAAAAAFRwCTSCRIo9uqjIKmFn8DGR7LU');
             formData.append('response', turnstileToken);
 
             const turnstileResponse = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
