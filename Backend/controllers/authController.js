@@ -90,12 +90,7 @@ exports.register = async (req, res, next) => {
 exports.login = async (req, res, next) => {
     try {
         let { email, password, institutionCode, portal, turnstileToken } = req.body;
-        if (email) {
-            email = email.trim().toLowerCase();
-            if (email.endsWith('@careersync')) {
-                email = email + '.com';
-            }
-        }
+        if (email) email = email.trim().toLowerCase();
         if (institutionCode) institutionCode = institutionCode.trim();
 
         // Turnstile Verification
@@ -139,7 +134,6 @@ exports.login = async (req, res, next) => {
         const user = await User.findOne({
             $or: [
                 { email: email },
-                { email: email + '.com' },
                 { tpoId: email },
                 { studentId: email },
                 { facultyId: email }

@@ -242,11 +242,7 @@ const Login = () => {
         
         try {
             if (!otpSent || timeLeft === 0) {
-                let normalizedEmail = email.trim().toLowerCase();
-                if (normalizedEmail.endsWith('@careersync')) {
-                    normalizedEmail = normalizedEmail + '.com';
-                }
-                const res = await login({ email: normalizedEmail, password, institutionCode: institutionCode ? institutionCode.trim() : "", portal, turnstileToken });
+                const res = await login({ email: email.trim().toLowerCase(), password, institutionCode: institutionCode ? institutionCode.trim() : "", portal, turnstileToken });
                 if (res.success && res.userId) {
                     setUserId(res.userId);
                     setOtpSent(true);
