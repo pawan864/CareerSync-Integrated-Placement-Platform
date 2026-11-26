@@ -61,6 +61,14 @@ const Login = () => {
     const [error, setError] = useState('');
     const [successMsg, setSuccessMsg] = useState('');
     const [turnstileToken, setTurnstileToken] = useState('');
+    const turnstileRef = useRef(null);
+
+    const resetTurnstile = () => {
+        setTurnstileToken('');
+        try {
+            turnstileRef.current?.reset();
+        } catch (e) {}
+    };
     const [currentSlide, setCurrentSlide] = useState(0);
     const [showPassword, setShowPassword] = useState(false);
     const [otpSent, setOtpSent] = useState(false);
@@ -220,14 +228,14 @@ const Login = () => {
         setOtp(['', '', '', '', '', '']);
         setTimeLeft(60);
         setDevOtp('');
+        resetTurnstile();
     }, [portal]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
         
-        
-        if (!turnstileToken && (!otpSent || timeLeft === 0)) {
+        if (!turnstileToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
             setError('Please complete the security check.');
             return;
         }
@@ -248,7 +256,8 @@ const Login = () => {
                 } else if (res.success) {
                     navigate(portal === 'Recruiter' ? '/employer' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/');
                 } else {
-                    setError('Invalid credentials');
+                    resetTurnstile();
+                    setError(res?.error || 'Invalid credentials');
                 }
             } else {
                 const otpString = otp.join('');
@@ -274,6 +283,7 @@ const Login = () => {
             }
         } catch (err) {
             setIsVerifying(false);
+            resetTurnstile();
             console.error("API Error:", err);
             if (!err.response) {
                 setError('Network error: Unable to connect to server. Is the backend running?');
@@ -615,7 +625,18 @@ const Login = () => {
                                                 </div>
                                             )}
 
-                                            <div className="mt-4 flex justify-center w-full"><Turnstile siteKey="0x4AAAAAAFRwCYnHjksWpzIg" onSuccess={(token) => setTurnstileToken(token)} /></div>
+                                            <div className="mt-4 flex justify-center w-full">
+                                                <Turnstile 
+                                                    ref={turnstileRef}
+                                                    siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                                    onSuccess={(token) => {
+                                                        setTurnstileToken(token);
+                                                        setError('');
+                                                    }}
+                                                    onError={() => setTurnstileToken('')}
+                                                    onExpire={resetTurnstile}
+                                                />
+                                            </div>
 <button type="submit" disabled={isVerifying || loginSuccess}
                                                 className={`w-full flex items-center justify-center font-semibold py-2.5 rounded-lg transition-all duration-300 mt-4 text-xs shadow-md ${
                                                     loginSuccess 
@@ -830,7 +851,18 @@ const Login = () => {
                                                 </div>
                                             )}
 
-                                            <div className="mt-4 flex justify-center w-full"><Turnstile siteKey="0x4AAAAAAFRwCYnHjksWpzIg" onSuccess={(token) => setTurnstileToken(token)} /></div>
+                                            <div className="mt-4 flex justify-center w-full">
+                                                <Turnstile 
+                                                    ref={turnstileRef}
+                                                    siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                                    onSuccess={(token) => {
+                                                        setTurnstileToken(token);
+                                                        setError('');
+                                                    }}
+                                                    onError={() => setTurnstileToken('')}
+                                                    onExpire={resetTurnstile}
+                                                />
+                                            </div>
 <button type="submit" disabled={isVerifying || loginSuccess}
                                                 className={`w-full flex items-center justify-center font-semibold py-2.5 rounded-lg transition-all duration-300 mt-4 text-xs shadow-md ${
                                                     loginSuccess 
@@ -1093,7 +1125,18 @@ const Login = () => {
                                                 </div>
                                             )}
 
-                                        <div className="mt-4 flex justify-center w-full"><Turnstile siteKey="0x4AAAAAAFRwCYnHjksWpzIg" onSuccess={(token) => setTurnstileToken(token)} /></div>
+                                        <div className="mt-4 flex justify-center w-full">
+                                            <Turnstile 
+                                                ref={turnstileRef}
+                                                siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                                onSuccess={(token) => {
+                                                    setTurnstileToken(token);
+                                                    setError('');
+                                                }}
+                                                onError={() => setTurnstileToken('')}
+                                                onExpire={resetTurnstile}
+                                            />
+                                        </div>
 <button type="submit" disabled={isVerifying || loginSuccess}
                                             className={`w-full flex items-center justify-center font-semibold py-2.5 rounded-lg transition-all duration-300 mt-4 text-xs shadow-md ${
                                                 loginSuccess 
@@ -1341,7 +1384,18 @@ const Login = () => {
                                                 </div>
                                             )}
 
-                                        <div className="mt-4 flex justify-center w-full"><Turnstile siteKey="0x4AAAAAAFRwCYnHjksWpzIg" onSuccess={(token) => setTurnstileToken(token)} /></div>
+                                        <div className="mt-4 flex justify-center w-full">
+                                            <Turnstile 
+                                                ref={turnstileRef}
+                                                siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                                onSuccess={(token) => {
+                                                    setTurnstileToken(token);
+                                                    setError('');
+                                                }}
+                                                onError={() => setTurnstileToken('')}
+                                                onExpire={resetTurnstile}
+                                            />
+                                        </div>
 <button type="submit" disabled={isVerifying || loginSuccess}
                                             className={`w-full md:w-[85%] mx-auto flex items-center justify-center font-semibold py-2.5 md:py-2 rounded-lg transition-all duration-300 mt-4 text-xs shadow-md ${
                                                 loginSuccess 
@@ -1535,7 +1589,18 @@ const Login = () => {
                                                 </div>
                                             )}
 
-                                            <div className="mt-4 flex justify-center w-full"><Turnstile siteKey="0x4AAAAAAFRwCYnHjksWpzIg" onSuccess={(token) => setTurnstileToken(token)} /></div>
+                                            <div className="mt-4 flex justify-center w-full">
+                                                <Turnstile 
+                                                    ref={turnstileRef}
+                                                    siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                                    onSuccess={(token) => {
+                                                        setTurnstileToken(token);
+                                                        setError('');
+                                                    }}
+                                                    onError={() => setTurnstileToken('')}
+                                                    onExpire={resetTurnstile}
+                                                />
+                                            </div>
 <button type="submit" disabled={isVerifying || loginSuccess}
                                                   className={`w-full flex items-center justify-center font-semibold py-2.5 rounded-lg transition-all duration-300 mt-6 text-xs shadow-[0_0_15px_rgba(220,38,38,0.2)] ${
                                                       loginSuccess 

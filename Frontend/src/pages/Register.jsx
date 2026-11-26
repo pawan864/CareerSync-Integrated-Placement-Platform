@@ -48,6 +48,15 @@ const Register = () => {
     const [modalType, setModalType] = useState('terms');
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [turnstileToken, setTurnstileToken] = useState('');
+    const turnstileRef = useRef(null);
+
+    const resetTurnstile = () => {
+        setTurnstileToken('');
+        try {
+            turnstileRef.current?.reset();
+        } catch (e) {}
+    };
+
     const { register, googleAuth } = useContext(AuthContext);
     const navigate = useNavigate();
 
@@ -140,9 +149,11 @@ const Register = () => {
                 else if (formData.role === 'recruiter') navigate('/employer');
                 else navigate('/');
             } else {
+                resetTurnstile();
                 setError('Registration failed. Please check your details.');
             }
         } catch (err) {
+            resetTurnstile();
             setError(err.response?.data?.error || 'An error occurred during registration.');
         }
     };
@@ -464,7 +475,18 @@ const Register = () => {
                             </label>
                         </div>
 
-                        <div className="mt-4 flex justify-center w-full"><Turnstile siteKey="0x4AAAAAAFRwCYnHjksWpzIg" onSuccess={(token) => setTurnstileToken(token)} /></div>
+                        <div className="mt-4 flex justify-center w-full">
+                            <Turnstile 
+                                ref={turnstileRef}
+                                siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                onSuccess={(token) => {
+                                    setTurnstileToken(token);
+                                    setError('');
+                                }}
+                                onError={() => setTurnstileToken('')}
+                                onExpire={resetTurnstile}
+                            />
+                        </div>
                                             <button type="submit" disabled={!termsAccepted}
                             className={`w-full flex items-center justify-center font-semibold py-2.5 rounded-lg transition-all duration-300 text-xs shadow-md ${termsAccepted ? `${themeStyles[globalTheme].primaryBtn} text-white shadow-blue-500/30 cursor-pointer` : 'bg-gray-400 text-gray-200 cursor-not-allowed'}`}
                         >

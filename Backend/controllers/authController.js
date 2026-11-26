@@ -29,7 +29,7 @@ exports.register = async (req, res, next) => {
         }
 
         const formData = new URLSearchParams();
-        formData.append('secret', '0x4AAAAAAFRwCTSCRIo9uqjIKmFn8DGR7LU');
+        formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '0x4AAAAAAFRwCTSCRIo9uqjIKmFn8DGR7LU');
         formData.append('response', turnstileToken);
 
         const turnstileResponse = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -40,7 +40,14 @@ exports.register = async (req, res, next) => {
         const turnstileOutcome = await turnstileResponse.json();
         
         if (!turnstileOutcome.success) {
-            return res.status(400).json({ success: false, error: 'Security check failed. Please try again.' });
+            console.error('Turnstile verification failed in register:', turnstileOutcome);
+            const isExpiredOrDuplicate = turnstileOutcome['error-codes']?.includes('timeout-or-duplicate');
+            return res.status(400).json({ 
+                success: false, 
+                error: isExpiredOrDuplicate 
+                    ? 'Security check expired. Please complete the security check again.' 
+                    : 'Security check failed. Please try again.' 
+            });
         }
 
         // Check for existing email or phone
@@ -85,9 +92,9 @@ exports.login = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Turnstile token missing. Please complete the security check.' });
         }
 
-        if (turnstileToken) {
+        if (turnstileToken && portal !== 'Admin') {
             const formData = new URLSearchParams();
-            formData.append('secret', '0x4AAAAAAFRwCTSCRIo9uqjIKmFn8DGR7LU');
+            formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '0x4AAAAAAFRwCTSCRIo9uqjIKmFn8DGR7LU');
             formData.append('response', turnstileToken);
 
             const turnstileResponse = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -98,7 +105,14 @@ exports.login = async (req, res, next) => {
             const turnstileOutcome = await turnstileResponse.json();
             
             if (!turnstileOutcome.success) {
-                return res.status(400).json({ success: false, error: 'Security check failed. Please try again.' });
+                console.error('Turnstile verification failed in login:', turnstileOutcome);
+                const isExpiredOrDuplicate = turnstileOutcome['error-codes']?.includes('timeout-or-duplicate');
+                return res.status(400).json({ 
+                    success: false, 
+                    error: isExpiredOrDuplicate 
+                        ? 'Security check expired. Please complete the security check again.' 
+                        : 'Security check failed. Please try again.' 
+                });
             }
         }
 
