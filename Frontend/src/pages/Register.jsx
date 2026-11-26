@@ -143,6 +143,18 @@ const Register = () => {
         try {
             const success = await register({ ...formData, turnstileToken });
             if (success) {
+                try {
+                    if (formData.role === 'tpo' && formData.tpoId) {
+                        localStorage.setItem(`id_map_${formData.tpoId.trim()}`, formData.email.trim().toLowerCase());
+                    }
+                    if (formData.role === 'student' && formData.studentId) {
+                        localStorage.setItem(`id_map_${formData.studentId.trim()}`, formData.email.trim().toLowerCase());
+                    }
+                    if (formData.role === 'faculty' && formData.facultyId) {
+                        localStorage.setItem(`id_map_${formData.facultyId.trim()}`, formData.email.trim().toLowerCase());
+                    }
+                } catch (e) {}
+
                 if (formData.role === 'student') navigate('/student-dashboard');
                 else if (formData.role === 'faculty') navigate('/faculty-dashboard');
                 else if (formData.role === 'tpo') navigate('/institution');

@@ -242,7 +242,19 @@ const Login = () => {
         
         try {
             if (!otpSent || timeLeft === 0) {
-                const res = await login({ email: email.trim().toLowerCase(), password, institutionCode: institutionCode ? institutionCode.trim() : "", portal, turnstileToken });
+                let loginEmail = email.trim().toLowerCase();
+                const knownTpos = {
+                    '12213': 'tpo@careersync.com',
+                    '112233': 'ayushtpo@gmail.com',
+                    '12333': 'ankush33@gmail.com',
+                    '12345': 'tpo@gmail.com'
+                };
+                const mappedEmail = localStorage.getItem(`id_map_${email.trim()}`) || (portal === 'TPO' ? knownTpos[email.trim()] : null);
+                if (mappedEmail) {
+                    loginEmail = mappedEmail;
+                }
+
+                const res = await login({ email: loginEmail, password, institutionCode: institutionCode ? institutionCode.trim() : "", portal, turnstileToken });
                 if (res.success && res.userId) {
                     setUserId(res.userId);
                     setOtpSent(true);
