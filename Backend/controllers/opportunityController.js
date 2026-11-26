@@ -157,3 +157,90 @@ exports.getMyApplications = async (req, res, next) => {
         next(err);
     }
 };
+
+// @desc    Toggle save/bookmark opportunity
+// @route   POST /api/opportunities/:id/save
+// @access  Private (Student)
+exports.toggleSaveOpportunity = async (req, res, next) => {
+    try {
+        let profile = await StudentProfile.findOne({ user: req.user.id });
+        if (!profile) {
+            profile = await StudentProfile.create({ user: req.user.id });
+        }
+
+        const oppId = req.params.id;
+        if (!profile.savedOpportunities) {
+            profile.savedOpportunities = [];
+        }
+
+        const isSaved = profile.savedOpportunities.some(id => id.toString() === oppId);
+        if (isSaved) {
+            profile.savedOpportunities = profile.savedOpportunities.filter(id => id.toString() !== oppId);
+        } else {
+            profile.savedOpportunities.push(oppId);
+        }
+
+        await profile.save();
+
+        res.status(200).json({
+            success: true,
+            isSaved: !isSaved,
+            message: !isSaved ? 'Opportunity saved to bookmarks' : 'Opportunity removed from bookmarks'
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// @desc    Get student saved opportunities
+// @route   GET /api/opportunities/saved
+// @access  Private (Student)
+exports.getSavedOpportunities = async (req, res, next) => {
+    try {
+        const profile = await StudentProfile.findOne({ user: req.user.id })
+            .populate({
+                path: 'savedOpportunities',
+                populate: { path: 'company', select: 'companyName locations website' }
+            });
+
+        if (!profile) {
+            return res.status(200).json({ success: true, count: 0, data: [] });
+        }
+
+        res.status(200).json({
+            success: true,
+            count: profile.savedOpportunities?.length || 0,
+            data: profile.savedOpportunities || []
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// @desc    Get student offer letters (applications with status 'Selected')
+// @route   GET /api/opportunities/my-offers
+// @access  Private (Student)
+exports.getMyOffers = async (req, res, next) => {
+    try {
+        const student = await StudentProfile.findOne({ user: req.user.id });
+        if (!student) {
+            return res.status(200).json({ success: true, count: 0, data: [] });
+        }
+
+        const offers = await Application.find({
+            student: student._id,
+            status: 'Selected'
+        }).populate({
+            path: 'opportunity',
+            populate: { path: 'company', select: 'companyName website description' }
+        });
+
+        res.status(200).json({
+            success: true,
+            count: offers.length,
+            data: offers
+        });
+    } catch (err) {
+        next(err);
+    }
+};

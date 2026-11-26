@@ -311,7 +311,7 @@ const StudentDashboard = () => {
                             className="h-full relative z-10"
                         >
                             
-                            {activeTab === 'home' && <DashboardHome />}
+                            {activeTab === 'home' && <DashboardHome setActiveTab={setActiveTab} />}
                             {activeTab === 'profile' && <ProfileBuilder />}
 
                             {activeTab === 'skills' && <SkillCenter />}

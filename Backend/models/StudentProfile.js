@@ -61,7 +61,11 @@ const StudentProfileSchema = new mongoose.Schema({
         targetRoles: [String],
         preferredLocations: [String],
         willingToRelocate: Boolean
-    }
+    },
+    savedOpportunities: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Opportunity'
+    }]
 }, { timestamps: true });
 
 module.exports = mongoose.model('StudentProfile', StudentProfileSchema);

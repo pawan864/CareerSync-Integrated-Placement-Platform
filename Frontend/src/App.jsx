@@ -30,14 +30,17 @@ import Footer from './components/Footer';
 const AppContent = () => {
   const location = useLocation();
   const isAuthPage = location.pathname === '/login' || location.pathname === '/github/callback' || location.pathname === '/register' || location.pathname === '/forgot-password' || location.pathname === '/admin-login' || location.pathname === '/otp-verify' || location.pathname === '/student-dashboard' || location.pathname === '/admin-dashboard' || location.pathname === '/faculty-dashboard';
+  const showNav = !isAuthPage;
 
   return (
     <div className="min-h-[100dvh] bg-gray-50 flex flex-col w-full max-w-[100vw] overflow-x-hidden md:overflow-x-clip">
-      {!isAuthPage && <Navbar />}
-      {!isAuthPage && <NotificationTicker />}
+      {showNav && <Navbar />}
+      {showNav && <NotificationTicker />}
       <main className="flex-grow flex flex-col">
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/careersync" element={<Home />} />
+          <Route path="/home" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/github/callback" element={<GithubCallback />} />
           <Route path="/admin-login" element={<AdminLogin />} />
@@ -59,7 +62,7 @@ const AppContent = () => {
           <Route path="/institution" element={<InstitutionDashboard />} />
         </Routes>
       </main>
-      {!isAuthPage && <Footer />}
+      {showNav && <Footer />}
     </div>
   );
 };
@@ -75,4 +78,3 @@ function App() {
 }
 
 export default App;
-

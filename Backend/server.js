@@ -44,6 +44,9 @@ app.use('/api/opportunities', require('./routes/opportunityRoutes'));
 app.use('/api/analytics', require('./routes/analyticsRoutes'));
 app.use('/api/chat', require('./routes/chatRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
+app.use('/api/events', require('./routes/eventRoutes'));
+app.use('/api/companies', require('./routes/companyRoutes'));
+app.use('/api/community', require('./routes/communityRoutes'));
 
 app.get('/', (req, res) => {
     res.send('API is running...');

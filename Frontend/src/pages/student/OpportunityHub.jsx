@@ -1,206 +1,299 @@
-﻿import api from '../../services/api';
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
     Briefcase, Search, Filter, MapPin, DollarSign, Clock, 
-    Zap, Building2, CheckCircle, ChevronDown, GraduationCap, Percent
+    Zap, Building2, CheckCircle, ChevronDown, GraduationCap, 
+    Bookmark, BookmarkCheck, ExternalLink, RefreshCw, Send, AlertCircle
 } from 'lucide-react';
+import api from '../../services/api';
 
-// Reusable component for UC-06: Match Score
 const MatchScoreBadge = ({ score }) => {
-    let color = 'text-green-500 bg-green-900/30 border-green-500/50';
-    if (score < 70) color = 'text-yellow-500 bg-yellow-900/30 border-yellow-500/50';
-    if (score < 40) color = 'text-red-500 bg-red-900/30 border-red-500/50';
+    let color = 'text-emerald-700 bg-emerald-50 border-emerald-200';
+    if (score < 70) color = 'text-amber-700 bg-amber-50 border-amber-200';
+    if (score < 40) color = 'text-rose-700 bg-rose-50 border-rose-200';
 
     return (
-        <div className={`flex items-center px-2.5 py-1 rounded-full border text-xs font-medium ${color}`}>
-             {score}% Match
-        </div>
+        <span className={`inline-flex items-center px-2.5 py-1 rounded-full border text-xs font-semibold ${color}`}>
+            <Zap className="w-3 h-3 mr-1" />
+            {score}% Match
+        </span>
     );
 };
 
 const OpportunityHub = () => {
-    const [activeTab, setActiveTab] = useState('Internship');
+    const [activeTab, setActiveTab] = useState('All');
     const [searchQuery, setSearchQuery] = useState('');
+    const [opportunities, setOpportunities] = useState([]);
+    const [savedIds, setSavedIds] = useState(new Set());
+    const [appliedIds, setAppliedIds] = useState(new Set());
+    const [loading, setLoading] = useState(true);
+    const [actionLoading, setActionLoading] = useState({});
+    const [message, setMessage] = useState({ text: '', type: '' });
 
-    // Mock Data for UC-05, UC-08, UC-09
-    
-    
-    const opportunities = [
-        { id: 1, type: 'Internship', title: 'Software Engineering Intern', company: 'Google', location: 'Remote', stipend: '$5000/mo', duration: '3 months', match: 92, skills: ['Java', 'Spring Boot', 'React'] },
-        { id: 2, type: 'Placement', title: 'Full Stack Developer', company: 'Microsoft', location: 'Seattle, WA', stipend: '$120k/yr', duration: 'Full-time', match: 85, skills: ['C#', '.NET', 'React', 'SQL'] },
-        { id: 3, type: 'Project', title: 'AI Document Classifier', company: 'OpenAI', location: 'Remote', stipend: 'Unpaid', duration: '2 months', match: 45, skills: ['Python', 'PyTorch', 'NLP'] },
-        { id: 4, type: 'Internship', title: 'Frontend Developer Intern', company: 'Vercel', location: 'Hybrid', stipend: '$4000/mo', duration: '6 months', match: 98, skills: ['React', 'Next.js', 'Tailwind'] },
-        { id: 5, type: 'Placement', title: 'Data Scientist', company: 'Amazon', location: 'New York, NY', stipend: '$130k/yr', duration: 'Full-time', match: 65, skills: ['Python', 'SQL', 'Machine Learning'] },
-        { id: 6, type: 'Project', title: 'Open Source UI Library', company: 'Meta', location: 'Remote', stipend: 'Grant Based', duration: '4 months', match: 78, skills: ['React', 'CSS', 'Figma'] },
-    ];
+    const fetchAllData = async () => {
+        try {
+            setLoading(true);
+            const [oppsRes, savedRes, appsRes] = await Promise.all([
+                api.get('/opportunities'),
+                api.get('/opportunities/saved').catch(() => ({ data: { data: [] } })),
+                api.get('/opportunities/my-applications').catch(() => ({ data: { data: [] } }))
+            ]);
 
-    const [realOpps, setRealOpps] = useState([]);
+            if (oppsRes.data?.success) {
+                setOpportunities(oppsRes.data.data || []);
+            }
 
+            if (savedRes.data?.data) {
+                const sIds = new Set(savedRes.data.data.map(item => item._id || item));
+                setSavedIds(sIds);
+            }
+
+            if (appsRes.data?.data) {
+                const aIds = new Set(appsRes.data.data.map(app => app.opportunity?._id || app.opportunity));
+                setAppliedIds(aIds);
+            }
+        } catch (err) {
+            console.error('Error fetching opportunities:', err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
-        const fetchOpps = async () => {
-            try {
-                const res = await api.get('/opportunities');
-                if (res.data.success) {
-                    setRealOpps(res.data.data);
-                }
-            } catch (err) {
-                console.log(err);
-            }
-        };
-        fetchOpps();
+        fetchAllData();
     }, []);
 
-    // Merge real data with mock data so UI isn't empty if DB is empty
-    const displayOpps = realOpps.length > 0 ? realOpps : opportunities;
+    const handleApply = async (oppId) => {
+        setActionLoading(prev => ({ ...prev, [oppId]: true }));
+        try {
+            const res = await api.post(`/opportunities/${oppId}/apply`);
+            if (res.data?.success) {
+                setAppliedIds(prev => new Set([...prev, oppId]));
+                setMessage({ text: 'Application submitted successfully!', type: 'success' });
+            }
+        } catch (err) {
+            setMessage({ 
+                text: err.response?.data?.error || 'Failed to submit application. Ensure profile is complete.', 
+                type: 'error' 
+            });
+        } finally {
+            setActionLoading(prev => ({ ...prev, [oppId]: false }));
+            setTimeout(() => setMessage({ text: '', type: '' }), 4000);
+        }
+    };
 
-    
+    const handleToggleSave = async (oppId) => {
+        try {
+            const res = await api.post(`/opportunities/${oppId}/save`);
+            if (res.data?.success) {
+                setSavedIds(prev => {
+                    const next = new Set(prev);
+                    if (next.has(oppId)) {
+                        next.delete(oppId);
+                    } else {
+                        next.add(oppId);
+                    }
+                    return next;
+                });
+            }
+        } catch (err) {
+            console.error('Error saving opportunity:', err);
+        }
+    };
 
-    const filteredOpps = displayOpps.filter(o => o.type === activeTab && (o.title.toLowerCase().includes(searchQuery.toLowerCase()) || o.company.toLowerCase().includes(searchQuery.toLowerCase())));
+    const filteredOpps = opportunities.filter(opp => {
+        const matchesTab = activeTab === 'All' || opp.type === activeTab;
+        const title = (opp.title || '').toLowerCase();
+        const company = (opp.company?.companyName || opp.companyName || '').toLowerCase();
+        const location = (opp.location || '').toLowerCase();
+        const skillsMatch = (opp.requiredSkills || []).some(s => (s.name || '').toLowerCase().includes(searchQuery.toLowerCase()));
+
+        const matchesSearch = title.includes(searchQuery.toLowerCase()) || 
+                              company.includes(searchQuery.toLowerCase()) || 
+                              location.includes(searchQuery.toLowerCase()) ||
+                              skillsMatch;
+
+        return matchesTab && matchesSearch;
+    });
 
     return (
-        <div className="max-w-7xl mx-auto pb-12 flex gap-8">
-            {/* Main Content Area */}
-            <div className="flex-1">
-                <div className="mb-8">
-                    <h2 className="text-3xl font-medium text-gray-800 mb-2 flex items-center">
-                         Opportunity Hub
-                    </h2>
-                    <p className="text-gray-600 text-sm">Discover internships, placements, and industry projects matched to your skill profile.</p>
+        <div className="max-w-7xl mx-auto pb-12">
+            <div className="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <h2 className="text-3xl font-bold text-blue-900 mb-1">Opportunity Hub</h2>
+                    <p className="text-gray-600 text-sm">Discover real-time verified internships, placement drives, and sponsored industry projects.</p>
                 </div>
-
-                {/* Tabs */}
-                <div className="flex space-x-1 bg-white p-1.5 rounded-md border border-blue-100 mb-6">
-                    {['Internship', 'Placement', 'Project'].map(tab => (
-                        <button
-                            key={tab}
-                            onClick={() => setActiveTab(tab)}
-                            className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                                activeTab === tab ? 'bg-blue-50 text-gray-800 shadow-md border border-gray-200' : 'text-gray-500 hover:text-gray-700'
-                            }`}
-                        >
-                            {tab === 'Placement' ? 'Full-time Placements' : tab === 'Internship' ? 'Internships' : 'Industry Projects'}
-                        </button>
-                    ))}
-                </div>
-
-                {/* Search Bar */}
-                <div className="relative mb-6">
-                    
-                    <input 
-                        type="text"
-                        placeholder={`Search ${activeTab.toLowerCase()}s by title or company...`}
-                        value={searchQuery}
-                        onChange={e => setSearchQuery(e.target.value)}
-                        className="w-full bg-white border border-blue-100 text-gray-800 rounded-md pl-12 pr-4 py-4 focus:outline-none focus:border-blue-500 transition-colors shadow-inner"
-                    />
-                </div>
-
-                {/* Opportunity Feed */}
-                <div className="space-y-4">
-                    <AnimatePresence>
-                        {filteredOpps.map(opp => (
-                            <motion.div 
-                                key={opp.id}
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.95 }}
-                                className="bg-white border border-blue-100 rounded-lg p-6 hover:border-blue-500/50 transition-colors group cursor-pointer relative overflow-hidden"
-                            >
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-blue-600/5 rounded-bl-full pointer-events-none group-hover:bg-blue-600/10 transition-colors"></div>
-                                
-                                <div className="flex justify-between items-start mb-4">
-                                    <div className="flex items-center">
-                                        <div className="w-12 h-12 bg-blue-50 border border-blue-100 rounded-md flex items-center justify-center mr-4">
-                                            
-                                        </div>
-                                        <div>
-                                            <h3 className="text-xl font-medium text-gray-800 group-hover:text-blue-400 transition-colors">{opp.title}</h3>
-                                            <p className="text-sm font-semibold text-gray-600">{opp.company}</p>
-                                        </div>
-                                    </div>
-                                    {/* UC-06: Match Score */}
-                                    <MatchScoreBadge score={opp.match} />
-                                </div>
-
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">
-                                    <div className="flex items-center text-xs font-semibold text-gray-600">
-                                         {opp.location}
-                                    </div>
-                                    <div className="flex items-center text-xs font-semibold text-gray-600">
-                                         {opp.stipend}
-                                    </div>
-                                    <div className="flex items-center text-xs font-semibold text-gray-600">
-                                         {opp.duration}
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-wrap gap-2 mb-6">
-                                    {opp.skills.map((skill, idx) => (
-                                        <span key={idx} className="bg-blue-50 border border-gray-200 text-gray-700 px-3 py-1 rounded-md text-xs font-medium  ">
-                                            {skill}
-                                        </span>
-                                    ))}
-                                </div>
-
-                                <div className="border-t border-blue-100 pt-4 flex justify-end">
-                                    <button className="flex items-center px-6 py-2 bg-white text-black font-medium rounded-lg hover:bg-gray-200 transition-colors text-sm">
-                                        Apply Now 
-                                    </button>
-                                </div>
-                            </motion.div>
-                        ))}
-                        {filteredOpps.length === 0 && (
-                            <div className="text-center py-12 text-gray-500">
-                                
-                                <p className="font-semibold">No {activeTab.toLowerCase()}s found matching your criteria.</p>
-                            </div>
-                        )}
-                    </AnimatePresence>
-                </div>
+                <button 
+                    onClick={fetchAllData}
+                    className="self-start md:self-auto flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 transition-colors"
+                >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                    Refresh Feed
+                </button>
             </div>
 
-            {/* Sidebar Filters */}
-            <div className="hidden lg:block w-80 space-y-6">
-                <div className="bg-white border border-blue-100 rounded-lg p-6">
-                    <h3 className="text-gray-800 font-medium mb-4 flex items-center">
-                         Advanced Filters
-                    </h3>
-                    
-                    <div className="space-y-5">
-                        <div>
-                            <label className="block text-gray-500 text-xs font-medium font-medium mb-2">Work Mode</label>
-                            <div className="space-y-2">
-                                {['Remote', 'Hybrid', 'On-site'].map(mode => (
-                                    <label key={mode} className="flex items-center cursor-pointer group">
-                                        <input type="checkbox" className="form-checkbox bg-blue-50 border-gray-200 text-blue-500 focus:ring-blue-500 rounded rounded-sm mr-3" />
-                                        <span className="text-sm text-gray-600 group-hover:text-gray-800 transition-colors">{mode}</span>
-                                    </label>
-                                ))}
-                            </div>
-                        </div>
+            {/* Notification alert */}
+            {message.text && (
+                <div className={`p-4 rounded-lg mb-6 text-sm font-medium border ${
+                    message.type === 'success' 
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200' 
+                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                }`}>
+                    {message.text}
+                </div>
+            )}
 
-                        <div className="border-t border-blue-100 pt-5">
-                            <label className="block text-gray-500 text-xs font-medium font-medium mb-2">Match Score</label>
-                            <div className="space-y-2">
-                                {['> 90% Match', '> 70% Match', 'All Opportunities'].map(mode => (
-                                    <label key={mode} className="flex items-center cursor-pointer group">
-                                        <input type="radio" name="matchFilter" className="form-radio bg-blue-50 border-gray-200 text-blue-500 focus:ring-blue-500 mr-3" />
-                                        <span className="text-sm text-gray-600 group-hover:text-gray-800 transition-colors">{mode}</span>
-                                    </label>
-                                ))}
-                            </div>
-                        </div>
+            {/* Search and Tabs Bar */}
+            <div className="bg-white border border-blue-100 rounded-lg p-4 mb-6 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row gap-4">
+                    <div className="relative flex-1">
+                        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <input 
+                            type="text"
+                            placeholder="Search by role title, company, skill, or location..."
+                            value={searchQuery}
+                            onChange={e => setSearchQuery(e.target.value)}
+                            className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:border-blue-500"
+                        />
                     </div>
                 </div>
 
-                <div className="bg-gradient-to-br from-blue-900/20 to-purple-900/20 border border-blue-900/30 rounded-lg p-6 relative overflow-hidden">
-                    
-                    <h3 className="text-blue-400 font-medium mb-2">Pro Tip</h3>
-                    <p className="text-xs text-blue-200/60 leading-relaxed">Your Match Score is calculated dynamically using AI based on your Profile Builder data. Keep your skills updated to see more relevant roles!</p>
+                <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3">
+                    {['All', 'Internship', 'Placement', 'Project'].map(tab => (
+                        <button
+                            key={tab}
+                            onClick={() => setActiveTab(tab)}
+                            className={`px-4 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                                activeTab === tab
+                                    ? 'bg-blue-600 text-white shadow-sm'
+                                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                            }`}
+                        >
+                            {tab === 'All' ? 'All Postings' : tab === 'Placement' ? 'Full-Time Placements' : tab === 'Internship' ? 'Internships' : 'Industry Projects'}
+                        </button>
+                    ))}
                 </div>
             </div>
+
+            {/* Opportunities Cards */}
+            {loading ? (
+                <div className="p-12 text-center text-gray-500 space-y-4">
+                    <div className="animate-spin w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full mx-auto"></div>
+                    <p className="text-sm">Fetching verified opportunities from database...</p>
+                </div>
+            ) : filteredOpps.length === 0 ? (
+                <div className="bg-white border border-blue-100 rounded-lg p-12 text-center">
+                    <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-3" />
+                    <h3 className="text-lg font-medium text-gray-800 mb-1">No opportunities available</h3>
+                    <p className="text-gray-500 text-sm max-w-md mx-auto">
+                        No active postings currently match your filter. Check back soon as new campus drives and recruiter listings are posted regularly.
+                    </p>
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {filteredOpps.map(opp => {
+                        const companyName = opp.company?.companyName || opp.companyName || 'Recruiting Partner';
+                        const isSaved = savedIds.has(opp._id);
+                        const isApplied = appliedIds.has(opp._id);
+                        const isApplying = Boolean(actionLoading[opp._id]);
+
+                        return (
+                            <div 
+                                key={opp._id} 
+                                className="bg-white border border-blue-100 rounded-lg p-6 shadow-sm hover:shadow-md hover:border-blue-300 transition-all flex flex-col justify-between"
+                            >
+                                <div>
+                                    <div className="flex justify-between items-start gap-3 mb-3">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-11 h-11 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-bold flex items-center justify-center text-lg shrink-0">
+                                                {companyName.charAt(0).toUpperCase()}
+                                            </div>
+                                            <div>
+                                                <h3 className="font-semibold text-gray-900 text-base">{opp.title}</h3>
+                                                <p className="text-xs font-semibold text-blue-700">{companyName}</p>
+                                            </div>
+                                        </div>
+                                        <button 
+                                            onClick={() => handleToggleSave(opp._id)}
+                                            className={`p-1.5 rounded-md border transition-colors ${
+                                                isSaved 
+                                                    ? 'bg-blue-50 border-blue-200 text-blue-600' 
+                                                    : 'border-gray-200 text-gray-400 hover:text-gray-600 hover:border-gray-300'
+                                            }`}
+                                            title={isSaved ? 'Remove Bookmark' : 'Save for Later'}
+                                        >
+                                            {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+                                        </button>
+                                    </div>
+
+                                    {/* Badges / Meta */}
+                                    <div className="flex flex-wrap gap-2 text-xs text-gray-600 mb-4">
+                                        <span className="px-2 py-0.5 rounded bg-gray-100 font-medium">{opp.type}</span>
+                                        <span className="px-2 py-0.5 rounded bg-gray-100 flex items-center gap-1">
+                                            <MapPin className="w-3 h-3 text-gray-400" />
+                                            {opp.location || 'Remote'} ({opp.workMode || 'Hybrid'})
+                                        </span>
+                                        {opp.stipendOrSalary && (
+                                            <span className="px-2 py-0.5 rounded bg-gray-100 font-medium text-emerald-800">
+                                                {opp.stipendOrSalary}
+                                            </span>
+                                        )}
+                                        {typeof opp.matchScore === 'number' && (
+                                            <MatchScoreBadge score={opp.matchScore} />
+                                        )}
+                                    </div>
+
+                                    {opp.description && (
+                                        <p className="text-xs text-gray-600 mb-4 line-clamp-2 leading-relaxed">
+                                            {opp.description}
+                                        </p>
+                                    )}
+
+                                    {/* Skills tag */}
+                                    {opp.requiredSkills && opp.requiredSkills.length > 0 && (
+                                        <div className="flex flex-wrap gap-1.5 mb-5">
+                                            {opp.requiredSkills.map((skill, sIdx) => (
+                                                <span 
+                                                    key={sIdx}
+                                                    className="text-[11px] px-2 py-0.5 bg-blue-50/70 text-blue-800 rounded font-medium border border-blue-100"
+                                                >
+                                                    {skill.name || skill}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="pt-4 border-t border-gray-100 flex items-center justify-between">
+                                    <span className="text-[11px] text-gray-400">
+                                        Duration: {opp.duration || 'Flexible'}
+                                    </span>
+                                    
+                                    {isApplied ? (
+                                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md">
+                                            <CheckCircle className="w-3.5 h-3.5" />
+                                            Applied
+                                        </span>
+                                    ) : (
+                                        <button
+                                            onClick={() => handleApply(opp._id)}
+                                            disabled={isApplying}
+                                            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50"
+                                        >
+                                            {isApplying ? (
+                                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                            ) : (
+                                                <Send className="w-3.5 h-3.5" />
+                                            )}
+                                            Apply Now
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
         </div>
     );
 };
