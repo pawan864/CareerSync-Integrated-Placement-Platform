@@ -141,7 +141,15 @@ const Register = () => {
         }
 
         try {
-            const success = await register({ ...formData, turnstileToken });
+            let submissionData = { ...formData, turnstileToken };
+            if (formData.role === 'recruiter') {
+                const pEmail = (formData.email || formData.corporateEmail || '').trim().toLowerCase();
+                const cEmail = (formData.corporateEmail || formData.email || '').trim().toLowerCase();
+                submissionData.email = pEmail;
+                submissionData.corporateEmail = cEmail;
+            }
+
+            const success = await register(submissionData);
             if (success) {
                 try {
                     if (formData.role === 'tpo' && formData.tpoId) {
@@ -152,6 +160,17 @@ const Register = () => {
                     }
                     if (formData.role === 'faculty' && formData.facultyId) {
                         localStorage.setItem(`id_map_${formData.facultyId.trim()}`, formData.email.trim().toLowerCase());
+                    }
+                    if (formData.role === 'recruiter') {
+                        const pEmail = (formData.email || formData.corporateEmail || '').trim().toLowerCase();
+                        const cEmail = (formData.corporateEmail || formData.email || '').trim().toLowerCase();
+                        if (cEmail && pEmail) {
+                            localStorage.setItem(`id_map_${cEmail}`, pEmail);
+                            localStorage.setItem(`id_map_${pEmail}`, pEmail);
+                        }
+                        if (formData.phone) {
+                            localStorage.setItem(`id_map_${formData.phone.trim()}`, pEmail || cEmail);
+                        }
                     }
                 } catch (e) {}
 
@@ -426,11 +445,11 @@ const Register = () => {
                                         </div>
                                         <div>
                                             <label className={`block text-xs font-medium mb-1 ${isDarkMode ? 'text-gray-400' : 'text-gray-700'}`}>Designation</label>
-                                            <input type="text" name="designation" placeholder="Assistant Professor, HOD, etc." required className={`w-full px-4 py-2.5 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} transition-colors text-sm placeholder-gray-400 ${isDarkMode ? 'bg-[#1e293b] text-gray-100 border-transparent focus:bg-[#0f172a] autofill-dark' : 'bg-white text-gray-900 border border-gray-300 focus:border-transparent focus:bg-white autofill-light'}`} value={formData.designation} onChange={handleChange} />
+                                            <input type="text" name="designation" placeholder="HR Manager, Talent Acquisition, etc." required className={`w-full px-4 py-2.5 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} transition-colors text-sm placeholder-gray-400 ${isDarkMode ? 'bg-[#1e293b] text-gray-100 border-transparent focus:bg-[#0f172a] autofill-dark' : 'bg-white text-gray-900 border border-gray-300 focus:border-transparent focus:bg-white autofill-light'}`} value={formData.designation} onChange={handleChange} />
                                         </div>
                                         <div>
-                                            <label className={`block text-xs font-medium mb-1 ${isDarkMode ? 'text-gray-400' : 'text-gray-700'}`}>Corporate Email</label>
-                                            <input type="email" name="email" placeholder="Enter your email address" required className={`w-full px-4 py-2.5 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} transition-colors text-sm placeholder-gray-400 ${isDarkMode ? 'bg-[#1e293b] text-gray-100 border-transparent focus:bg-[#0f172a] autofill-dark' : 'bg-white text-gray-900 border border-gray-300 focus:border-transparent focus:bg-white autofill-light'}`} value={formData.email} onChange={handleChange} />
+                                            <label className={`block text-xs font-medium mb-1 ${isDarkMode ? 'text-gray-400' : 'text-gray-700'}`}>Official / Recruiter Work Email</label>
+                                            <input type="email" name="email" placeholder="Enter your official work email" required className={`w-full px-4 py-2.5 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} transition-colors text-sm placeholder-gray-400 ${isDarkMode ? 'bg-[#1e293b] text-gray-100 border-transparent focus:bg-[#0f172a] autofill-dark' : 'bg-white text-gray-900 border border-gray-300 focus:border-transparent focus:bg-white autofill-light'}`} value={formData.email} onChange={handleChange} />
                                         </div>
                                         <div>
                                             <label className={`block text-xs font-medium mb-1 ${isDarkMode ? 'text-gray-400' : 'text-gray-700'}`}>Phone Number</label>

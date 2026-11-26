@@ -23,6 +23,11 @@ exports.register = async (req, res, next) => {
         } = req.body;
 
         if (email) email = email.trim().toLowerCase();
+        if (corporateEmail) corporateEmail = corporateEmail.trim().toLowerCase();
+        if (role === 'recruiter') {
+            if (!email && corporateEmail) email = corporateEmail;
+            if (!corporateEmail && email) corporateEmail = email;
+        }
         if (institutionCode) institutionCode = institutionCode.trim();
         if (tpoId) tpoId = tpoId.trim();
         if (studentId) studentId = studentId.trim();
@@ -130,10 +135,12 @@ exports.login = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Please provide an email and password' });
         }
 
-        // Check for user: allow login by email OR ID (tpoId, studentId, facultyId)
+        // Check for user: allow login by email, corporateEmail, phone, OR ID (tpoId, studentId, facultyId)
         const user = await User.findOne({
             $or: [
                 { email: email },
+                { corporateEmail: email },
+                { phone: email },
                 { tpoId: email },
                 { studentId: email },
                 { facultyId: email }

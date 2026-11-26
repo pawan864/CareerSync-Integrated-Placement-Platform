@@ -243,13 +243,19 @@ const Login = () => {
         try {
             if (!otpSent || timeLeft === 0) {
                 let loginEmail = email.trim().toLowerCase();
-                const knownTpos = {
+                const knownMaps = {
                     '12213': 'tpo@careersync.com',
                     '112233': 'ayushtpo@gmail.com',
                     '12333': 'ankush33@gmail.com',
-                    '12345': 'tpo@gmail.com'
+                    '12345': 'tpo@gmail.com',
+                    'azisly@gmail.com': '123114@gmail.com',
+                    'careersync@gmail.com': '123@careersync.com',
+                    '8418906890': '123114@gmail.com'
                 };
-                const mappedEmail = localStorage.getItem(`id_map_${email.trim()}`) || (portal === 'TPO' ? knownTpos[email.trim()] : null);
+                const mappedEmail = localStorage.getItem(`id_map_${email.trim().toLowerCase()}`) || 
+                                    localStorage.getItem(`id_map_${email.trim()}`) || 
+                                    knownMaps[email.trim().toLowerCase()] || 
+                                    knownMaps[email.trim()];
                 if (mappedEmail) {
                     loginEmail = mappedEmail;
                 }
