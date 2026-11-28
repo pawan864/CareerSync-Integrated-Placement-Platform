@@ -2,7 +2,7 @@
  * CareerSync Capstone Project
  * 
  * @module Backend/Routes/tpoRoutes
- * @description Express routing for TPO & College Administration (UC-25 to UC-28).
+ * @description Express routing for TPO & College Administration (14 Real-Time Modules).
  */
 const express = require('express');
 const {
@@ -13,7 +13,24 @@ const {
     scheduleDrive,
     communicateRecruiter,
     getPlacementAnalytics,
-    getSkillReadinessIndex
+    getSkillReadinessIndex,
+    getStudentDirectory,
+    toggleStudentEligibility,
+    getDrivesManagement,
+    updateDriveStatus,
+    getOpportunityApprovals,
+    getApplicationsTracker,
+    updateApplicationStage,
+    getOffersHub,
+    verifyOffer,
+    getInterviewSlots,
+    markInterviewAttendance,
+    getTrainingBootcamps,
+    createBootcamp,
+    getAlumniDirectory,
+    getInstitutionalAuditReports,
+    getBroadcastCirculars,
+    publishCircular
 } = require('../controllers/tpoController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
@@ -28,5 +45,33 @@ router.post('/drives', protect, authorize('tpo', 'admin'), scheduleDrive);
 router.post('/communicate', protect, authorize('tpo', 'admin'), communicateRecruiter);
 router.get('/analytics', protect, authorize('tpo', 'admin'), getPlacementAnalytics);
 router.get('/skill-readiness', protect, authorize('tpo', 'admin'), getSkillReadinessIndex);
+
+// 10 New Real-Time Modules
+router.get('/students', protect, authorize('tpo', 'admin'), getStudentDirectory);
+router.patch('/students/:id/eligibility', protect, authorize('tpo', 'admin'), toggleStudentEligibility);
+
+router.get('/drives/list', protect, authorize('tpo', 'admin'), getDrivesManagement);
+router.patch('/drives/:id/status', protect, authorize('tpo', 'admin'), updateDriveStatus);
+
+router.get('/approvals', protect, authorize('tpo', 'admin'), getOpportunityApprovals);
+
+router.get('/applications', protect, authorize('tpo', 'admin'), getApplicationsTracker);
+router.patch('/applications/:id/stage', protect, authorize('tpo', 'admin'), updateApplicationStage);
+
+router.get('/offers', protect, authorize('tpo', 'admin'), getOffersHub);
+router.patch('/offers/:id/verify', protect, authorize('tpo', 'admin'), verifyOffer);
+
+router.get('/interviews', protect, authorize('tpo', 'admin'), getInterviewSlots);
+router.patch('/interviews/:id/attendance', protect, authorize('tpo', 'admin'), markInterviewAttendance);
+
+router.get('/training', protect, authorize('tpo', 'admin'), getTrainingBootcamps);
+router.post('/training', protect, authorize('tpo', 'admin'), createBootcamp);
+
+router.get('/alumni', protect, authorize('tpo', 'admin'), getAlumniDirectory);
+
+router.get('/reports', protect, authorize('tpo', 'admin'), getInstitutionalAuditReports);
+
+router.get('/broadcasts', protect, authorize('tpo', 'admin'), getBroadcastCirculars);
+router.post('/broadcasts', protect, authorize('tpo', 'admin'), publishCircular);
 
 module.exports = router;

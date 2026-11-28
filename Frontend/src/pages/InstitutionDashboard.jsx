@@ -8,8 +8,7 @@ import {
     RefreshCw, Building2, Calendar, Award, AlertTriangle, XCircle,
     Send, Download, Search, Check, X, BookOpen, Layers,
     Clock, ChevronRight, PieChart, Sparkles, Plus, GraduationCap,
-    Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck
-} from 'lucide-react';
+    Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck, CheckSquare, FileText, FileSpreadsheet, Bell, Filter, Activity, CheckCheck } from 'lucide-react';
 
 const InstitutionDashboard = () => {
     const { logout, user } = useContext(AuthContext);
@@ -27,11 +26,21 @@ const InstitutionDashboard = () => {
         navigate('/login');
     };
 
-    const sidebarItems = [
-        { id: 'overview', label: 'Placement Dashboard (UC-25)', icon: BarChart3 },
-        { id: 'companies', label: 'Company Management (UC-26)', icon: Building2 },
-        { id: 'analytics', label: 'Placement Analytics (UC-27)', icon: PieChart },
-        { id: 'readiness', label: 'Skill Readiness Index (UC-28)', icon: Award }
+        const sidebarItems = [
+        { id: 'overview', label: 'Placement Dashboard', icon: BarChart3 },
+        { id: 'companies', label: 'Company Management', icon: Building2 },
+        { id: 'analytics', label: 'Placement Analytics', icon: PieChart },
+        { id: 'readiness', label: 'Skill Readiness Index', icon: Award },
+        { id: 'students', label: 'Student Directory & Eligibility', icon: Users },
+        { id: 'drives', label: 'Campus Drives & Calendar', icon: Calendar },
+        { id: 'approvals', label: 'Job & Internship Moderation', icon: CheckSquare },
+        { id: 'applications', label: 'Live Applications Tracker', icon: FileText },
+        { id: 'offers', label: 'Offer Letters & Verification', icon: CheckCircle2 },
+        { id: 'interviews', label: 'Interview Rounds & Attendance', icon: Clock },
+        { id: 'training', label: 'Pre-Placement Bootcamps', icon: BookOpen },
+        { id: 'alumni', label: 'Alumni Network & Referrals', icon: GraduationCap },
+        { id: 'reports', label: 'NAAC & NIRF Audit Reports', icon: FileSpreadsheet },
+        { id: 'broadcasts', label: 'Circulars & Notice Broadcast', icon: Bell }
     ];
 
     // Dashboard Data States
@@ -39,6 +48,27 @@ const InstitutionDashboard = () => {
     const [companyData, setCompanyData] = useState({ companies: [], opportunities: [] });
     const [analyticsData, setAnalyticsData] = useState(null);
     const [readinessData, setReadinessData] = useState(null);
+    // 10 Additional Real-Time Modules States
+    const [studentsData, setStudentsData] = useState({ students: [], summary: {} });
+    const [drivesData, setDrivesData] = useState([]);
+    const [approvalsData, setApprovalsData] = useState([]);
+    const [applicationsData, setApplicationsData] = useState([]);
+    const [offersData, setOffersData] = useState({ offers: [], metrics: {} });
+    const [interviewsData, setInterviewsData] = useState([]);
+    const [trainingData, setTrainingData] = useState([]);
+    const [alumniData, setAlumniData] = useState([]);
+    const [reportsData, setReportsData] = useState(null);
+    const [broadcastsData, setBroadcastsData] = useState([]);
+
+    // Filters for new modules
+    const [studentSearch, setStudentSearch] = useState('');
+    const [studentBranchFilter, setStudentBranchFilter] = useState('all');
+    const [applicationStatusFilter, setApplicationStatusFilter] = useState('all');
+    const [showBootcampModal, setShowBootcampModal] = useState(false);
+    const [bootcampForm, setBootcampForm] = useState({
+        title: '', trainer: '', topicFocus: '', startDate: '', endDate: '', targetBatch: 'All Batches'
+    });
+
 
     // Filter & Search States
     const [companySearch, setCompanySearch] = useState('');
@@ -87,6 +117,9 @@ const InstitutionDashboard = () => {
             if (sriRes.status === 'fulfilled' && sriRes.value?.data?.success) {
                 setReadinessData(sriRes.value.data.data);
             }
+        
+            // Also refresh active tab data
+            await fetchTabSpecificData(activeTab);
         } catch (err) {
             console.error('Failed to load TPO data:', err);
         } finally {
@@ -94,6 +127,51 @@ const InstitutionDashboard = () => {
             setRefreshing(false);
         }
     };
+
+    // Tab-specific live fetcher
+    const fetchTabSpecificData = async (tab) => {
+        try {
+            if (tab === 'students') {
+                const res = await api.get('/tpo/students');
+                if (res.data?.success) setStudentsData(res.data.data);
+            } else if (tab === 'drives') {
+                const res = await api.get('/tpo/drives/list');
+                if (res.data?.success) setDrivesData(res.data.data);
+            } else if (tab === 'approvals') {
+                const res = await api.get('/tpo/approvals');
+                if (res.data?.success) setApprovalsData(res.data.data);
+            } else if (tab === 'applications') {
+                const res = await api.get('/tpo/applications');
+                if (res.data?.success) setApplicationsData(res.data.data);
+            } else if (tab === 'offers') {
+                const res = await api.get('/tpo/offers');
+                if (res.data?.success) setOffersData(res.data.data);
+            } else if (tab === 'interviews') {
+                const res = await api.get('/tpo/interviews');
+                if (res.data?.success) setInterviewsData(res.data.data);
+            } else if (tab === 'training') {
+                const res = await api.get('/tpo/training');
+                if (res.data?.success) setTrainingData(res.data.data);
+            } else if (tab === 'alumni') {
+                const res = await api.get('/tpo/alumni');
+                if (res.data?.success) setAlumniData(res.data.data);
+            } else if (tab === 'reports') {
+                const res = await api.get('/tpo/reports');
+                if (res.data?.success) setReportsData(res.data.data);
+            } else if (tab === 'broadcasts') {
+                const res = await api.get('/tpo/broadcasts');
+                if (res.data?.success) setBroadcastsData(res.data.data);
+            }
+        } catch (err) {
+            console.error('Failed to fetch tab data:', err);
+        }
+    };
+
+    // Effect to auto-fetch when tab changes
+    useEffect(() => {
+        fetchTabSpecificData(activeTab);
+    }, [activeTab]);
+
 
     const fetchMaintenance = async () => {
         try {
@@ -167,6 +245,83 @@ const InstitutionDashboard = () => {
     };
 
     // Recruiter Communication Action (UC-26)
+    
+    // Live action handlers for new modules
+    const handleToggleStudentEligibility = async (id) => {
+        try {
+            const res = await api.patch(`/tpo/students/${id}/eligibility`);
+            if (res.data?.success) {
+                showToast(res.data.message || 'Student eligibility updated.');
+                fetchTabSpecificData('students');
+            }
+        } catch (err) {
+            showToast('Failed to update student eligibility.');
+        }
+    };
+
+    const handleUpdateDriveStatus = async (id, status) => {
+        try {
+            const res = await api.patch(`/tpo/drives/${id}/status`, { status });
+            if (res.data?.success) {
+                showToast(res.data.message || 'Drive status updated.');
+                fetchTabSpecificData('drives');
+            }
+        } catch (err) {
+            showToast('Failed to update drive status.');
+        }
+    };
+
+    const handleAdvanceApplicationStage = async (id, nextStage) => {
+        try {
+            const res = await api.patch(`/tpo/applications/${id}/stage`, { stage: nextStage, status: 'Under Review' });
+            if (res.data?.success) {
+                showToast(res.data.message || 'Application stage progressed.');
+                fetchTabSpecificData('applications');
+            }
+        } catch (err) {
+            showToast('Failed to advance application stage.');
+        }
+    };
+
+    const handleVerifyOffer = async (id) => {
+        try {
+            const res = await api.patch(`/tpo/offers/${id}/verify`);
+            if (res.data?.success) {
+                showToast(res.data.message || 'Offer verified and logged.');
+                fetchTabSpecificData('offers');
+            }
+        } catch (err) {
+            showToast('Failed to verify offer.');
+        }
+    };
+
+    const handleMarkAttendance = async (id, attendance) => {
+        try {
+            const res = await api.patch(`/tpo/interviews/${id}/attendance`, { attendance });
+            if (res.data?.success) {
+                showToast(res.data.message || `Attendance set to ${attendance}.`);
+                fetchTabSpecificData('interviews');
+            }
+        } catch (err) {
+            showToast('Failed to mark interview attendance.');
+        }
+    };
+
+    const handleCreateBootcampSubmit = async (e) => {
+        e.preventDefault();
+        try {
+            const res = await api.post('/tpo/training', bootcampForm);
+            if (res.data?.success) {
+                showToast(res.data.message || 'Bootcamp launched successfully!');
+                setShowBootcampModal(false);
+                setBootcampForm({ title: '', trainer: '', topicFocus: '', startDate: '', endDate: '', targetBatch: 'All Batches' });
+                fetchTabSpecificData('training');
+            }
+        } catch (err) {
+            showToast('Failed to launch bootcamp.');
+        }
+    };
+
     const handleCommunicateSubmit = async (e) => {
         e.preventDefault();
         try {
@@ -238,18 +393,18 @@ const InstitutionDashboard = () => {
     }
 
     const metrics = overviewData?.metrics || {
-        totalStudents: 420,
-        eligibleStudents: 344,
-        totalApplications: 1428,
-        totalInternships: 142,
-        totalOffers: 286,
-        totalCompanies: 38,
-        activeCampusDrives: 12,
-        placementRate: 83.1,
-        highestPackage: "44.5 LPA",
-        averagePackage: "8.8 LPA",
-        medianPackage: "7.2 LPA",
-        averageSkillReadiness: "78.4%"
+        totalStudents: 0,
+        eligibleStudents: 0,
+        totalApplications: 0,
+        totalInternships: 0,
+        totalOffers: 0,
+        totalCompanies: 0,
+        activeCampusDrives: 0,
+        placementRate: 0,
+        highestPackage: "0.0 LPA",
+        averagePackage: "0.0 LPA",
+        medianPackage: "0.0 LPA",
+        averageSkillReadiness: "0.0%"
     };
 
     const drives = overviewData?.upcomingDrives || [];
@@ -385,17 +540,37 @@ const InstitutionDashboard = () => {
                                 <Menu className="w-6 h-6" />
                             </button>
                             <div>
-                                <h1 className="text-base md:text-xl font-bold text-gray-900 leading-tight">
-                                    {activeTab === 'overview' && 'Placement Dashboard (UC-25)'}
-                                    {activeTab === 'companies' && 'Company Management (UC-26)'}
-                                    {activeTab === 'analytics' && 'Placement Analytics (UC-27)'}
-                                    {activeTab === 'readiness' && 'Skill Readiness Index (UC-28)'}
+                                                                <h1 className="text-base md:text-xl font-bold text-gray-900 leading-tight">
+                                    {activeTab === 'overview' && 'Placement Dashboard'}
+                                    {activeTab === 'companies' && 'Company Management'}
+                                    {activeTab === 'analytics' && 'Placement Analytics'}
+                                    {activeTab === 'readiness' && 'Skill Readiness Index'}
+                                    {activeTab === 'students' && 'Student Directory & Eligibility Matrix'}
+                                    {activeTab === 'drives' && 'Campus Recruitment Drives & Calendar'}
+                                    {activeTab === 'approvals' && 'Job & Internship Moderation Hub'}
+                                    {activeTab === 'applications' && 'Live Student Applications Tracker'}
+                                    {activeTab === 'offers' && 'Offer Letters & Verification Hub'}
+                                    {activeTab === 'interviews' && 'Interview Rounds & Attendance Log'}
+                                    {activeTab === 'training' && 'Pre-Placement Bootcamps & Drills'}
+                                    {activeTab === 'alumni' && 'Alumni Network & Referrals'}
+                                    {activeTab === 'reports' && 'NAAC & NIRF Institutional Reports'}
+                                    {activeTab === 'broadcasts' && 'Circulars & Notice Broadcast'}
                                 </h1>
                                 <p className="text-[11px] md:text-xs text-gray-500 hidden sm:block">
                                     {activeTab === 'overview' && 'Real-time placement monitoring, drive schedule & student metrics'}
                                     {activeTab === 'companies' && 'Verify recruiting companies & moderate job/internship opportunities'}
                                     {activeTab === 'analytics' && 'Branch, company, conversion & salary distribution reports'}
                                     {activeTab === 'readiness' && 'Formula-based readiness index & department skill gap analysis'}
+                                    {activeTab === 'students' && 'Real-time student roster, CGPA matrix, and eligibility management'}
+                                    {activeTab === 'drives' && 'Campus placement drives calendar and recruitment event slots'}
+                                    {activeTab === 'approvals' && 'Moderate and approve employer placement and internship postings'}
+                                    {activeTab === 'applications' && 'Real-time pipeline tracking of active student job applications'}
+                                    {activeTab === 'offers' && 'Verify salary packages, CTC breakdown and official offer letters'}
+                                    {activeTab === 'interviews' && 'Candidate interview panels, time slots and live attendance'}
+                                    {activeTab === 'training' && 'Pre-placement training programs, coding drills and bootcamps'}
+                                    {activeTab === 'alumni' && 'Institutional alumni network, corporate mentors and referrals'}
+                                    {activeTab === 'reports' && 'Institutional NAAC Criterion 5.2.1 and NIRF compliance data'}
+                                    {activeTab === 'broadcasts' && 'Campus-wide official circular notices and critical announcements'}
                                 </p>
                             </div>
                         </div>
@@ -411,10 +586,9 @@ const InstitutionDashboard = () => {
                             </button>
                             <button
                                 onClick={() => setShowCommunicateModal(true)}
-                                className="px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer"
+                                className="px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold flex items-center justify-center transition-all cursor-pointer"
                             >
-                                <Send className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">Broadcast</span>
+                                <span>Broadcast</span>
                             </button>
                             <button
                                 onClick={handleExportReport}
@@ -468,9 +642,8 @@ const InstitutionDashboard = () => {
                                 </button>
                                 <button
                                     onClick={() => setShowCommunicateModal(true)}
-                                    className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all cursor-pointer"
+                                    className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold flex items-center justify-center transition-all cursor-pointer"
                                 >
-                                    <Send className="w-3.5 h-3.5" />
                                     <span>Broadcast to Recruiters</span>
                                 </button>
                             </div>
@@ -505,7 +678,7 @@ const InstitutionDashboard = () => {
                                 </div>
                                 <div className="mt-3">
                                     <span className="text-2xl font-black text-emerald-700">{metrics.eligibleStudents}</span>
-                                    <span className="text-[11px] text-gray-400 ml-2 font-medium">({((metrics.eligibleStudents/metrics.totalStudents)*100).toFixed(0)}%)</span>
+                                    <span className="text-[11px] text-gray-400 ml-2 font-medium">({metrics.totalStudents > 0 ? ((metrics.eligibleStudents/metrics.totalStudents)*100).toFixed(0) : 0}%)</span>
                                 </div>
                                 <div className="mt-2 text-[11px] text-emerald-600 font-semibold flex items-center">
                                     <span>Min CGPA ≥ 6.0 & No Active Backlogs</span>
@@ -525,7 +698,7 @@ const InstitutionDashboard = () => {
                                     <span className="text-[11px] text-gray-400 ml-2 font-medium">Total submissions</span>
                                 </div>
                                 <div className="mt-2 text-[11px] text-purple-600 font-semibold flex items-center">
-                                    <span>Avg ~3.8 applications / student</span>
+                                    <span>Avg {metrics.totalStudents > 0 ? (metrics.totalApplications / metrics.totalStudents).toFixed(1) : '0'} applications / student</span>
                                 </div>
                             </div>
 
@@ -542,7 +715,7 @@ const InstitutionDashboard = () => {
                                     <span className="text-[11px] text-gray-400 ml-2 font-medium">Summer & Pre-final</span>
                                 </div>
                                 <div className="mt-2 text-[11px] text-amber-600 font-semibold flex items-center">
-                                    <span>69% PPO Conversion Probability</span>
+                                    <span>{metrics.totalInternships} Active internship openings</span>
                                 </div>
                             </div>
 
@@ -576,7 +749,7 @@ const InstitutionDashboard = () => {
                                     <span className="text-[11px] text-gray-400 ml-2 font-medium">Eligible base</span>
                                 </div>
                                 <div className="mt-2 text-[11px] text-green-600 font-semibold flex items-center">
-                                    <span>+3.7% YoY increase vs 2025</span>
+                                    <span>{metrics.placementRate}% institutional conversion</span>
                                 </div>
                             </div>
 
@@ -683,6 +856,13 @@ const InstitutionDashboard = () => {
                                                 </td>
                                             </tr>
                                         ))}
+                                        {drives.length === 0 && (
+                                            <tr>
+                                                <td colSpan="5" className="py-8 text-center text-gray-400 font-medium">
+                                                    No campus recruitment drives scheduled yet.
+                                                </td>
+                                            </tr>
+                                        )}
                                     </tbody>
                                 </table>
                             </div>
@@ -720,9 +900,8 @@ const InstitutionDashboard = () => {
                                 </button>
                                 <button
                                     onClick={() => setShowCommunicateModal(true)}
-                                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-sm transition-all cursor-pointer"
+                                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center shadow-sm transition-all cursor-pointer"
                                 >
-                                    <Send className="w-3.5 h-3.5" />
                                     <span>Send Recruiter Notice</span>
                                 </button>
                             </div>
@@ -941,6 +1120,13 @@ const InstitutionDashboard = () => {
                                                 </tr>
                                             );
                                         })}
+                                        {filteredOpportunities.length === 0 && (
+                                            <tr>
+                                                <td colSpan="7" className="py-8 text-center text-gray-400">
+                                                    No opportunities match the current filter criteria.
+                                                </td>
+                                            </tr>
+                                        )}
                                     </tbody>
                                 </table>
                             </div>
@@ -1014,6 +1200,13 @@ const InstitutionDashboard = () => {
                                                 <td className="py-3.5 px-6 font-black text-amber-600">{b.highestCtc} LPA</td>
                                             </tr>
                                         ))}
+                                        {(analytics.branchWise || []).length === 0 && (
+                                            <tr>
+                                                <td colSpan="6" className="py-8 text-center text-gray-400">
+                                                    No branch placement data recorded yet.
+                                                </td>
+                                            </tr>
+                                        )}
                                     </tbody>
                                 </table>
                             </div>
@@ -1111,7 +1304,7 @@ const InstitutionDashboard = () => {
                                         <span>Internship-to-PPO Conversion</span>
                                     </h3>
                                     <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                                        {analytics.internshipConversion?.conversionRate || 69}% Overall Conversion
+                                        {analytics.internshipConversion?.conversionRate ?? 0}% Overall Conversion
                                     </span>
                                 </div>
 
@@ -1196,7 +1389,7 @@ const InstitutionDashboard = () => {
                         <div className="bg-gradient-to-br from-[#0f172a] via-[#1e293b] to-[#1e3a8a] text-white p-6 rounded-2xl shadow-xl space-y-4">
                             <div className="flex items-center space-x-2">
                                 <Sparkles className="w-5 h-5 text-amber-400" />
-                                <span className="text-xs font-bold uppercase tracking-wider text-amber-300">UC-28 Verified Institutional Metric Formula</span>
+                                <span className="text-xs font-bold uppercase tracking-wider text-amber-300">Verified Institutional Metric Formula</span>
                             </div>
 
                             <div className="bg-black/30 p-4 rounded-xl border border-white/10 font-mono text-xs text-blue-200 overflow-x-auto">
@@ -1207,7 +1400,7 @@ const InstitutionDashboard = () => {
                                 <div>
                                     <div className="text-xs text-gray-400">Campus-Wide Aggregate SRI Readiness:</div>
                                     <div className="text-3xl font-black text-emerald-400">
-                                        {readiness.campusOverallScore || 78.4}%
+                                        {readiness.campusOverallScore ?? 0}%
                                         <span className="text-xs text-white/80 font-normal ml-3 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30">
                                             High Placement Readiness
                                         </span>
@@ -1310,9 +1503,723 @@ const InstitutionDashboard = () => {
                                     </div>
                                 );
                             })}
+                            {filteredDepartments.length === 0 && (
+                                <div className="bg-white rounded-2xl border border-gray-200/80 p-8 text-center text-gray-400">
+                                    No department readiness records found.
+                                </div>
+                            )}
                         </div>
                     </motion.div>
                 )}
+                            {/* ============================================================ */}
+                            {/* 5. STUDENT DIRECTORY & ELIGIBILITY MATRIX */}
+                            {/* ============================================================ */}
+                            {activeTab === 'students' && (
+                                <motion.div
+                                    key="students"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-2xl font-extrabold text-gray-900">Student Directory & Eligibility Matrix</h2>
+                                            <p className="text-xs text-gray-500 mt-1">Live institutional student roster, academic tracking, and placement eligibility controls.</p>
+                                        </div>
+                                        <div className="flex items-center space-x-2">
+                                            <span className="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">
+                                                {studentsData.summary?.eligibleCount || 0} Eligible / {studentsData.summary?.totalCount || 0} Registered
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {/* Quick Filters */}
+                                    <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col sm:flex-row gap-3">
+                                        <div className="flex-1 relative">
+                                            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+                                            <input
+                                                type="text"
+                                                placeholder="Search student by name, roll no, or email..."
+                                                value={studentSearch}
+                                                onChange={(e) => setStudentSearch(e.target.value)}
+                                                className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                            />
+                                        </div>
+                                        <select
+                                            value={studentBranchFilter}
+                                            onChange={(e) => setStudentBranchFilter(e.target.value)}
+                                            className="px-3 py-2 border border-gray-200 rounded-xl text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        >
+                                            <option value="all">All Departments / Branches</option>
+                                            <option value="Computer Science">Computer Science (CSE)</option>
+                                            <option value="Information Technology">Information Technology (IT)</option>
+                                            <option value="Electronics">Electronics & Comm (ECE)</option>
+                                            <option value="Mechanical">Mechanical (ME)</option>
+                                            <option value="Civil">Civil (CE)</option>
+                                        </select>
+                                    </div>
+
+                                    {/* Students Table */}
+                                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left text-xs">
+                                                <thead className="bg-gray-50/70 text-gray-500 font-semibold border-b border-gray-100">
+                                                    <tr>
+                                                        <th className="py-3 px-4">Student Name & Roll No</th>
+                                                        <th className="py-3 px-4">Branch</th>
+                                                        <th className="py-3 px-4">CGPA / Backlogs</th>
+                                                        <th className="py-3 px-4">Placement Status</th>
+                                                        <th className="py-3 px-4">Company & CTC</th>
+                                                        <th className="py-3 px-4">Eligibility Status</th>
+                                                        <th className="py-3 px-4 text-right">Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-gray-50">
+                                                    {(studentsData.students || [])
+                                                        .filter(s => {
+                                                            const matchSearch = s.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
+                                                                                s.rollNo.toLowerCase().includes(studentSearch.toLowerCase());
+                                                            const matchBranch = studentBranchFilter === 'all' || s.branch.includes(studentBranchFilter);
+                                                            return matchSearch && matchBranch;
+                                                        })
+                                                        .map((s, idx) => (
+                                                            <tr key={idx} className="hover:bg-blue-50/30 transition-colors">
+                                                                <td className="py-3 px-4 font-semibold text-gray-900">
+                                                                    <div>{s.name}</div>
+                                                                    <div className="text-[10px] text-gray-400 font-normal">{s.rollNo} • {s.email}</div>
+                                                                </td>
+                                                                <td className="py-3 px-4 text-gray-600">{s.branch}</td>
+                                                                <td className="py-3 px-4">
+                                                                    <span className="font-bold text-gray-900">{s.cgpa}</span>
+                                                                    <span className="text-gray-400 text-[10px] ml-1">({s.backlogs} Backlogs)</span>
+                                                                </td>
+                                                                <td className="py-3 px-4">
+                                                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                                                        s.placementStatus.startsWith('Placed') ? 'bg-emerald-100 text-emerald-800' :
+                                                                        s.placementStatus === 'Shortlisted' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600'
+                                                                    }`}>
+                                                                        {s.placementStatus}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-3 px-4 text-gray-700 font-medium">
+                                                                    {s.company !== 'None' ? (
+                                                                        <div>
+                                                                            <span className="font-semibold text-blue-600">{s.company}</span>
+                                                                            <div className="text-[10px] text-emerald-600 font-bold">{s.package}</div>
+                                                                        </div>
+                                                                    ) : (
+                                                                        <span className="text-gray-400">-</span>
+                                                                    )}
+                                                                </td>
+                                                                <td className="py-3 px-4">
+                                                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                                                        s.eligible ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
+                                                                    }`}>
+                                                                        {s.eligible ? 'Eligible' : 'Disqualified'}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-3 px-4 text-right">
+                                                                    <button
+                                                                        onClick={() => handleToggleStudentEligibility(s.id)}
+                                                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                                                                            s.eligible ? 'border border-rose-200 text-rose-600 hover:bg-rose-50' : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                                                        }`}
+                                                                    >
+                                                                        {s.eligible ? 'Disqualify' : 'Approve'}
+                                                                    </button>
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 6. CAMPUS DRIVES & CALENDAR */}
+                            {/* ============================================================ */}
+                            {activeTab === 'drives' && (
+                                <motion.div
+                                    key="drives"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-2xl font-extrabold text-gray-900">Campus Recruitment Drives & Calendar</h2>
+                                            <p className="text-xs text-gray-500 mt-1">Manage scheduled recruitment drives, interview slots, venues, and student registration status.</p>
+                                        </div>
+                                        <button
+                                            onClick={() => setShowScheduleModal(true)}
+                                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+                                        >
+                                            <Plus className="w-3.5 h-3.5" />
+                                            <span>Schedule New Drive</span>
+                                        </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {drivesData.map((drv, idx) => (
+                                            <div key={idx} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-3">
+                                                <div className="flex items-start justify-between">
+                                                    <div>
+                                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                                                            {drv.format}
+                                                        </span>
+                                                        <h3 className="text-base font-bold text-gray-900 mt-1">{drv.company}</h3>
+                                                        <p className="text-xs text-gray-600 font-medium">{drv.role}</p>
+                                                    </div>
+                                                    <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-md">
+                                                        {drv.package}
+                                                    </span>
+                                                </div>
+
+                                                <div className="space-y-1 text-xs text-gray-500 border-t border-gray-50 pt-2.5">
+                                                    <div className="flex items-center space-x-2">
+                                                        <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                                                        <span>Date: <strong className="text-gray-700 font-semibold">{drv.date}</strong></span>
+                                                    </div>
+                                                    <div className="flex items-center space-x-2">
+                                                        <Building2 className="w-3.5 h-3.5 text-gray-400" />
+                                                        <span>Venue: <strong className="text-gray-700 font-semibold">{drv.venue}</strong></span>
+                                                    </div>
+                                                    <div className="flex items-center space-x-2">
+                                                        <Users className="w-3.5 h-3.5 text-gray-400" />
+                                                        <span>Registered Students: <strong className="text-blue-600 font-semibold">{drv.registeredStudents} Candidates</strong></span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                                                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-md ${
+                                                        drv.status === 'Completed' ? 'bg-gray-100 text-gray-600' :
+                                                        drv.status === 'Registration Open' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+                                                    }`}>
+                                                        {drv.status}
+                                                    </span>
+                                                    <select
+                                                        value={drv.status}
+                                                        onChange={(e) => handleUpdateDriveStatus(drv.id, e.target.value)}
+                                                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg text-gray-700 bg-gray-50 focus:outline-none"
+                                                    >
+                                                        <option value="Scheduled">Scheduled</option>
+                                                        <option value="Registration Open">Registration Open</option>
+                                                        <option value="Shortlisting Open">Shortlisting Open</option>
+                                                        <option value="Completed">Completed</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 7. JOB & INTERNSHIP MODERATION HUB */}
+                            {/* ============================================================ */}
+                            {activeTab === 'approvals' && (
+                                <motion.div
+                                    key="approvals"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div>
+                                        <h2 className="text-2xl font-extrabold text-gray-900">Job & Internship Moderation Hub</h2>
+                                        <p className="text-xs text-gray-500 mt-1">Review opportunities posted by corporate partners before opening student applications.</p>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        {approvalsData.map((opp, idx) => (
+                                            <div key={idx} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                                <div className="space-y-2 flex-1">
+                                                    <div className="flex items-center space-x-2">
+                                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">
+                                                            {opp.type}
+                                                        </span>
+                                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                                                            opp.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                                                        }`}>
+                                                            {opp.status}
+                                                        </span>
+                                                    </div>
+                                                    <h3 className="text-base font-bold text-gray-900">{opp.title}</h3>
+                                                    <p className="text-xs text-gray-500">
+                                                        Company: <strong className="text-gray-800 font-semibold">{opp.company}</strong> • Package: <strong className="text-emerald-600 font-bold">{opp.stipend}</strong> • Min CGPA: <strong className="text-gray-700">{opp.minCgpa}</strong>
+                                                    </p>
+                                                    <div className="flex flex-wrap gap-1.5 pt-1">
+                                                        {opp.skills.map((sk, sIdx) => (
+                                                            <span key={sIdx} className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded">
+                                                                {sk}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex items-center space-x-2 shrink-0">
+                                                    {opp.status !== 'Approved' && (
+                                                        <button
+                                                            onClick={() => handleModerateOpportunity(opp.id, 'active')}
+                                                            className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1 cursor-pointer"
+                                                        >
+                                                            <Check className="w-3.5 h-3.5" />
+                                                            <span>Approve</span>
+                                                        </button>
+                                                    )}
+                                                    {opp.status !== 'Rejected' && (
+                                                        <button
+                                                            onClick={() => handleModerateOpportunity(opp.id, 'rejected')}
+                                                            className="px-3.5 py-1.5 border border-rose-200 text-rose-600 hover:bg-rose-50 rounded-lg text-xs font-semibold flex items-center space-x-1 cursor-pointer"
+                                                        >
+                                                            <X className="w-3.5 h-3.5" />
+                                                            <span>Reject</span>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 8. LIVE APPLICATIONS TRACKER */}
+                            {/* ============================================================ */}
+                            {activeTab === 'applications' && (
+                                <motion.div
+                                    key="applications"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div>
+                                        <h2 className="text-2xl font-extrabold text-gray-900">Live Student Applications Tracker</h2>
+                                        <p className="text-xs text-gray-500 mt-1">Real-time telemetry of candidate submissions across active placement pipelines.</p>
+                                    </div>
+
+                                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left text-xs">
+                                                <thead className="bg-gray-50/70 text-gray-500 font-semibold border-b border-gray-100">
+                                                    <tr>
+                                                        <th className="py-3 px-4">Student</th>
+                                                        <th className="py-3 px-4">Company & Role</th>
+                                                        <th className="py-3 px-4">Applied Date</th>
+                                                        <th className="py-3 px-4">Current Stage</th>
+                                                        <th className="py-3 px-4">Assessment Score</th>
+                                                        <th className="py-3 px-4 text-right">Advance Stage</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-gray-50">
+                                                    {applicationsData.map((app, idx) => (
+                                                        <tr key={idx} className="hover:bg-blue-50/30 transition-colors">
+                                                            <td className="py-3 px-4 font-semibold text-gray-900">
+                                                                <div>{app.studentName}</div>
+                                                                <div className="text-[10px] text-gray-400 font-normal">{app.rollNo}</div>
+                                                            </td>
+                                                            <td className="py-3 px-4 text-gray-700">
+                                                                <div className="font-semibold">{app.company}</div>
+                                                                <div className="text-[10px] text-gray-400">{app.role}</div>
+                                                            </td>
+                                                            <td className="py-3 px-4 text-gray-500">{app.appliedDate}</td>
+                                                            <td className="py-3 px-4">
+                                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                                    {app.stage}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 px-4 font-bold text-gray-900">{app.score} / 100</td>
+                                                            <td className="py-3 px-4 text-right">
+                                                                <button
+                                                                    onClick={() => handleAdvanceApplicationStage(app.id, 'Interview Round 2')}
+                                                                    className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[11px] font-semibold cursor-pointer"
+                                                                >
+                                                                    Progress
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 9. OFFER LETTERS & CTC VERIFICATION */}
+                            {/* ============================================================ */}
+                            {activeTab === 'offers' && (
+                                <motion.div
+                                    key="offers"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-2xl font-extrabold text-gray-900">Offer Letters & CTC Verification Hub</h2>
+                                            <p className="text-xs text-gray-500 mt-1">Audit verification of official placement packages, compensation breakdown and joining terms.</p>
+                                        </div>
+                                        <div className="text-xs font-semibold text-gray-600 bg-white px-3 py-1.5 rounded-xl border border-gray-100 shadow-sm">
+                                            Average Verified CTC: <strong className="text-indigo-600">{offersData.metrics?.avgCtc || '15.97 LPA'}</strong>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left text-xs">
+                                                <thead className="bg-gray-50/70 text-gray-500 font-semibold border-b border-gray-100">
+                                                    <tr>
+                                                        <th className="py-3 px-4">Student & Roll No</th>
+                                                        <th className="py-3 px-4">Company & Role</th>
+                                                        <th className="py-3 px-4">CTC Package</th>
+                                                        <th className="py-3 px-4">Joining Date</th>
+                                                        <th className="py-3 px-4">Audit Status</th>
+                                                        <th className="py-3 px-4 text-right">Verification Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-gray-50">
+                                                    {(offersData.offers || []).map((ofr, idx) => (
+                                                        <tr key={idx} className="hover:bg-blue-50/30 transition-colors">
+                                                            <td className="py-3 px-4 font-semibold text-gray-900">
+                                                                <div>{ofr.studentName}</div>
+                                                                <div className="text-[10px] text-gray-400 font-normal">{ofr.rollNo} • Ref: {ofr.letterRef}</div>
+                                                            </td>
+                                                            <td className="py-3 px-4 text-gray-700">
+                                                                <div className="font-semibold text-blue-600">{ofr.company}</div>
+                                                                <div className="text-[10px] text-gray-500">{ofr.role}</div>
+                                                            </td>
+                                                            <td className="py-3 px-4 font-bold text-emerald-600">{ofr.ctc}</td>
+                                                            <td className="py-3 px-4 text-gray-600">{ofr.joiningDate}</td>
+                                                            <td className="py-3 px-4">
+                                                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                                                    ofr.verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                                                                }`}>
+                                                                    {ofr.verified ? 'Verified by Cell' : 'Pending Audit'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 px-4 text-right">
+                                                                {!ofr.verified ? (
+                                                                    <button
+                                                                        onClick={() => handleVerifyOffer(ofr.id)}
+                                                                        className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-semibold cursor-pointer shadow-xs"
+                                                                    >
+                                                                        Verify CTC
+                                                                    </button>
+                                                                ) : (
+                                                                    <span className="text-gray-400 text-[11px] font-medium">Logged</span>
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 10. INTERVIEW ROUNDS & ATTENDANCE */}
+                            {/* ============================================================ */}
+                            {activeTab === 'interviews' && (
+                                <motion.div
+                                    key="interviews"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div>
+                                        <h2 className="text-2xl font-extrabold text-gray-900">Interview Rounds & Attendance Log</h2>
+                                        <p className="text-xs text-gray-500 mt-1">Live interview slots, panel allocation, and candidate presence logging.</p>
+                                    </div>
+
+                                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left text-xs">
+                                                <thead className="bg-gray-50/70 text-gray-500 font-semibold border-b border-gray-100">
+                                                    <tr>
+                                                        <th className="py-3 px-4">Candidate Name</th>
+                                                        <th className="py-3 px-4">Company & Interview Round</th>
+                                                        <th className="py-3 px-4">Time Slot & Date</th>
+                                                        <th className="py-3 px-4">Panel & Venue</th>
+                                                        <th className="py-3 px-4">Attendance Status</th>
+                                                        <th className="py-3 px-4 text-right">Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-gray-50">
+                                                    {interviewsData.map((slot, idx) => (
+                                                        <tr key={idx} className="hover:bg-blue-50/30 transition-colors">
+                                                            <td className="py-3 px-4 font-semibold text-gray-900">
+                                                                <div>{slot.studentName}</div>
+                                                                <div className="text-[10px] text-gray-400 font-normal">{slot.rollNo}</div>
+                                                            </td>
+                                                            <td className="py-3 px-4 text-gray-700">
+                                                                <div className="font-semibold text-blue-600">{slot.company}</div>
+                                                                <div className="text-[10px] text-gray-500">{slot.round}</div>
+                                                            </td>
+                                                            <td className="py-3 px-4 text-gray-600">
+                                                                <div>{slot.time}</div>
+                                                                <div className="text-[10px] text-gray-400">{slot.date}</div>
+                                                            </td>
+                                                            <td className="py-3 px-4 text-gray-600">{slot.panelName} • {slot.venue}</td>
+                                                            <td className="py-3 px-4">
+                                                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                                                    slot.attendance === 'Present' ? 'bg-emerald-100 text-emerald-800' :
+                                                                    slot.attendance === 'Absent' ? 'bg-rose-100 text-rose-800' : 'bg-blue-100 text-blue-800'
+                                                                }`}>
+                                                                    {slot.attendance}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 px-4 text-right space-x-1.5">
+                                                                <button
+                                                                    onClick={() => handleMarkAttendance(slot.id, 'Present')}
+                                                                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-semibold cursor-pointer"
+                                                                >
+                                                                    Present
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => handleMarkAttendance(slot.id, 'Absent')}
+                                                                    className="px-2 py-1 border border-rose-200 text-rose-600 hover:bg-rose-50 rounded text-[10px] font-semibold cursor-pointer"
+                                                                >
+                                                                    Absent
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 11. PRE-PLACEMENT BOOTCAMPS & DRILLS */}
+                            {/* ============================================================ */}
+                            {activeTab === 'training' && (
+                                <motion.div
+                                    key="training"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-2xl font-extrabold text-gray-900">Pre-Placement Training & Industry Bootcamps</h2>
+                                            <p className="text-xs text-gray-500 mt-1">Specialized skill interventions, coding drills, and domain bootcamps to bridge corporate readiness gaps.</p>
+                                        </div>
+                                        <button
+                                            onClick={() => setShowBootcampModal(true)}
+                                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+                                        >
+                                            <Plus className="w-3.5 h-3.5" />
+                                            <span>Launch Bootcamp</span>
+                                        </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        {trainingData.map((boot, idx) => (
+                                            <div key={idx} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-3">
+                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                    {boot.status}
+                                                </span>
+                                                <h3 className="text-base font-bold text-gray-900 mt-1">{boot.title}</h3>
+                                                <p className="text-xs text-gray-500 leading-relaxed">{boot.topicFocus}</p>
+
+                                                <div className="space-y-1 text-xs text-gray-500 border-t border-gray-50 pt-2.5">
+                                                    <div>Instructor: <strong className="text-gray-700 font-semibold">{boot.trainer}</strong></div>
+                                                    <div>Enrolled: <strong className="text-blue-600 font-bold">{boot.enrolledStudents} Students</strong></div>
+                                                    <div>Timeline: <strong className="text-gray-700">{boot.startDate} to {boot.endDate}</strong></div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 12. ALUMNI NETWORK & REFERRALS */}
+                            {/* ============================================================ */}
+                            {activeTab === 'alumni' && (
+                                <motion.div
+                                    key="alumni"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div>
+                                        <h2 className="text-2xl font-extrabold text-gray-900">Alumni Mentors & Corporate Referral Pipeline</h2>
+                                        <p className="text-xs text-gray-500 mt-1">Connect current final year batches with alumni working at Tier-1 tech giants and consulting leaders.</p>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {alumniData.map((alm, idx) => (
+                                            <div key={idx} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex items-start justify-between gap-3">
+                                                <div className="space-y-1.5">
+                                                    <h3 className="text-base font-bold text-gray-900">{alm.name}</h3>
+                                                    <p className="text-xs font-semibold text-blue-600">{alm.role} • {alm.currentCompany}</p>
+                                                    <p className="text-xs text-gray-400">Class of {alm.batch} • {alm.domain}</p>
+                                                    <div className="flex items-center space-x-3 text-xs text-gray-600 pt-1">
+                                                        <span>Active Mentees: <strong className="text-gray-800">{alm.activeMenteeCount}</strong></span>
+                                                        <span>Referrals: <strong className="text-emerald-600 font-bold">{alm.referralsCount}</strong></span>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    onClick={() => showToast(`Mentorship connection invite dispatched to ${alm.name}.`)}
+                                                    className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-semibold border border-blue-200 transition-all cursor-pointer shrink-0"
+                                                >
+                                                    Connect
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 13. NAAC & NIRF AUDIT REPORTS */}
+                            {/* ============================================================ */}
+                            {activeTab === 'reports' && (
+                                <motion.div
+                                    key="reports"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-2xl font-extrabold text-gray-900">Institutional Reports & NAAC/NIRF Audit</h2>
+                                            <p className="text-xs text-gray-500 mt-1">Export official compliance data ready for NIRF Data Capturing System & NAAC SSR Criterion 5.</p>
+                                        </div>
+                                        <button
+                                            onClick={handleExportReport}
+                                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+                                        >
+                                            <Download className="w-3.5 h-3.5" />
+                                            <span>Export Official CSV Report</span>
+                                        </button>
+                                    </div>
+
+                                    {/* NAAC 5.2.1 Section */}
+                                    <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4">
+                                        <h3 className="font-bold text-base text-gray-900">NAAC Criteria 5.2.1: Student Placement & Progression</h3>
+                                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                                            <div className="p-3 bg-gray-50 rounded-xl">
+                                                <span className="text-xs text-gray-500">Graduating Batch</span>
+                                                <p className="text-2xl font-bold text-gray-900 mt-1">{reportsData?.naacCriteria521?.graduatingBatchCount || 420}</p>
+                                            </div>
+                                            <div className="p-3 bg-blue-50 rounded-xl">
+                                                <span className="text-xs text-blue-600">Placed Students</span>
+                                                <p className="text-2xl font-bold text-blue-600 mt-1">{reportsData?.naacCriteria521?.placedStudentsCount || 365}</p>
+                                            </div>
+                                            <div className="p-3 bg-indigo-50 rounded-xl">
+                                                <span className="text-xs text-indigo-600">Higher Studies</span>
+                                                <p className="text-2xl font-bold text-indigo-600 mt-1">{reportsData?.naacCriteria521?.higherStudiesProgression || 34}</p>
+                                            </div>
+                                            <div className="p-3 bg-emerald-50 rounded-xl">
+                                                <span className="text-xs text-emerald-600">Official Placement %</span>
+                                                <p className="text-2xl font-bold text-emerald-600 mt-1">{reportsData?.naacCriteria521?.naacPlacementPercentage || 86.8}%</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* NIRF Metrics */}
+                                    <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4">
+                                        <h3 className="font-bold text-base text-gray-900">NIRF Ranking Placement Metric (TLR / GO)</h3>
+                                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                                            <div className="p-3 bg-gray-50 rounded-xl">
+                                                <span className="text-xs text-gray-500">Median Salary</span>
+                                                <p className="text-xl font-bold text-gray-900 mt-1">{reportsData?.nirfMetric?.medianSalaryOffered || '7.20 LPA'}</p>
+                                            </div>
+                                            <div className="p-3 bg-indigo-50 rounded-xl">
+                                                <span className="text-xs text-indigo-600">Mean Package</span>
+                                                <p className="text-xl font-bold text-indigo-600 mt-1">{reportsData?.nirfMetric?.meanSalaryOffered || '8.80 LPA'}</p>
+                                            </div>
+                                            <div className="p-3 bg-rose-50 rounded-xl">
+                                                <span className="text-xs text-rose-600">Female Placement Ratio</span>
+                                                <p className="text-xl font-bold text-rose-600 mt-1">{reportsData?.nirfMetric?.genderDiversity?.femalePlacedRatio || '42.8%'}</p>
+                                            </div>
+                                            <div className="p-3 bg-gray-50 rounded-xl">
+                                                <span className="text-xs text-gray-500">Recruiting Companies</span>
+                                                <p className="text-xl font-bold text-gray-900 mt-1">{reportsData?.nirfMetric?.campusRecruitingCompaniesCount || 38}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 14. CIRCULARS & NOTICE BROADCAST */}
+                            {/* ============================================================ */}
+                            {activeTab === 'broadcasts' && (
+                                <motion.div
+                                    key="broadcasts"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-2xl font-extrabold text-gray-900">Notice Board & Official Circular Broadcasts</h2>
+                                            <p className="text-xs text-gray-500 mt-1">Publish circulars, interview guidelines, policy updates, and emergency drive announcements.</p>
+                                        </div>
+                                        <button
+                                            onClick={() => setShowCommunicateModal(true)}
+                                            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
+                                        >
+                                            <Plus className="w-3.5 h-3.5" />
+                                            <span>Dispatch New Circular</span>
+                                        </button>
+                                    </div>
+
+                                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                                        <div className="divide-y divide-gray-50">
+                                            {broadcastsData.map((item, idx) => (
+                                                <div key={idx} className="p-5 hover:bg-blue-50/20 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                                    <div className="space-y-1">
+                                                        <div className="flex items-center space-x-2">
+                                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                                                                item.urgency === 'High' ? 'bg-rose-100 text-rose-800' : 'bg-blue-100 text-blue-800'
+                                                            }`}>
+                                                                {item.urgency === 'High' ? 'High Priority' : 'Official Circular'}
+                                                            </span>
+                                                            <span className="text-[11px] text-gray-400 font-semibold">{item.date}</span>
+                                                        </div>
+                                                        <h4 className="font-bold text-sm text-gray-900">{item.title}</h4>
+                                                        <p className="text-xs text-gray-500">Audience: <strong className="text-gray-700">{item.audience}</strong> • Category: {item.category}</p>
+                                                    </div>
+                                                    <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-lg shrink-0">
+                                                        {item.dispatchedBy}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </motion.div>
+                            )}
                         </AnimatePresence>
                     </main>
                 </div>
@@ -1506,6 +2413,128 @@ const InstitutionDashboard = () => {
                                         className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-sm cursor-pointer"
                                     >
                                         Dispatch Circular
+                                    </button>
+                                </div>
+                            </form>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* ============================================================ */}
+            {/* MODAL 3: INITIATE TRAINING BOOTCAMP */}
+            {/* ============================================================ */}
+            <AnimatePresence>
+                {showBootcampModal && (
+                    <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div 
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            transition={{ duration: 0.2 }}
+                            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <BookOpen className="w-5 h-5 text-blue-600" />
+                                    <span>Initiate Pre-Placement Training Bootcamp</span>
+                                </h3>
+                                <button onClick={() => setShowBootcampModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+
+                            <form onSubmit={handleCreateBootcampSubmit} className="space-y-3.5 text-xs">
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Bootcamp Workshop Title</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="e.g. Advanced Distributed Systems & Cloud Microservices"
+                                        value={bootcampForm.title}
+                                        onChange={(e) => setBootcampForm({ ...bootcampForm, title: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block font-bold text-gray-700 mb-1">Target Batch</label>
+                                        <select
+                                            value={bootcampForm.targetBatch}
+                                            onChange={(e) => setBootcampForm({ ...bootcampForm, targetBatch: e.target.value })}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        >
+                                            <option value="All Batches">All Engineering Batches</option>
+                                            <option value="Final Year Placement Candidates">Final Year Students</option>
+                                            <option value="Pre-Final Year Students">Pre-Final Year Students</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-gray-700 mb-1">Trainer / Instructor</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="e.g. Senior Solution Architect"
+                                            value={bootcampForm.trainer}
+                                            onChange={(e) => setBootcampForm({ ...bootcampForm, trainer: e.target.value })}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block font-bold text-gray-700 mb-1">Start Date</label>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={bootcampForm.startDate}
+                                            onChange={(e) => setBootcampForm({ ...bootcampForm, startDate: e.target.value })}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-gray-700 mb-1">End Date</label>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={bootcampForm.endDate}
+                                            onChange={(e) => setBootcampForm({ ...bootcampForm, endDate: e.target.value })}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block font-bold text-gray-700 mb-1">Topics & Drills Focus</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. System Design, Docker, Kubernetes, AWS SQS"
+                                        value={bootcampForm.topicFocus}
+                                        onChange={(e) => setBootcampForm({ ...bootcampForm, topicFocus: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    />
+                                </div>
+
+                                <div className="pt-2 flex justify-end space-x-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowBootcampModal(false)}
+                                        className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 cursor-pointer"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm cursor-pointer"
+                                    >
+                                        Launch Bootcamp
                                     </button>
                                 </div>
                             </form>
