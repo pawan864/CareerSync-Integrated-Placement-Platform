@@ -16,8 +16,20 @@ const Navbar = () => {
     const [navTheme, setNavTheme] = useState('indigo');
     const [isSliderPaused, setIsSliderPaused] = useState(false);
     const [activeShowcaseCard, setActiveShowcaseCard] = useState(null);
+    const [activeNavDropdown, setActiveNavDropdown] = useState(null);
+
+    useEffect(() => {
+        const handleDocClick = (e) => {
+            if (!e.target.closest('.nav-menu-wrapper')) {
+                setActiveNavDropdown(null);
+            }
+        };
+        document.addEventListener('click', handleDocClick);
+        return () => document.removeEventListener('click', handleDocClick);
+    }, []);
 
     const handleItemClick = (e, detail) => {
+        setActiveNavDropdown(null);
         if (detail.cardId && navCardsData[detail.cardId]) {
             e.preventDefault();
             setActiveShowcaseCard(navCardsData[detail.cardId]);
@@ -97,113 +109,660 @@ const Navbar = () => {
 
     const navItems = [
         {
-            name: 'Home', href: '/',
-            details: [
-                { title: 'Overview', desc: 'Back to the main dashboard', link: '/' },
-                { title: 'Platform Features', desc: 'See what CareerSync offers', cardId: 'home-features' },
-                { title: 'Success Stories', desc: 'Read about our alumni', cardId: 'home-success' },
-                { title: 'Testimonials', desc: 'What partners say about us', cardId: 'home-testimonials' }
+            name: 'Home',
+            href: '/',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'Platform Overview',
+                            links: [
+                                { title: 'Central Ecosystem Overview', link: '/' },
+                                { title: 'Real-Time Placement Metrics', cardId: 'home-features' },
+                                { title: 'University & College Portals', link: '/institution' },
+                                { title: 'Corporate Recruiter Network', link: '/employer' }
+                            ]
+                        },
+                        {
+                            header: 'Platform Credentials',
+                            links: [
+                                { title: 'Institutional Accreditation', link: '/about' },
+                                { title: 'Security & Turnstile Gateway', link: '/login' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Flagship Modules',
+                            links: [
+                                { title: 'AI Skill Gap & Readiness Matrix', link: '/skill-gap' },
+                                { title: 'Automated Campus Hiring Drives', cardId: 'careers-drives' },
+                                { title: 'Verified Candidate Portfolios', link: '/profile' },
+                                { title: 'Interactive Assessment Sandbox', cardId: 'student-mock-interviews' },
+                                { title: 'Offer Rollout & Tracking Desk', link: '/jobs' },
+                                { title: 'Real-Time TPO Broadcast Engine', link: '/tpo-dashboard' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Placement Community & Impact',
+                            links: [
+                                { title: 'Alumni Success Dossiers', cardId: 'home-success' },
+                                { title: 'Academic Dean & TPO Testimonials', cardId: 'home-testimonials' },
+                                { title: 'Tier-1 Tech Partner Tie-Ups', link: '/employer' },
+                                { title: 'Dream vs Super-Dream Offers', link: '/jobs' },
+                                { title: 'Annual Placement Statistics', cardId: 'institution-reports' },
+                                { title: 'Student Placement Code of Conduct', link: '/support?type=faq' }
+                            ]
+                        }
+                    ]
+                }
             ]
         },
         {
-            name: 'About', href: '/',
-            details: [
-                { title: 'Our Mission', desc: 'Learn about CareerSync', cardId: 'about-mission' },
-                { title: 'Our Team', desc: 'Meet the creators behind the platform', cardId: 'about-team' },
-                { title: 'Careers', desc: 'Join our growing team', link: '/jobs' },
-                { title: 'Contact Us', desc: 'Get in touch with headquarters', link: '/support?type=helpdesk' }
+            name: 'About',
+            href: '/',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'About CareerSync',
+                            links: [
+                                { title: 'Mission, Vision & Roadmap', cardId: 'about-mission' },
+                                { title: 'Executive Leadership & Advisory', cardId: 'about-team' },
+                                { title: 'Higher Education Governance', link: '/institution' },
+                                { title: 'Institutional Quality Cell (IQAC)', link: '/about' }
+                            ]
+                        },
+                        {
+                            header: 'Core Standards',
+                            links: [
+                                { title: 'NIRF & NAAC Placement Framework', cardId: 'institution-reports' },
+                                { title: 'AICTE Approved Operations', link: '/about' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Academic Ecosystem',
+                            links: [
+                                { title: 'Central University Placement Grid', link: '/institution' },
+                                { title: 'Autonomous College Affiliation', link: '/institution' },
+                                { title: 'Department Conversion Analytics', cardId: 'institution-reports' },
+                                { title: 'Verified Student Roster Protocol', cardId: 'institution-roster' },
+                                { title: 'Industry-Academia Council', link: '/employer' },
+                                { title: 'Enterprise Partnership Desk', link: '/support?type=partnerships' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Connect & Careers',
+                            links: [
+                                { title: 'Careers at CareerSync HQ', link: '/jobs' },
+                                { title: 'Media & Press Releases', link: '/support?type=faq' },
+                                { title: 'Research & Whitepapers', cardId: 'about-mission' },
+                                { title: 'University Map & Campus Tours', link: '/about' },
+                                { title: 'Support Desk & Headquarters', link: '/support?type=helpdesk' },
+                                { title: 'IGRS Grievance Resolution Desk', link: '/support?type=igrs' }
+                            ]
+                        }
+                    ]
+                }
             ]
         },
         {
-            name: 'Students', href: '/register',
-            details: [
-                { title: 'Skill Analysis', desc: 'Find your skill gaps with AI', link: '/skill-gap' },
-                { title: 'Build Profile', desc: 'Showcase your portfolio to employers', link: '/profile' },
-                { title: 'Career Paths', desc: 'Explore tech and non-tech roles', link: '/jobs' },
-                { title: 'Mock Interviews', desc: 'Practice with AI interviewers', cardId: 'student-mock-interviews' }
+            name: 'Students',
+            href: '/register',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'Profile & Readiness',
+                            links: [
+                                { title: 'AI Resume Builder & Verification', link: '/profile' },
+                                { title: 'Skill Gap Benchmark Matrix', link: '/skill-gap' },
+                                { title: 'Verified Portfolio & GitHub Sync', link: '/profile' },
+                                { title: 'Academic Honors & Certifications', link: '/profile' }
+                            ]
+                        },
+                        {
+                            header: 'Security & Account',
+                            links: [
+                                { title: 'Change Student Portal Password', link: '/forgot-password' },
+                                { title: 'Two-Factor & OTP Authentication', link: '/login' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Placement Drives & Jobs',
+                            links: [
+                                { title: 'Active Campus Recruitment Drives', link: '/jobs' },
+                                { title: 'Apply for Full-Time Positions', link: '/jobs' },
+                                { title: 'Industrial & Summer Internships', link: '/jobs?type=internship' },
+                                { title: 'Application Status Tracker', link: '/jobs' },
+                                { title: 'Shortlisted Candidates Notice Board', cardId: 'careers-drives' },
+                                { title: 'Offer Letter Download & Acceptance', link: '/jobs' },
+                                { title: 'Pre-Placement Talk (PPT) Schedule', cardId: 'events-fairs' },
+                                { title: 'Dream Job Eligibility Status', link: '/skill-gap' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Preparation & Practice',
+                            links: [
+                                { title: 'AI Mock Interview Simulator', cardId: 'student-mock-interviews' },
+                                { title: 'Live Code Sandbox & Compiler', cardId: 'student-mock-interviews' },
+                                { title: 'Quantitative Aptitude Tests', link: '/skill-gap' },
+                                { title: 'Technical MCQ Practice Hub', link: '/skill-gap' },
+                                { title: 'HR & Behavioral Question Bank', cardId: 'student-mock-interviews' },
+                                { title: 'GD & Soft Skills Video Modules', cardId: 'events-workshops' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Guidelines & Support',
+                            links: [
+                                { title: 'Placement Code of Conduct', link: '/support?type=faq' },
+                                { title: 'Drive Attendance & Debarment Policy', link: '/support?type=faq' },
+                                { title: 'Duplicate ID / Placement Card', link: '/support?type=helpdesk' },
+                                { title: 'Academic Document Verification', link: '/profile' },
+                                { title: 'Grievance Redressal (IGRS Cell)', link: '/support?type=igrs' },
+                                { title: '24x7 Student Helpdesk Ticket', link: '/support?type=helpdesk' }
+                            ]
+                        }
+                    ]
+                }
             ]
         },
         {
-            name: 'Institutions', href: '/institution',
-            details: [
-                { title: 'TPO Dashboard', desc: 'Track comprehensive placement metrics', link: '/institution' },
-                { title: 'Student Roster', desc: 'Manage your batches and departments', cardId: 'institution-roster' },
-                { title: 'Placement Reports', desc: 'Generate real-time analytics', cardId: 'institution-reports' },
-                { title: 'Alumni Network', desc: 'Connect with past graduates', cardId: 'institution-alumni' }
+            name: 'Institutions',
+            href: '/institution',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'TPO Administration',
+                            links: [
+                                { title: 'Central TPO Command Dashboard', link: '/tpo-dashboard' },
+                                { title: 'Institutional Placement Policy', link: '/institution' },
+                                { title: 'Batch & Branch Roster Control', cardId: 'institution-roster' },
+                                { title: 'Student Eligibility Rules Engine', link: '/tpo-dashboard' }
+                            ]
+                        },
+                        {
+                            header: 'Credential Management',
+                            links: [
+                                { title: 'Change TPO Master Password', link: '/forgot-password' },
+                                { title: 'Institution Code Configuration', link: '/login' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Recruitment Operations',
+                            links: [
+                                { title: 'Schedule On-Campus & Virtual Drives', link: '/tpo-dashboard' },
+                                { title: 'Corporate JD Approvals & Publishing', link: '/tpo-dashboard' },
+                                { title: 'Interview Slot & Lab Allocation', link: '/tpo-dashboard' },
+                                { title: 'Instant Student Broadcast Alerts', link: '/tpo-dashboard' },
+                                { title: 'Attendance & Shortlist Validation', link: '/tpo-dashboard' },
+                                { title: 'Offer Letter Repository & Vetting', cardId: 'institution-reports' },
+                                { title: 'Drive Rescheduling & Notices', link: '/tpo-dashboard' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Analytics & Accreditation',
+                            links: [
+                                { title: 'Real-Time Placement Conversion Rate', cardId: 'institution-reports' },
+                                { title: 'NIRF / NAAC / NBA Data Export', cardId: 'institution-reports' },
+                                { title: 'Branch-Wise Package Distribution', cardId: 'institution-reports' },
+                                { title: 'Dream vs Non-Dream Offers Audit', link: '/tpo-dashboard' },
+                                { title: 'Alumni Placement Engagement', cardId: 'institution-alumni' },
+                                { title: 'Historical Trends (2018 - 2026)', cardId: 'institution-reports' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Governance & Helpdesk',
+                            links: [
+                                { title: 'Faculty Coordination & Approvals', link: '/faculty-dashboard' },
+                                { title: 'Institutional Grievance (IGRS Desk)', link: '/tpo-dashboard' },
+                                { title: 'Policy & Guidelines Formats', link: '/tpo-dashboard' },
+                                { title: 'Emergency Higher Authority Contacts', link: '/support?type=helpdesk' },
+                                { title: 'IT & Turnstile Turnaround Support', link: '/support?type=helpdesk' },
+                                { title: 'Download Placement Formats & Circulars', link: '/tpo-dashboard' }
+                            ]
+                        }
+                    ]
+                }
             ]
         },
         {
-            name: 'Employers', href: '/employer',
-            details: [
-                { title: 'Post Opportunities', desc: 'Hire top campus talent quickly', link: '/employer' },
-                { title: 'Talent Search', desc: 'Filter through verified students', cardId: 'employer-talent-search' },
-                { title: 'Company Profile', desc: 'Manage your employer brand', link: '/employer' },
-                { title: 'Hiring Analytics', desc: 'Track your hiring pipeline', cardId: 'employer-analytics' }
+            name: 'Employers',
+            href: '/employer',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'Recruiter Console',
+                            links: [
+                                { title: 'Industry Recruiter Dashboard', link: '/recruiter-dashboard' },
+                                { title: 'Post Full-Time Roles & JDs', link: '/recruiter-dashboard' },
+                                { title: 'Post Paid Internship Openings', link: '/recruiter-dashboard' },
+                                { title: 'Company Profile & Culture Hub', link: '/employer' }
+                            ]
+                        },
+                        {
+                            header: 'Account Settings',
+                            links: [
+                                { title: 'Corporate Password Reset', link: '/forgot-password' },
+                                { title: 'Work Email & Domain Vetting', link: '/login' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Talent Acquisition',
+                            links: [
+                                { title: 'AI-Filtered Verified Talent Search', cardId: 'employer-talent-search' },
+                                { title: 'Batch & Branch Specific Filters', cardId: 'employer-talent-search' },
+                                { title: 'Direct Student Profile Review', cardId: 'employer-talent-search' },
+                                { title: 'Technical Assessment Scorecards', cardId: 'employer-analytics' },
+                                { title: 'Candidate Project Portfolios', cardId: 'employer-talent-search' },
+                                { title: 'Shortlisting & Stage Pipeline', link: '/recruiter-dashboard' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Campus Engagement',
+                            links: [
+                                { title: 'Slot & Venue Booking Requests', link: '/recruiter-dashboard' },
+                                { title: 'Pre-Placement Talk (PPT) Booking', cardId: 'events-fairs' },
+                                { title: 'Virtual Interview Room Setup', link: '/recruiter-dashboard' },
+                                { title: 'Hackathon & Challenge Sponsorship', cardId: 'events-hackathons' },
+                                { title: 'Direct TPO Coordination Channel', link: '/recruiter-dashboard' },
+                                { title: 'Recruitment Policy & Ethics Code', link: '/support?type=faq' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Offers & Analytics',
+                            links: [
+                                { title: 'Instant Offer Letter Generation', link: '/recruiter-dashboard' },
+                                { title: 'Acceptance & Joining Tracker', link: '/recruiter-dashboard' },
+                                { title: 'Hiring Velocity & Conversion Metrics', cardId: 'employer-analytics' },
+                                { title: 'Recruiter Support & Helpline', link: '/support?type=helpdesk' },
+                                { title: 'Employer Partnership Inquiries', link: '/support?type=partnerships' },
+                                { title: 'Download Candidate Dossiers', link: '/recruiter-dashboard' }
+                            ]
+                        }
+                    ]
+                }
             ]
         },
         {
-            name: 'Jobs', href: '/jobs',
-            details: [
-                { title: 'Job Board', desc: 'Browse all active full-time jobs', link: '/jobs' },
-                { title: 'Internships', desc: 'Start your career with summer roles', link: '/jobs?type=internship' },
-                { title: 'Saved Jobs', desc: 'View roles you bookmarked', link: '/jobs' },
-                { title: 'Application History', desc: 'Track your submitted applications', link: '/jobs' }
+            name: 'Jobs',
+            href: '/jobs',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'Engineering & Tech',
+                            links: [
+                                { title: 'Full-Stack Software Engineers', link: '/jobs' },
+                                { title: 'Cloud, DevOps & Infrastructure', link: '/jobs' },
+                                { title: 'Data Engineering & Analytics', link: '/jobs' },
+                                { title: 'Machine Learning & AI Specialists', link: '/jobs' }
+                            ]
+                        },
+                        {
+                            header: 'Core Engineering',
+                            links: [
+                                { title: 'Electronics & Embedded Systems', link: '/jobs' },
+                                { title: 'Mechanical, Robotics & Auto', link: '/jobs' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Internships & Programs',
+                            links: [
+                                { title: 'Summer Industrial Internships', link: '/jobs?type=internship' },
+                                { title: '6-Month Final Semester Internships', link: '/jobs?type=internship' },
+                                { title: 'Research & Lab Internships', link: '/jobs?type=internship' },
+                                { title: 'Remote Technical Apprenticeships', link: '/jobs?type=internship' },
+                                { title: 'Fast-Track PPO Opportunities', link: '/jobs?type=internship' },
+                                { title: 'Diversity & Inclusion Programs', link: '/jobs' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Application Console',
+                            links: [
+                                { title: 'Saved Opportunities & Bookmarks', link: '/jobs' },
+                                { title: 'Submitted Applications Status', link: '/jobs' },
+                                { title: 'Screening & Online Test Invites', link: '/jobs' },
+                                { title: 'Technical Interview Calls', link: '/jobs' },
+                                { title: 'Offer Letters & CTC Breakdown', link: '/jobs' },
+                                { title: 'Application History Archive', link: '/jobs' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Rules & Guidelines',
+                            links: [
+                                { title: 'One-Student One-Offer Policy', link: '/support?type=faq' },
+                                { title: 'Dream Offer Threshold Guidelines', link: '/support?type=faq' },
+                                { title: 'Debarment & Disciplinary Rules', link: '/support?type=faq' },
+                                { title: 'Resume Formatting Standard', link: '/profile' },
+                                { title: 'Compensation & Bond Policy', link: '/support?type=faq' },
+                                { title: 'Student Placement Grievance Desk', link: '/support?type=igrs' }
+                            ]
+                        }
+                    ]
+                }
             ]
         },
         {
-            name: 'Mentorship', href: '/register',
-            details: [
-                { title: 'Find a Mentor', desc: 'Connect with industry experts', cardId: 'mentorship-find' },
-                { title: 'Become a Mentor', desc: 'Guide the next generation of talent', cardId: 'mentorship-become' },
-                { title: 'Mentorship Programs', desc: 'Join structured 6-week cohorts', cardId: 'mentorship-programs' },
-                { title: 'Success Stories', desc: 'Read about successful mentor pairs', cardId: 'mentorship-success' }
+            name: 'Mentorship',
+            href: '/register',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'Find a Mentor',
+                            links: [
+                                { title: 'Tier-1 Tech Software Engineers', cardId: 'mentorship-find' },
+                                { title: 'Product Management Coaches', cardId: 'mentorship-find' },
+                                { title: 'Core Engineering Veterans', cardId: 'mentorship-find' },
+                                { title: 'Global Tech Alumni Network', cardId: 'mentorship-find' }
+                            ]
+                        },
+                        {
+                            header: 'Alumni Connection',
+                            links: [
+                                { title: 'Connect with Alumni Mentors', cardId: 'institution-alumni' },
+                                { title: 'Campus to Corporate Transition', cardId: 'mentorship-programs' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Structured Programs',
+                            links: [
+                                { title: '6-Week Placement Preparation', cardId: 'mentorship-programs' },
+                                { title: '1-on-1 Mock Interview Series', cardId: 'student-mock-interviews' },
+                                { title: 'Resume & Portfolio Review Pods', cardId: 'mentorship-programs' },
+                                { title: 'System Design & Architecture', cardId: 'events-workshops' },
+                                { title: 'Behavioral & Leadership Coaching', cardId: 'mentorship-programs' },
+                                { title: 'International MS / Career Advice', cardId: 'mentorship-programs' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Mentor Engagement',
+                            links: [
+                                { title: 'Apply to Become a Mentor', cardId: 'mentorship-become' },
+                                { title: 'Corporate Mentorship Partnering', link: '/support?type=partnerships' },
+                                { title: 'Mentee Feedback & Ratings', cardId: 'mentorship-success' },
+                                { title: 'Successful Mentorship Stories', cardId: 'mentorship-success' },
+                                { title: 'Mentorship Guidelines & Ethics', link: '/support?type=faq' },
+                                { title: 'Community Support Desk', link: '/support?type=helpdesk' }
+                            ]
+                        }
+                    ]
+                }
             ]
         },
         {
-            name: 'Events', href: '/jobs',
-            details: [
-                { title: 'Career Fairs', desc: 'Upcoming campus hiring drives', cardId: 'events-fairs' },
-                { title: 'Workshops', desc: 'Skill-building technical sessions', cardId: 'events-workshops' },
-                { title: 'Webinars', desc: 'Learn from industry thought leaders', cardId: 'events-webinars' },
-                { title: 'Hackathons', desc: 'Compete and showcase your coding skills', cardId: 'events-hackathons' }
+            name: 'Events',
+            href: '/jobs',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'Campus Drives & Fairs',
+                            links: [
+                                { title: 'Annual Mega Placement Fair 2026', cardId: 'events-fairs' },
+                                { title: 'Pooled University Hiring Drives', cardId: 'careers-drives' },
+                                { title: 'Startup Hiring Expo', cardId: 'events-fairs' },
+                                { title: 'FinTech & Banking Conclave', cardId: 'events-fairs' }
+                            ]
+                        },
+                        {
+                            header: 'Pre-Placement Talks',
+                            links: [
+                                { title: 'Corporate Orientation Schedules', cardId: 'events-webinars' },
+                                { title: 'Leadership Keynote Sessions', cardId: 'events-webinars' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Technical Workshops',
+                            links: [
+                                { title: 'Advanced DSA & Dynamic Programming', cardId: 'events-workshops' },
+                                { title: 'Full-Stack Web Development Bootcamp', cardId: 'events-workshops' },
+                                { title: 'Cloud Architecture & AWS / GCP', cardId: 'events-workshops' },
+                                { title: 'AI, ML & Large Language Models', cardId: 'events-workshops' },
+                                { title: 'DevOps, Docker & Kubernetes', cardId: 'events-workshops' },
+                                { title: 'Quantitative Aptitude Marathon', cardId: 'events-workshops' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Hackathons & Contests',
+                            links: [
+                                { title: 'CareerSync 24H National Hackathon', cardId: 'events-hackathons' },
+                                { title: 'Algorithmic Speed Coding Cup', cardId: 'events-hackathons' },
+                                { title: 'Open Source Bounty Sprint', cardId: 'events-hackathons' },
+                                { title: 'Live Leaderboard & Prize Distribution', cardId: 'events-hackathons' },
+                                { title: 'Event Pass & Verification', cardId: 'events-fairs' },
+                                { title: 'Code of Conduct for Participants', link: '/support?type=faq' }
+                            ]
+                        }
+                    ]
+                }
             ]
         },
         {
-            name: 'Careers', href: '/jobs',
-            details: [
-                { title: 'Job Board', desc: 'Browse full-time & tech opportunities', link: '/jobs' },
-                { title: 'Campus Drives', desc: 'Upcoming recruitment drives and notices', cardId: 'careers-drives' },
-                { title: 'Internship Hub', desc: 'Paid summer & winter industrial roles', link: '/jobs?type=internship' },
-                { title: 'Skill Roadmap', desc: 'AI-guided benchmark & skill analysis', link: '/skill-gap' }
+            name: 'Careers',
+            href: '/jobs',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'Placement Pathways',
+                            links: [
+                                { title: 'On-Campus Recruitment Drives', cardId: 'careers-drives' },
+                                { title: 'Off-Campus Pool Opportunities', link: '/jobs' },
+                                { title: 'Industrial Internship Openings', link: '/jobs?type=internship' },
+                                { title: 'Research & Teaching Fellowships', link: '/jobs' }
+                            ]
+                        },
+                        {
+                            header: 'Technical Profiles',
+                            links: [
+                                { title: 'Software Development Engineer (SDE)', link: '/jobs' },
+                                { title: 'Data Analyst & Business Insights', link: '/jobs' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Skill Benchmark Matrix',
+                            links: [
+                                { title: 'AI Skill Gap Assessment Engine', link: '/skill-gap' },
+                                { title: 'Required Industry Tech Stack', link: '/skill-gap' },
+                                { title: 'Salary & CTC Benchmark Index', link: '/jobs' },
+                                { title: 'Tier-1 Placement Readiness Score', link: '/skill-gap' },
+                                { title: 'Verified Credentials Showcase', link: '/profile' },
+                                { title: 'Company-Specific Test Pattern', cardId: 'student-mock-interviews' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Careers at CareerSync HQ',
+                            links: [
+                                { title: 'Full-Stack React / Node Engineers', link: '/jobs' },
+                                { title: 'Product Designers & UI/UX Leads', link: '/jobs' },
+                                { title: 'Campus Relationship Managers', link: '/jobs' },
+                                { title: 'Machine Learning Engineers', link: '/jobs' },
+                                { title: 'Student Campus Ambassadors', link: '/support?type=partnerships' },
+                                { title: 'Apply to Join CareerSync HQ', link: '/support?type=helpdesk' }
+                            ]
+                        }
+                    ]
+                }
             ]
         },
         {
-            name: 'Contact', href: '/support',
-            details: [
-                { title: 'Support Helpdesk', desc: 'Get help with your account issues', link: '/support?type=helpdesk' },
-                { title: 'Partnerships', desc: 'Collaborate and partner with us', link: '/support?type=partnerships' },
-                { title: 'Sales Inquiries', desc: 'Talk to our enterprise sales team', link: '/support?type=sales' },
-                { title: 'FAQ', desc: 'Frequently asked questions', link: '/support?type=faq' }
+            name: 'Contact',
+            href: '/support',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'Help & Support Desks',
+                            links: [
+                                { title: 'Student Support Helpdesk', link: '/support?type=helpdesk' },
+                                { title: 'TPO & Institution Dedicated Desk', link: '/support?type=helpdesk' },
+                                { title: 'Corporate Recruiter Assistance', link: '/support?type=helpdesk' },
+                                { title: 'Technical & Turnstile Verification', link: '/support?type=helpdesk' }
+                            ]
+                        },
+                        {
+                            header: 'Urgent Assistance',
+                            links: [
+                                { title: 'Placement Emergency Helpline', link: '/support?type=helpdesk' },
+                                { title: 'Head Office Working Hours', link: '/support?type=helpdesk' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Grievance Redressal (IGRS)',
+                            links: [
+                                { title: 'Submit IGRS Placement Grievance', link: '/support?type=igrs' },
+                                { title: 'Track Grievance Resolution Status', link: '/support?type=igrs' },
+                                { title: 'Anti-Ragging & Anti-Harassment Cell', link: '/support?type=igrs' },
+                                { title: 'Disciplinary Appeals Committee', link: '/support?type=igrs' },
+                                { title: 'Institutional Compliance Office', link: '/support?type=igrs' },
+                                { title: 'Escalation to Higher Authorities', link: '/support?type=igrs' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Enterprise & Policies',
+                            links: [
+                                { title: 'Corporate Enterprise Sales', link: '/support?type=partnerships' },
+                                { title: 'University MoUs & Partnerships', link: '/support?type=partnerships' },
+                                { title: 'Institutional Privacy & Data Security', link: '/support?type=faq' },
+                                { title: 'Terms of Placement Service', link: '/support?type=faq' },
+                                { title: 'Knowledgebase & FAQs', link: '/support?type=faq' },
+                                { title: 'Post Feedback or Feature Request', link: '/support?type=helpdesk' }
+                            ]
+                        }
+                    ]
+                }
             ]
         }
     ];
 
-    // Content-aware dynamic dropdown width mapping
-    const getDropdownWidth = (name) => {
+    const getDropdownAlignment = (name) => {
         switch (name) {
-            case 'Events':
-                return 'w-80';
-            case 'Students':
-            case 'Institutions':
-            case 'Employers':
-            case 'Mentorship':
             case 'Home':
+                return 'left-0';
             case 'About':
+                return 'left-0 xl:-left-6';
+            case 'Students':
+                return '-left-16 xl:-left-24';
+            case 'Institutions':
+                return '-left-32 xl:-left-44';
+            case 'Employers':
+                return '-left-48 xl:-left-64';
+            case 'Jobs':
+                return 'left-1/2 -translate-x-1/2';
+            case 'Mentorship':
+                return '-right-36 xl:-right-44';
+            case 'Events':
+                return '-right-20 xl:-right-24';
             case 'Careers':
-                return 'w-72';
+                return 'right-0';
+            case 'Contact':
+                return 'right-0';
             default:
-                return 'w-64';
+                return 'left-0';
         }
+    };
+
+    const getDropdownWidth = (item) => {
+        if (item.columns?.length === 4) return 'w-[680px] xl:w-[720px]';
+        return 'w-[620px] xl:w-[660px]';
     };
 
     return (
@@ -246,45 +805,77 @@ const Navbar = () => {
                             </span>
                         </Link>
                         
-                        {/* Public Navigation Links with Hover Dropdown Cards */}
-                        <div className="hidden lg:flex space-x-1 border-l pl-6 border-gray-200">
+                        {/* Public Navigation Links Container with Dynamic Moving Dropdown Cards */}
+                        <div className="nav-menu-wrapper hidden lg:flex items-center space-x-0.5 xl:space-x-1 border-l pl-3 xl:pl-4 border-gray-200 h-full">
                             {navItems.map((item) => (
-                                <div key={item.name} className="group relative">
-                                    <Link 
-                                        to={item.href} 
-                                        className={`text-gray-600 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-1.5 xl:px-2.5 py-2 rounded-md text-xs xl:text-sm font-medium transition-colors inline-flex items-center h-full whitespace-nowrap`}
+                                <div 
+                                    key={item.name} 
+                                    className="group relative h-full flex items-center"
+                                    onMouseEnter={() => setActiveNavDropdown(item.name)}
+                                    onMouseLeave={() => setActiveNavDropdown(null)}
+                                >
+                                    <button 
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.preventDefault();
+                                            setActiveNavDropdown(prev => prev === item.name ? null : item.name);
+                                        }}
+                                        className={`font-semibold transition-all duration-200 px-1.5 xl:px-2.5 py-1.5 rounded-md text-xs xl:text-sm inline-flex items-center whitespace-nowrap cursor-pointer ${
+                                            activeNavDropdown === item.name 
+                                            ? 'text-blue-800 bg-blue-100/80 font-bold shadow-xs' 
+                                            : 'text-black hover:text-blue-800 hover:bg-blue-100/40'
+                                        }`}
                                     >
                                         {item.name}
-                                    </Link>
-                                    
-                                    {/* Floating Dropdown Card with Content-Aware Width & Alignment */}
-                                    <div className={`absolute ${item.name === 'Contact' || item.name === 'Careers' ? 'right-0' : 'left-0'} mt-0 ${getDropdownWidth(item.name)} pt-2 opacity-0 invisible group-hover:opacity-100 group-hover:translate-y-1 group-hover:visible transition-all duration-200 z-50`}>
-                                        <div className={`bg-gradient-to-r ${dynamicStyles[currentTheme].bg} rounded-xl shadow-xl border border-gray-100 p-2.5 overflow-hidden transition-colors duration-500`}>
-                                            {item.details.map((detail, idx) => (
-                                                <Link 
-                                                    key={idx} 
-                                                    to={detail.link || '#'}
-                                                    onClick={(e) => handleItemClick(e, detail)}
-                                                    className={`block p-2.5 rounded-lg hover:bg-white hover:shadow-lg ${dynamicStyles[currentTheme].shadow} transition-all duration-300 cursor-pointer mb-1 last:mb-0`}
-                                                >
-                                                    <div className="font-semibold text-gray-900 text-sm flex items-center justify-between gap-1.5">
-                                                        <span className="truncate">{detail.title}</span>
-                                                        {detail.cardId && (
-                                                            <span className="text-[10px] font-bold text-blue-600 bg-blue-50 border border-blue-200/60 px-1.5 py-0.5 rounded-md flex items-center gap-1 shrink-0">
-                                                                <Eye className="w-3 h-3 text-blue-600" />
-                                                                View
-                                                            </span>
-                                                        )}
+                                    </button>
+
+                                    {/* Floating Dropdown Card attached to EACH item that MOVES as user switches icons */}
+                                    <div 
+                                        className={`absolute ${getDropdownAlignment(item.name)} ${getDropdownWidth(item)} top-full pt-1.5 z-50 transition-all duration-200 ${
+                                            activeNavDropdown === item.name 
+                                            ? 'opacity-100 visible translate-y-0 pointer-events-auto' 
+                                            : 'opacity-0 invisible pointer-events-none group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-hover:translate-y-0'
+                                        }`}
+                                    >
+                                        <div className="bg-white rounded-none border border-gray-300 shadow-2xl p-4 transition-all text-left">
+                                            <div className={`grid ${item.columns.length === 4 ? 'grid-cols-4' : item.columns.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} divide-x divide-gray-200`}>
+                                                {item.columns.map((col, colIdx) => (
+                                                    <div key={colIdx} className="px-3.5 first:pl-1 last:pr-1 space-y-3.5">
+                                                        {col.sections.map((section, secIdx) => (
+                                                            <div key={secIdx}>
+                                                                {section.header && (
+                                                                    <div className="flex items-center text-[12.5px] font-bold text-gray-900 border-b border-gray-300 pb-1 mb-2">
+                                                                        <span className="text-[10px] text-gray-500 mr-1.5 font-mono select-none">^</span>
+                                                                        <span className="tracking-tight">{section.header}</span>
+                                                                    </div>
+                                                                )}
+                                                                <ul className="space-y-1">
+                                                                    {section.links.map((linkItem, linkIdx) => (
+                                                                        <li key={linkIdx}>
+                                                                            <Link
+                                                                                to={linkItem.link || '#'}
+                                                                                onClick={(e) => {
+                                                                                    handleItemClick(e, linkItem);
+                                                                                    setActiveNavDropdown(null);
+                                                                                }}
+                                                                                className="flex items-start group/item py-0.5 text-[13px] text-gray-700 hover:text-blue-700 leading-snug transition-colors"
+                                                                            >
+                                                                                <span className="text-black text-xs mr-1.5 font-normal select-none shrink-0 leading-none mt-0.5">•</span>
+                                                                                <span className="group-hover/item:underline">{linkItem.title}</span>
+                                                                            </Link>
+                                                                        </li>
+                                                                    ))}
+                                                                </ul>
+                                                            </div>
+                                                        ))}
                                                     </div>
-                                                    <div className="text-xs text-gray-500 mt-0.5 truncate">{detail.desc}</div>
-                                                </Link>
-                                            ))}
+                                                ))}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
                             ))}
-                        </div>
-                    </div>
+                        </div>                    </div>
                     <div className="flex items-center space-x-4">
                         {user ? (
                             <>
@@ -378,7 +969,7 @@ const Navbar = () => {
                                             onClick={() => setMobileExpandedItem(prev => prev === item.name ? null : item.name)}
                                             className="w-full py-2.5 px-2 flex items-center justify-between text-left rounded-lg active:bg-slate-100 transition-colors"
                                         >
-                                            <span className={`text-[15px] font-semibold transition-colors ${isExpanded ? 'text-blue-600' : 'text-slate-800'}`}>
+                                            <span className={`text-[15px] font-semibold transition-colors ${isExpanded ? 'text-blue-800' : 'text-black hover:text-blue-800'}`}>
                                                 {item.name}
                                             </span>
                                             <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-blue-600' : 'text-slate-400'}`} />
@@ -393,33 +984,36 @@ const Navbar = () => {
                                                     transition={{ duration: 0.2 }}
                                                     className="overflow-hidden pt-1 pb-2 space-y-1.5 pl-1 pr-1"
                                                 >
-                                                    {item.details.map((detail, idx) => (
-                                                        <Link
-                                                            key={idx}
-                                                            to={detail.link || '#'}
-                                                            onClick={(e) => {
-                                                                handleItemClick(e, detail);
-                                                                setMobileExpandedItem(null);
-                                                            }}
-                                                            className="block p-2.5 rounded-lg bg-slate-50/90 active:bg-blue-50/80 border border-slate-200/70 transition-all active:scale-[0.99] cursor-pointer"
-                                                        >
-                                                            <div className="flex items-center justify-between gap-1.5">
-                                                                <span className="font-semibold text-slate-900 text-xs">
-                                                                    {detail.title}
-                                                                </span>
-                                                                {detail.cardId ? (
-                                                                    <span className="text-[10px] font-bold text-blue-600 bg-blue-50 border border-blue-200/60 px-1.5 py-0.5 rounded-md flex items-center gap-1 shrink-0">
-                                                                        <Eye className="w-3 h-3 text-blue-600" />
-                                                                        View
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="text-[11px] font-bold text-slate-400">→</span>
-                                                                )}
-                                                            </div>
-                                                            <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                                                                {detail.desc}
-                                                            </div>
-                                                        </Link>
+                                                    {item.columns.map((col, colIdx) => (
+                                                        <div key={colIdx} className="space-y-3 pb-1 border-b border-gray-100 last:border-b-0">
+                                                            {col.sections.map((section, secIdx) => (
+                                                                <div key={secIdx}>
+                                                                    {section.header && (
+                                                                        <div className="flex items-center text-xs font-bold text-gray-900 border-b border-gray-200 pb-1 mb-1.5">
+                                                                            <span className="text-[10px] text-gray-500 mr-1 font-mono">^</span>
+                                                                            <span>{section.header}</span>
+                                                                        </div>
+                                                                    )}
+                                                                    <ul className="space-y-1 pl-1">
+                                                                        {section.links.map((linkItem, linkIdx) => (
+                                                                            <li key={linkIdx}>
+                                                                                <Link
+                                                                                    to={linkItem.link || '#'}
+                                                                                    onClick={(e) => {
+                                                                                        handleItemClick(e, linkItem);
+                                                                                        setMobileExpandedItem(null);
+                                                                                    }}
+                                                                                    className="flex items-start py-0.5 text-[13px] text-gray-700 active:text-blue-600"
+                                                                                >
+                                                                                    <span className="text-black text-xs mr-1.5 shrink-0">•</span>
+                                                                                    <span>{linkItem.title}</span>
+                                                                                </Link>
+                                                                            </li>
+                                                                        ))}
+                                                                    </ul>
+                                                                </div>
+                                                            ))}
+                                                        </div>
                                                     ))}
                                                 </motion.div>
                                             )}
