@@ -34,7 +34,7 @@ const StudentDashboard = () => {
     useEffect(() => {
         const token = localStorage.getItem('token');
         if (!token && !user) {
-            navigate('/login');
+            navigate('/login?portal=Student', { state: { portal: 'Student' } });
         }
     }, [user, navigate]);
     const [activeTab, setActiveTab] = useState('home');
@@ -180,7 +180,7 @@ const StudentDashboard = () => {
 
     const handleLogout = async () => {
         await logout();
-        navigate('/');
+        navigate('/login?portal=Student', { state: { portal: 'Student' } });
     };
 
     const defaultNavItems = [

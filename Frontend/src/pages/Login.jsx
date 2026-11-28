@@ -43,6 +43,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 const Login = () => {
     const location = useLocation();
+    const navigate = useNavigate();
     const [globalTheme] = useState(localStorage.getItem('globalTheme') || 'blue');
 
     const themeStyles = {
@@ -58,9 +59,47 @@ const Login = () => {
         import.meta.env.DEV
     );
 
-    const [portal, setPortal] = useState(location.state?.portal || 'Student');
+    const normalizePortal = (val) => {
+        if (!val) return 'Student';
+        const v = String(val).trim().toLowerCase();
+        if (v === 'tpo') return 'TPO';
+        if (v === 'admin') return 'Admin';
+        if (v === 'faculty') return 'Faculty';
+        if (v === 'recruiter' || v === 'industry') return 'Recruiter';
+        return 'Student';
+    };
+
+    const getInitialPortal = () => {
+        const queryParams = new URLSearchParams(location.search);
+        const qPortal = queryParams.get('portal') || queryParams.get('role');
+        if (qPortal) return normalizePortal(qPortal);
+        if (location.state?.portal) return normalizePortal(location.state.portal);
+        try {
+            const savedPortal = sessionStorage.getItem('last_login_portal') || localStorage.getItem('last_login_portal');
+            if (savedPortal) return normalizePortal(savedPortal);
+        } catch (_) {}
+        return 'Student';
+    };
+
+    const [portal, setPortal] = useState(getInitialPortal);
     const portalRef = useRef(portal);
     useEffect(() => { portalRef.current = portal; }, [portal]);
+
+    useEffect(() => {
+        const queryParams = new URLSearchParams(location.search);
+        const qPortal = queryParams.get('portal') || queryParams.get('role');
+        const target = qPortal || location.state?.portal;
+        if (target) {
+            const normalized = normalizePortal(target);
+            setPortal(normalized);
+            try {
+                sessionStorage.setItem('last_login_portal', normalized);
+                localStorage.setItem('last_login_portal', normalized);
+            } catch (_) {}
+        } else {
+            navigate(`/login?portal=${portal}`, { replace: true, state: { portal } });
+        }
+    }, [location.search, location.state]);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [institutionCode, setInstitutionCode] = useState('');
@@ -106,6 +145,23 @@ const Login = () => {
     const [timeLeft, setTimeLeft] = useState(60);
     const [userId, setUserId] = useState(null);
     const [showSupport, setShowSupport] = useState(location.state?.openSupport || false);
+
+    const handlePortalSwitch = (p) => {
+        const normalized = normalizePortal(p);
+        setPortal(normalized);
+        try {
+            sessionStorage.setItem('last_login_portal', normalized);
+            localStorage.setItem('last_login_portal', normalized);
+        } catch (_) {}
+        setError('');
+        setSuccessMsg('');
+        setPassword('');
+        setEmail('');
+        setInstitutionCode('');
+        setCurrentSlide(0);
+        resetTurnstile();
+        navigate(`/login?portal=${normalized}`, { replace: true, state: { portal: normalized } });
+    };
     
     useEffect(() => {
         if (location.state?.openSupport) {
@@ -164,7 +220,6 @@ const Login = () => {
     }, [successMsg]);
 
     const { login, googleAuth } = useContext(AuthContext);
-    const navigate = useNavigate();
 
     
     const handleGithubLogin = (roleStr) => {
@@ -630,7 +685,7 @@ const Login = () => {
                                                 <button 
                                                     key={p}
                                                     type="button"
-                                                    onClick={() => setPortal(p)}
+                                                    onClick={() => handlePortalSwitch(p)}
                                                     className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 ${
                                                         portal === p 
                                                             ? `${themeStyles[globalTheme].primaryBtn} text-white shadow-sm` 
@@ -875,7 +930,7 @@ const Login = () => {
                                                 <button 
                                                     key={p}
                                                     type="button"
-                                                    onClick={() => setPortal(p)}
+                                                    onClick={() => handlePortalSwitch(p)}
                                                     className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 ${
                                                         portal === p 
                                                             ? `${themeStyles[globalTheme].primaryBtn} text-white shadow-sm` 
@@ -1169,7 +1224,7 @@ const Login = () => {
                                                 <button 
                                                     key={p}
                                                     type="button"
-                                                    onClick={() => setPortal(p)}
+                                                    onClick={() => handlePortalSwitch(p)}
                                                     className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 ${
                                                         portal === p 
                                                             ? `${themeStyles[globalTheme].primaryBtn} text-white shadow-sm` 
@@ -1447,7 +1502,7 @@ const Login = () => {
                                                 <button 
                                                     key={p}
                                                     type="button"
-                                                    onClick={() => setPortal(p)}
+                                                    onClick={() => handlePortalSwitch(p)}
                                                     className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 ${
                                                         portal === p 
                                                             ? `${themeStyles[globalTheme].primaryBtn} text-white shadow-sm` 
@@ -1708,7 +1763,7 @@ const Login = () => {
                                                 <button 
                                                     key={p}
                                                     type="button"
-                                                    onClick={() => setPortal(p)}
+                                                    onClick={() => handlePortalSwitch(p)}
                                                     className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 ${
                                                         portal === p 
                                                             ? 'bg-red-900/50 text-red-200 border border-red-500/30 shadow-[0_0_10px_rgba(220,38,38,0.2)]' 

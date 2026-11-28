@@ -35,8 +35,18 @@ export const AuthProvider = ({ children }) => {
 
         const handleTimeout = () => {
             if (user) {
+                const userRole = user?.role;
                 logout();
-                window.location.href = '/login';
+                const portalMap = {
+                    admin: 'Admin',
+                    student: 'Student',
+                    tpo: 'TPO',
+                    recruiter: 'Recruiter',
+                    industry: 'Recruiter',
+                    faculty: 'Faculty'
+                };
+                const targetPortal = portalMap[userRole?.toLowerCase()] || 'Student';
+                window.location.href = `/login?portal=${targetPortal}`;
             }
         };
 

@@ -20,7 +20,7 @@ const FacultyDashboard = () => {
     useEffect(() => {
         const token = localStorage.getItem('token');
         if (!token && !user) {
-            navigate('/login');
+            navigate('/login?portal=Faculty', { state: { portal: 'Faculty' } });
         }
     }, [user, navigate]);
 
@@ -57,7 +57,7 @@ const FacultyDashboard = () => {
 
     const handleLogout = async () => {
         await logout();
-        navigate('/');
+        navigate('/login?portal=Faculty', { state: { portal: 'Faculty' } });
     };
 
     const defaultSidebarItems = [

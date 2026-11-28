@@ -28,8 +28,16 @@ const FlashOfferSchema = new mongoose.Schema({
     },
     targetAudience: {
         type: [String],
-        enum: ['all', 'student', 'recruiter', 'tpo', 'faculty', 'public'],
+        enum: ['all', 'student', 'recruiter', 'tpo', 'faculty', 'admin', 'public'],
         default: ['all']
+    },
+    isMandatory: {
+        type: Boolean,
+        default: false
+    },
+    completedByUsers: {
+        type: [String],
+        default: []
     },
     discountTag: {
         type: String,

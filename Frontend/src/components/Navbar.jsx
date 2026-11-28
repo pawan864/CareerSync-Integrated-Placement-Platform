@@ -145,8 +145,18 @@ const Navbar = () => {
     }, []);
 
     const handleLogout = async () => {
+        const userRole = user?.role;
         await logout();
-        navigate('/');
+        const portalMap = {
+            admin: 'Admin',
+            student: 'Student',
+            tpo: 'TPO',
+            recruiter: 'Recruiter',
+            industry: 'Recruiter',
+            faculty: 'Faculty'
+        };
+        const targetPortal = portalMap[userRole?.toLowerCase()] || 'Student';
+        navigate(`/login?portal=${targetPortal}`, { state: { portal: targetPortal } });
     };
 
     const dynamicStyles = {

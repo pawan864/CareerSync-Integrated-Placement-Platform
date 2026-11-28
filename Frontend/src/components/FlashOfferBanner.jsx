@@ -1,195 +1,311 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, X, ArrowRight, Tag, Bell, Flame, ChevronRight, Minimize2, Maximize2 } from 'lucide-react';
+import { 
+    Flame, Sparkles, X, ArrowRight, Tag, Lock, AlertCircle, 
+    ShieldAlert, CheckCircle2, ChevronLeft, ChevronRight, Target, Clock
+} from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import api from '../services/api';
 
 const FlashOfferBanner = () => {
     const { user } = useContext(AuthContext);
     const location = useLocation();
+    const navigate = useNavigate();
+
     const [offers, setOffers] = useState([]);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isDismissed, setIsDismissed] = useState(false);
-    const [isMinimized, setIsMinimized] = useState(false);
 
-    // Fetch active offers for current role
+    // Don't show modal on auth / onboarding forms
+    const isAuthRoute = 
+        location.pathname === '/login' || 
+        location.pathname === '/register' || 
+        location.pathname === '/forgot-password' || 
+        location.pathname === '/admin-login' || 
+        location.pathname === '/github/callback';
+
+    // Fetch active flash offers for current user role
     useEffect(() => {
+        if (isAuthRoute) return;
+
         const fetchOffers = async () => {
             try {
                 const userRole = user?.role || 'public';
-                const res = await api.get(`/flash-offers/active?role=${userRole}`);
+                const userIdentifier = user?._id || user?.id || user?.email || '';
+                const res = await api.get(`/flash-offers/active?role=${userRole}&userId=${userIdentifier}`);
+                
                 if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
-                    setOffers(res.data.data);
+                    // Filter out any offers where this user has already taken the action (persisted in localStorage as well)
+                    const eligibleOffers = res.data.data.filter(offer => {
+                        const completedLocally = 
+                            localStorage.getItem(`completed_flash_action_${userIdentifier}_${offer._id}`) ||
+                            localStorage.getItem(`completed_flash_action_${offer._id}`);
+                        return !completedLocally;
+                    });
+
+                    setOffers(eligibleOffers);
+                    if (eligibleOffers.length > 0) {
+                        setIsDismissed(false);
+                        setCurrentIndex(0);
+                    }
                 } else {
                     setOffers([]);
                 }
             } catch (err) {
-                // Silently fallback if no offers
                 setOffers([]);
             }
         };
 
         fetchOffers();
-        const interval = setInterval(fetchOffers, 30000); // Poll every 30s for live updates
+        // Poll for new live broadcasts every 30 seconds
+        const interval = setInterval(fetchOffers, 30000);
         return () => clearInterval(interval);
-    }, [user, location.pathname]);
+    }, [user, location.pathname, isAuthRoute]);
 
-    if (offers.length === 0 || isDismissed) {
+    if (isAuthRoute || offers.length === 0 || isDismissed) {
         return null;
     }
 
     const currentOffer = offers[currentIndex] || offers[0];
 
-    const getThemeClasses = (color) => {
+    // User clicked 'Later On' / '✕':
+    // Dismisses the modal for now, but does NOT mark action as completed.
+    // When the user refreshes or logs in next time, it WILL show up again!
+    const handleLaterOn = () => {
+        setIsDismissed(true);
+    };
+
+    // User clicked the Primary Action button:
+    // Action is taken! Permanently records that this user took the action.
+    // This card will NEVER be shown again to this user!
+    const handleTakeAction = async () => {
+        const userIdentifier = user?._id || user?.id || user?.email || 'authenticated_user';
+        
+        // 1. Immediately record in localStorage so it never pops up again for this user on this browser
+        try {
+            localStorage.setItem(`completed_flash_action_${userIdentifier}_${currentOffer._id}`, 'true');
+            localStorage.setItem(`completed_flash_action_${currentOffer._id}`, 'true');
+        } catch (_) {}
+
+        // 2. Persist in database so it never shows up again even across other devices
+        try {
+            await api.post(`/flash-offers/${currentOffer._id}/action-taken`, { userId: userIdentifier });
+        } catch (err) {
+            console.error('Failed to record action in database:', err);
+        }
+
+        setIsDismissed(true);
+
+        // 3. Navigate to the offer action URL
+        if (currentOffer?.actionUrl) {
+            if (currentOffer.actionUrl.startsWith('http://') || currentOffer.actionUrl.startsWith('https://')) {
+                window.open(currentOffer.actionUrl, '_blank', 'noopener,noreferrer');
+            } else {
+                navigate(currentOffer.actionUrl);
+            }
+        }
+    };
+
+    const handleBackdropClick = (e) => {
+        if (e.target === e.currentTarget) {
+            handleLaterOn();
+        }
+    };
+
+    const getThemeStyles = (color) => {
         switch (color) {
             case 'emerald':
                 return {
-                    bg: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-100',
+                    bgGradient: 'from-emerald-950/95 via-slate-900/98 to-slate-950/98',
+                    border: 'border-emerald-500/40',
+                    headerGlow: 'from-emerald-600/30 via-emerald-500/10 to-transparent',
                     badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-                    btn: 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/30',
-                    accent: 'text-emerald-400'
+                    btn: 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/30',
+                    accentText: 'text-emerald-400'
                 };
             case 'purple':
                 return {
-                    bg: 'bg-purple-950/95 border-purple-500/40 text-purple-100',
+                    bgGradient: 'from-purple-950/95 via-slate-900/98 to-slate-950/98',
+                    border: 'border-purple-500/40',
+                    headerGlow: 'from-purple-600/30 via-purple-500/10 to-transparent',
                     badge: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
-                    btn: 'bg-purple-600 hover:bg-purple-500 text-white shadow-purple-600/30',
-                    accent: 'text-purple-400'
+                    btn: 'bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-600/30',
+                    accentText: 'text-purple-400'
                 };
             case 'amber':
                 return {
-                    bg: 'bg-amber-950/95 border-amber-500/40 text-amber-100',
+                    bgGradient: 'from-amber-950/95 via-slate-900/98 to-slate-950/98',
+                    border: 'border-amber-500/40',
+                    headerGlow: 'from-amber-600/30 via-amber-500/10 to-transparent',
                     badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-                    btn: 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-600/30',
-                    accent: 'text-amber-400'
+                    btn: 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white shadow-lg shadow-amber-600/30',
+                    accentText: 'text-amber-400'
                 };
             case 'rose':
                 return {
-                    bg: 'bg-rose-950/95 border-rose-500/40 text-rose-100',
+                    bgGradient: 'from-rose-950/95 via-slate-900/98 to-slate-950/98',
+                    border: 'border-rose-500/40',
+                    headerGlow: 'from-rose-600/30 via-rose-500/10 to-transparent',
                     badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-                    btn: 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/30',
-                    accent: 'text-rose-400'
+                    btn: 'bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/30',
+                    accentText: 'text-rose-400'
                 };
             case 'indigo':
                 return {
-                    bg: 'bg-indigo-950/95 border-indigo-500/40 text-indigo-100',
+                    bgGradient: 'from-indigo-950/95 via-slate-900/98 to-slate-950/98',
+                    border: 'border-indigo-500/40',
+                    headerGlow: 'from-indigo-600/30 via-indigo-500/10 to-transparent',
                     badge: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40',
-                    btn: 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/30',
-                    accent: 'text-indigo-400'
+                    btn: 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30',
+                    accentText: 'text-indigo-400'
                 };
             default:
                 return {
-                    bg: 'bg-slate-900/95 border-blue-500/40 text-slate-100',
+                    bgGradient: 'from-blue-950/95 via-slate-900/98 to-slate-950/98',
+                    border: 'border-blue-500/40',
+                    headerGlow: 'from-blue-600/30 via-blue-500/10 to-transparent',
                     badge: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
-                    btn: 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-600/30',
-                    accent: 'text-blue-400'
+                    btn: 'bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/30',
+                    accentText: 'text-blue-400'
                 };
         }
     };
 
-    const theme = getThemeClasses(currentOffer.themeColor);
+    const theme = getThemeStyles(currentOffer.themeColor);
 
     return (
-        <aside aria-label="Special Offers and Announcements">
         <AnimatePresence>
             {!isDismissed && (
-                <motion.div
-                    initial={{ opacity: 0, y: 50, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 50, scale: 0.95 }}
-                    transition={{ duration: 0.35, ease: 'easeOut' }}
-                    className="fixed bottom-4 right-4 z-50 max-w-sm sm:max-w-md w-[calc(100vw-2rem)] shadow-2xl"
+                <div 
+                    onClick={handleBackdropClick}
+                    className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-md transition-all duration-300 overflow-y-auto"
                 >
-                    <div className={`backdrop-blur-xl border rounded-2xl p-4 sm:p-5 relative shadow-2xl transition-all duration-300 ${theme.bg}`}>
-                        {/* Glow indicator */}
-                        <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full animate-ping pointer-events-none"></div>
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.88, y: 30 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                        transition={{ duration: 0.35, ease: 'easeOut' }}
+                        className={`relative w-full max-w-lg bg-gradient-to-b ${theme.bgGradient} border ${theme.border} rounded-3xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)] overflow-hidden my-auto`}
+                    >
+                        {/* Top Ambient Glow Accent */}
+                        <div className={`absolute top-0 inset-x-0 h-36 bg-gradient-to-b ${theme.headerGlow} pointer-events-none`}></div>
 
-                        {/* Top controls: Badge + Minimize + Close */}
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                            <div className="flex items-center space-x-2">
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border flex items-center gap-1 ${theme.badge}`}>
-                                    <Flame className="w-3 h-3 text-amber-400 animate-pulse" />
-                                    {currentOffer.badge || 'FLASH OFFER'}
+                        {/* Modal Header */}
+                        <div className="relative z-10 px-6 pt-6 pb-2 flex items-center justify-between gap-3">
+                            <div className="flex items-center space-x-2 flex-wrap gap-y-1.5">
+                                <span className={`px-2.5 py-1 rounded-full text-[11px] font-black tracking-wider uppercase border flex items-center gap-1.5 shadow-sm ${theme.badge}`}>
+                                    <Flame className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                                    {currentOffer.badge || 'EXCLUSIVE OFFER'}
                                 </span>
+
                                 {currentOffer.discountTag && (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-white text-slate-900 tracking-tight flex items-center gap-1 shadow-xs">
-                                        <Tag className="w-2.5 h-2.5 text-blue-600" />
+                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-white text-slate-900 tracking-tight flex items-center gap-1 shadow-sm font-mono">
+                                        <Tag className="w-3 h-3 text-blue-600" />
                                         {currentOffer.discountTag}
+                                    </span>
+                                )}
+
+                                {currentOffer.isMandatory && (
+                                    <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-500/20 text-red-300 border border-red-500/40 flex items-center gap-1 animate-pulse">
+                                        <Lock className="w-3 h-3 text-red-400" />
+                                        MANDATORY
                                     </span>
                                 )}
                             </div>
 
-                            <div className="flex items-center space-x-1">
-                                <button
-                                    onClick={() => setIsMinimized(prev => !prev)}
-                                    className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-                                    title={isMinimized ? "Expand" : "Minimize"}
-                                >
-                                    {isMinimized ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
-                                </button>
-                                <button
-                                    onClick={() => setIsDismissed(true)}
-                                    className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-                                    title="Dismiss Offer"
-                                >
-                                    <X className="w-3.5 h-3.5" />
-                                </button>
-                            </div>
+                            {/* Top Right: Close Icon */}
+                            <button
+                                onClick={handleLaterOn}
+                                className="p-1.5 rounded-full text-slate-400 hover:text-white bg-white/5 hover:bg-white/15 border border-white/10 transition-all cursor-pointer"
+                                title="Later on (✕)"
+                                aria-label="Close"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
                         </div>
 
-                        {/* Card Content (Hide on minimized) */}
-                        {!isMinimized ? (
-                            <motion.div
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={{ opacity: 0, height: 0 }}
-                            >
-                                <h4 className="text-sm sm:text-base font-bold text-white tracking-tight leading-snug mb-1">
+                        {/* Modal Body */}
+                        <div className="relative z-10 px-6 py-4 space-y-4">
+                            <div>
+                                <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight leading-snug">
                                     {currentOffer.title}
-                                </h4>
-                                <p className="text-xs text-slate-300 leading-relaxed mb-3.5 line-clamp-2">
+                                </h3>
+                                <p className="text-sm text-slate-300 leading-relaxed mt-2.5">
                                     {currentOffer.description}
                                 </p>
-
-                                <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
-                                    <div className="text-[11px] text-slate-400">
-                                        Target: <span className="text-slate-200 capitalize font-medium">{currentOffer.targetAudience?.join(', ')}</span>
-                                    </div>
-
-                                    <div className="flex items-center space-x-2">
-                                        {offers.length > 1 && (
-                                            <span className="text-[10px] text-slate-400 font-mono">
-                                                {currentIndex + 1}/{offers.length}
-                                            </span>
-                                        )}
-                                        <Link
-                                            to={currentOffer.actionUrl || '/jobs'}
-                                            onClick={() => setIsDismissed(true)}
-                                            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 shadow-md active:scale-95 transition-all ${theme.btn}`}
-                                        >
-                                            <span>{currentOffer.actionText || 'Claim Offer'}</span>
-                                            <ArrowRight className="w-3 h-3" />
-                                        </Link>
-                                    </div>
-                                </div>
-                            </motion.div>
-                        ) : (
-                            <div className="flex items-center justify-between text-xs text-white">
-                                <span className="font-semibold truncate mr-2">{currentOffer.title}</span>
-                                <Link
-                                    to={currentOffer.actionUrl || '/jobs'}
-                                    className={`px-2 py-0.5 rounded text-[11px] font-semibold shrink-0 ${theme.btn}`}
-                                >
-                                    {currentOffer.actionText || 'View'}
-                                </Link>
                             </div>
-                        )}
-                    </div>
-                </motion.div>
+
+                            {/* Target Dashboard Badge */}
+                            <div className="flex items-center justify-between text-xs text-slate-400 bg-white/5 border border-white/10 rounded-xl px-3.5 py-2">
+                                <div className="flex items-center space-x-2">
+                                    <Target className="w-3.5 h-3.5 text-slate-400" />
+                                    <span>Target Dashboards:</span>
+                                    <span className="text-white capitalize font-medium">
+                                        {Array.isArray(currentOffer.targetAudience) 
+                                            ? currentOffer.targetAudience.join(', ') 
+                                            : (currentOffer.targetAudience || 'All')}
+                                    </span>
+                                </div>
+
+                                {offers.length > 1 && (
+                                    <div className="flex items-center space-x-1 text-slate-400 font-mono text-[11px]">
+                                        <button 
+                                            onClick={() => setCurrentIndex(prev => (prev - 1 + offers.length) % offers.length)}
+                                            className="p-1 hover:text-white"
+                                            title="Previous card"
+                                        >
+                                            <ChevronLeft className="w-3.5 h-3.5" />
+                                        </button>
+                                        <span>{currentIndex + 1} / {offers.length}</span>
+                                        <button 
+                                            onClick={() => setCurrentIndex(prev => (prev + 1) % offers.length)}
+                                            className="p-1 hover:text-white"
+                                            title="Next card"
+                                        >
+                                            <ChevronRight className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Info Banner for Mandatory Cards */}
+                            {currentOffer.isMandatory && (
+                                <div className="p-3 bg-red-950/40 border border-red-500/30 rounded-xl flex items-start space-x-2.5 text-red-200 text-xs">
+                                    <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                                    <p className="leading-relaxed">
+                                        This is a mandatory action notice. You can choose <strong>"Later On"</strong> to postpone it for now (it will show again on your next visit), or click <strong>"{currentOffer.actionText || 'Take Action'}"</strong> to complete it permanently.
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Modal Footer Controls */}
+                        <div className="relative z-10 px-6 py-5 bg-white/[0.03] border-t border-white/10 flex items-center justify-end gap-3 flex-wrap sm:flex-nowrap">
+                            {/* Later On Button */}
+                            <button
+                                type="button"
+                                onClick={handleLaterOn}
+                                className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-colors flex items-center justify-center space-x-1.5 cursor-pointer"
+                            >
+                                <Clock className="w-3.5 h-3.5 text-slate-400" />
+                                <span>Later On</span>
+                            </button>
+
+                            {/* Take Action Button */}
+                            <button
+                                type="button"
+                                onClick={handleTakeAction}
+                                className={`w-full sm:w-auto px-6 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center space-x-2 active:scale-95 transition-all cursor-pointer ${theme.btn}`}
+                            >
+                                <span>{currentOffer.actionText || 'Take Action'}</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+                    </motion.div>
+                </div>
             )}
         </AnimatePresence>
-        </aside>
     );
 };
 

@@ -6,11 +6,13 @@ const {
     createFlashOffer,
     updateFlashOffer,
     toggleFlashOffer,
-    deleteFlashOffer
+    deleteFlashOffer,
+    markActionTaken
 } = require('../controllers/flashOfferController');
 
 // Public/Dashboard endpoint for active offers (filters by role)
 router.get('/active', getActiveFlashOffers);
+router.post('/:id/action-taken', markActionTaken);
 
 // Admin endpoints
 router.get('/admin', getAllFlashOffersAdmin);

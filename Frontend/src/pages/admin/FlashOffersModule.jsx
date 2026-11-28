@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
     Flame, Plus, Trash2, Edit3, CheckCircle, Tag, Eye, 
     ArrowRight, Bell, Target, Clock, ShieldCheck, Power,
-    Radio, Sparkles, Filter, ExternalLink, RefreshCw
+    Radio, Sparkles, Filter, ExternalLink, RefreshCw, Lock, ShieldAlert, AlertCircle
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -27,7 +27,8 @@ const FlashOffersModule = () => {
         targetAudience: ['all'],
         discountTag: '50% OFF',
         themeColor: 'blue',
-        priority: 1
+        priority: 1,
+        isMandatory: false
     });
 
     const audienceOptions = [
@@ -36,7 +37,8 @@ const FlashOffersModule = () => {
         { id: 'recruiter', label: 'Recruiter / Employer Dashboard' },
         { id: 'tpo', label: 'TPO / Institution Dashboard' },
         { id: 'faculty', label: 'Faculty Dashboard' },
-        { id: 'public', label: 'Public / Guest Visitors' }
+        { id: 'admin', label: 'Admin Dashboard' },
+        { id: 'public', label: 'Public / Guest Pages' }
     ];
 
     const themeColors = [
@@ -85,7 +87,8 @@ const FlashOffersModule = () => {
             targetAudience: ['all'],
             discountTag: '',
             themeColor: 'blue',
-            priority: 1
+            priority: 1,
+            isMandatory: false
         });
         setIsModalOpen(true);
     };
@@ -102,7 +105,8 @@ const FlashOffersModule = () => {
             targetAudience: Array.isArray(offer.targetAudience) ? offer.targetAudience : ['all'],
             discountTag: offer.discountTag || '',
             themeColor: offer.themeColor || 'blue',
-            priority: offer.priority || 1
+            priority: offer.priority || 1,
+            isMandatory: Boolean(offer.isMandatory)
         });
         setIsModalOpen(true);
     };
@@ -291,10 +295,18 @@ const FlashOffersModule = () => {
                             {/* Card Header */}
                             <div className="space-y-3">
                                 <div className="flex items-center justify-between gap-2">
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
-                                        <Flame className="w-3 h-3 text-amber-400" />
-                                        {offer.badge || 'OFFER'}
-                                    </span>
+                                    <div className="flex items-center space-x-1.5 flex-wrap gap-1">
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                                            <Flame className="w-3 h-3 text-amber-400" />
+                                            {offer.badge || 'OFFER'}
+                                        </span>
+                                        {offer.isMandatory && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-red-500/20 text-red-300 border border-red-500/30 flex items-center gap-1">
+                                                <Lock className="w-2.5 h-2.5 text-red-400" />
+                                                MANDATORY
+                                            </span>
+                                        )}
+                                    </div>
 
                                     {/* Status Switch */}
                                     <button
@@ -521,6 +533,39 @@ const FlashOffersModule = () => {
                                     </div>
                                 </div>
 
+                                {/* Mandatory Action Card Toggle */}
+                                <div className="p-3.5 bg-black/40 rounded-xl border border-gray-800 space-y-2">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                            <div className="font-semibold text-white text-xs flex items-center space-x-1.5">
+                                                <ShieldAlert className="w-4 h-4 text-amber-400" />
+                                                <span>Mandatory Action Card (Blocking / Non-Dismissible)</span>
+                                            </div>
+                                            <p className="text-[11px] text-gray-400 mt-0.5 leading-relaxed">
+                                                User cannot close ('✕') or cancel this card until they complete or click the action button. The entire dashboard remains blurred.
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData(prev => ({ ...prev, isMandatory: !prev.isMandatory }))}
+                                            className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
+                                                formData.isMandatory ? 'bg-amber-600 justify-end' : 'bg-gray-800 justify-start'
+                                            }`}
+                                        >
+                                            <motion.div
+                                                layout
+                                                className="w-4 h-4 rounded-full bg-white shadow-md"
+                                            />
+                                        </button>
+                                    </div>
+                                    {formData.isMandatory && (
+                                        <div className="text-[10px] text-amber-300 font-medium bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5">
+                                            <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                            <span>Active: User must interact with this card to unlock their dashboard.</span>
+                                        </div>
+                                    )}
+                                </div>
+
                                 {/* Live Preview Box */}
                                 <div className="p-3 bg-black/60 rounded-xl border border-gray-800/80 space-y-1.5">
                                     <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1">
@@ -533,6 +578,12 @@ const FlashOffersModule = () => {
                                                 <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300">
                                                     {formData.badge || 'FLASH OFFER'}
                                                 </span>
+                                                {formData.isMandatory && (
+                                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-500/20 text-red-300 border border-red-500/30 flex items-center gap-0.5">
+                                                        <Lock className="w-2.5 h-2.5 text-red-400" />
+                                                        MANDATORY
+                                                    </span>
+                                                )}
                                                 {formData.discountTag && (
                                                     <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-white text-slate-900">
                                                         {formData.discountTag}

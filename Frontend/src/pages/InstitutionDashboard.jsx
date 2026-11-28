@@ -23,13 +23,13 @@ const InstitutionDashboard = () => {
 
     const handleLogout = async () => {
         await logout();
-        navigate('/login');
+        navigate('/login?portal=TPO', { state: { portal: 'TPO' } });
     };
 
     useEffect(() => {
         const token = localStorage.getItem('token');
         if (!token && !user) {
-            navigate('/login');
+            navigate('/login?portal=TPO', { state: { portal: 'TPO' } });
         }
     }, [user, navigate]);
 

@@ -7283,7 +7283,7 @@ const AdminDashboard = () => {
     useEffect(() => {
         const token = localStorage.getItem('token');
         if (!token && !user) {
-            navigate('/admin-login');
+            navigate('/login?portal=Admin', { state: { portal: 'Admin' } });
         }
     }, [user, navigate]);
     const [activeTab, setActiveTab] = useState('Overview');
@@ -7373,7 +7373,7 @@ const AdminDashboard = () => {
 
     const handleLogout = async () => {
         await logout();
-        navigate('/login', { state: { portal: 'Admin' } });
+        navigate('/login?portal=Admin', { state: { portal: 'Admin' } });
     };
 
     const defaultSidebarItems = [

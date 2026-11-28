@@ -87,13 +87,13 @@ const EmployerDashboard = () => {
 
     const handleLogout = async () => {
         await logout();
-        navigate('/login');
+        navigate('/login?portal=Recruiter', { state: { portal: 'Recruiter' } });
     };
 
     useEffect(() => {
         const token = localStorage.getItem('token');
         if (!token && !user) {
-            navigate('/login');
+            navigate('/login?portal=Recruiter', { state: { portal: 'Recruiter' } });
         }
     }, [user, navigate]);
 

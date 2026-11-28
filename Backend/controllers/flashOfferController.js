@@ -1,11 +1,12 @@
 const FlashOffer = require('../models/FlashOffer');
+const jwt = require('jsonwebtoken');
 
 // @desc    Get Active Flash Offers for Current User Role
 // @route   GET /api/flash-offers/active
 // @access  Public / Authenticated
 exports.getActiveFlashOffers = async (req, res) => {
     try {
-        const { role } = req.query; // 'student' | 'recruiter' | 'tpo' | 'faculty' | 'all'
+        const { role, userId } = req.query; // 'student' | 'recruiter' | 'tpo' | 'faculty' | 'all'
         
         const filter = { isActive: true };
         
@@ -15,6 +16,20 @@ exports.getActiveFlashOffers = async (req, res) => {
                 { targetAudience: 'all' },
                 { targetAudience: role.toLowerCase() }
             ];
+        }
+
+        // Determine user identifier to exclude offers where user already took action
+        let userIdentifier = userId;
+        if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+            try {
+                const token = req.headers.authorization.split(' ')[1];
+                const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+                if (decoded?.id) userIdentifier = decoded.id.toString();
+            } catch (_) {}
+        }
+
+        if (userIdentifier) {
+            filter.completedByUsers = { $ne: userIdentifier.toString() };
         }
 
         const offers = await FlashOffer.find(filter)
@@ -71,7 +86,8 @@ exports.createFlashOffer = async (req, res) => {
             discountTag,
             themeColor,
             priority,
-            expiresAt
+            expiresAt,
+            isMandatory
         } = req.body;
 
         if (!title || !description) {
@@ -92,6 +108,7 @@ exports.createFlashOffer = async (req, res) => {
             themeColor: themeColor || 'blue',
             priority: priority ? Number(priority) : 1,
             isActive: true,
+            isMandatory: Boolean(isMandatory),
             createdBy: req.user?.email || 'Super Admin',
             expiresAt: expiresAt ? new Date(expiresAt) : null
         });
@@ -194,6 +211,53 @@ exports.deleteFlashOffer = async (req, res) => {
         res.status(500).json({
             success: false,
             message: 'Server Error deleting flash offer'
+        });
+    }
+};
+
+// @desc    Mark flash card action taken by user (so card is never shown to them again)
+// @route   POST /api/flash-offers/:id/action-taken
+// @access  Public / Authenticated
+exports.markActionTaken = async (req, res) => {
+    try {
+        const { userId } = req.body;
+        const offer = await FlashOffer.findById(req.params.id);
+        if (!offer) {
+            return res.status(404).json({
+                success: false,
+                message: 'Flash offer not found'
+            });
+        }
+
+        let userIdentifier = req.user?._id?.toString() || req.user?.email || userId;
+        if (!userIdentifier && req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+            try {
+                const token = req.headers.authorization.split(' ')[1];
+                const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+                if (decoded?.id) userIdentifier = decoded.id.toString();
+            } catch (_) {}
+        }
+
+        if (userIdentifier) {
+            const idStr = userIdentifier.toString();
+            if (!offer.completedByUsers) {
+                offer.completedByUsers = [];
+            }
+            if (!offer.completedByUsers.includes(idStr)) {
+                offer.completedByUsers.push(idStr);
+                await offer.save();
+            }
+        }
+
+        res.status(200).json({
+            success: true,
+            message: 'Action recorded successfully. Offer will not be displayed again for this user.'
+        });
+    } catch (error) {
+        console.error('Error recording flash offer action:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Server Error recording action'
         });
     }
 };
