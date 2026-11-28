@@ -1544,7 +1544,7 @@ const Login = () => {
                                                 type="text"
                                                 required
                                                 placeholder="e.g. tpo@college.edu or TPO ID"
-                                                className={`w-full px-4 py-2.5 bg-[#f0f4f8] border-transparent text-gray-900 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} focus:bg-white transition-colors text-sm placeholder-gray-400`}
+                                                className={`w-full px-4 py-2.5 bg-[#f0f4f8] border-transparent text-gray-900 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} focus:bg-white transition-colors text-sm placeholder-gray-400 autofill-light`}
                                                 value={email}
                                                 onFocus={handleInputInteraction}
                                                 onClick={handleInputInteraction}
@@ -1563,7 +1563,7 @@ const Login = () => {
                                                 type="text"
                                                 required
                                                 placeholder="e.g. INST-2023"
-                                                className={`w-full px-4 py-2.5 bg-[#f0f4f8] border-transparent text-gray-900 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} focus:bg-white transition-colors text-sm placeholder-gray-400`}
+                                                className={`w-full px-4 py-2.5 bg-[#f0f4f8] border-transparent text-gray-900 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} focus:bg-white transition-colors text-sm placeholder-gray-400 autofill-light`}
                                                 value={institutionCode}
                                                 onFocus={handleInputInteraction}
                                                 onClick={handleInputInteraction}
