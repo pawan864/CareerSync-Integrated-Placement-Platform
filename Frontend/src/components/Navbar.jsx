@@ -738,19 +738,19 @@ const Navbar = () => {
             case 'Home':
                 return 'left-0';
             case 'About':
-                return 'left-0 xl:-left-6';
+                return '-left-8 xl:-left-16';
             case 'Students':
-                return '-left-16 xl:-left-24';
+                return '-left-24 xl:-left-36';
             case 'Institutions':
-                return '-left-32 xl:-left-44';
+                return '-left-40 xl:-left-56';
             case 'Employers':
-                return '-left-48 xl:-left-64';
+                return '-left-56 xl:-left-76';
             case 'Jobs':
                 return 'left-1/2 -translate-x-1/2';
             case 'Mentorship':
-                return '-right-36 xl:-right-44';
+                return '-right-40 xl:-right-52';
             case 'Events':
-                return '-right-20 xl:-right-24';
+                return '-right-24 xl:-right-32';
             case 'Careers':
                 return 'right-0';
             case 'Contact':
@@ -761,8 +761,9 @@ const Navbar = () => {
     };
 
     const getDropdownWidth = (item) => {
-        if (item.columns?.length === 4) return 'w-[680px] xl:w-[720px]';
-        return 'w-[620px] xl:w-[660px]';
+        if (item.columns?.length === 4) return 'w-[760px] xl:w-[820px]';
+        if (item.columns?.length === 3) return 'w-[710px] xl:w-[770px]';
+        return 'w-[660px] xl:w-[710px]';
     };
 
     return (
