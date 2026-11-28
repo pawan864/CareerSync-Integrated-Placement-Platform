@@ -52,6 +52,12 @@ const Login = () => {
     };
 
 
+    const isLocalhost = typeof window !== 'undefined' && (
+        window.location.hostname === 'localhost' || 
+        window.location.hostname === '127.0.0.1' || 
+        import.meta.env.DEV
+    );
+
     const [portal, setPortal] = useState(location.state?.portal || 'Student');
     const portalRef = useRef(portal);
     useEffect(() => { portalRef.current = portal; }, [portal]);
@@ -75,13 +81,12 @@ const Login = () => {
         setTurnstileToken('');
         try {
             if (typeof window !== 'undefined' && window.turnstile && turnstileRef.current) {
-                turnstileRef.current.reset();
-            } else {
-                setTurnstileKey(prev => prev + 1);
+                try {
+                    turnstileRef.current.reset();
+                } catch (_) {}
             }
-        } catch (e) {
-            setTurnstileKey(prev => prev + 1);
-        }
+        } catch (e) {}
+        setTurnstileKey(prev => prev + 1);
     };
 
     const handleInputInteraction = () => {
@@ -199,7 +204,13 @@ const Login = () => {
         let timer;
         if (otpSent && timeLeft > 0) {
             timer = setInterval(() => {
-                setTimeLeft(prev => prev - 1);
+                setTimeLeft(prev => {
+                    if (prev <= 1) {
+                        resetTurnstile();
+                        return 0;
+                    }
+                    return prev - 1;
+                });
             }, 1000);
         }
         return () => clearInterval(timer);
@@ -257,12 +268,22 @@ const Login = () => {
         e.preventDefault();
         setError('');
         
-        let activeToken = turnstileTokenRef.current || turnstileToken;
-        if (!activeToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
-            // Auto-wait up to 2.5 seconds for Turnstile to finish resolving after an error/reset
-            setIsVerifying(true);
+        const isResendOtp = otpSent && timeLeft === 0;
+
+        // If resending OTP, we need a fresh Turnstile token.
+        // If we don't already have a fresh token waiting, refresh Turnstile now.
+        if (isResendOtp && !turnstileTokenRef.current) {
             resetTurnstile();
-            for (let i = 0; i < 25; i++) {
+        }
+
+        let activeToken = isLocalhost ? 'local-bypass' : (turnstileTokenRef.current || turnstileToken);
+        if (!isLocalhost && !activeToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
+            // Auto-wait up to 4.0 seconds for Turnstile to finish resolving after an error/reset
+            setIsVerifying(true);
+            if (!isResendOtp) {
+                resetTurnstile();
+            }
+            for (let i = 0; i < 40; i++) {
                 await new Promise(res => setTimeout(res, 100));
                 if (turnstileTokenRef.current) {
                     activeToken = turnstileTokenRef.current;
@@ -272,10 +293,14 @@ const Login = () => {
             setIsVerifying(false);
         }
         
-        if (!activeToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
-            setError('Please complete the security check below.');
+        if (!isLocalhost && !activeToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
+            setError(isResendOtp ? 'Please complete the security check below to resend OTP.' : 'Please complete the security check below.');
             return;
         }
+
+        // Immediately clear the token refs so this token cannot be reused
+        turnstileTokenRef.current = '';
+        setTurnstileToken('');
         
         try {
             if (!otpSent || timeLeft === 0) {
@@ -329,7 +354,8 @@ const Login = () => {
                     setOtpSent(true);
                     setTimeLeft(60);
                     setOtp(['', '', '', '', '', '']); // clear old OTP
-                    setSuccessMsg('OTP has been sent successfully to your registered mail id');
+                    setSuccessMsg(isResendOtp ? 'OTP has been resent successfully to your registered mail id' : 'OTP has been sent successfully to your registered mail id');
+                    resetTurnstile();
                     if (res.otp) {
                         setDevOtp(res.otp);
                         setTimeout(() => setDevOtp(''), 15000); // hide after 15s
@@ -338,8 +364,7 @@ const Login = () => {
                     navigate(portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/recruiter-dashboard' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/student-dashboard');
                 } else {
                     loginFailedRef.current = true;
-                    turnstileTokenRef.current = '';
-                    setTurnstileToken('');
+                    resetTurnstile();
                     setError(res?.error || 'Invalid credentials');
                 }
             } else {
@@ -367,8 +392,7 @@ const Login = () => {
         } catch (err) {
             setIsVerifying(false);
             loginFailedRef.current = true;
-            turnstileTokenRef.current = '';
-            setTurnstileToken('');
+            resetTurnstile();
             console.error("API Error:", err);
             console.error("API Error Details:", err.response?.data?.error || err.response?.data || err.message);
             if (!err.response) {
@@ -695,7 +719,7 @@ const Login = () => {
                                             </div>
 
                                             
-                                            {otpSent && timeLeft > 0 && (
+                                            {otpSent && (
                                                 <div className="mt-5 animate-in fade-in slide-in-from-top-2 duration-300">
                                                     <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
                                                     <div className="flex justify-between items-center gap-2 mb-2">
@@ -721,21 +745,24 @@ const Login = () => {
                                                 </div>
                                             )}
 
-                                            <div className="mt-4 flex justify-center w-full">
-                                                <Turnstile 
-                                                    key={turnstileKey}
-                                                    ref={turnstileRef}
-                                                    siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
-                                                    onSuccess={(token) => {
-                                                        turnstileTokenRef.current = token;
-                                                        setTurnstileToken(token);
-                                                        setError('');
-                                                    }}
-                                                    onError={() => setTurnstileToken('')}
-                                                    onExpire={resetTurnstile}
-                                                />
-                                            </div>
+                                            {!isLocalhost && (
+                                                <div className="mt-4 flex justify-center w-full">
+                                                    <Turnstile 
+                                                        key={turnstileKey}
+                                                        ref={turnstileRef}
+                                                        siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                                        onSuccess={(token) => {
+                                                            turnstileTokenRef.current = token;
+                                                            setTurnstileToken(token);
+                                                            setError('');
+                                                        }}
+                                                        onError={() => setTurnstileToken('')}
+                                                        onExpire={resetTurnstile}
+                                                    />
+                                                </div>
+                                            )}
 <button type="submit" disabled={isVerifying || loginSuccess}
+                                                onClick={() => { if (otpSent && timeLeft === 0 && !turnstileTokenRef.current) resetTurnstile(); }}
                                                 className={`w-full flex items-center justify-center font-semibold py-2.5 rounded-lg transition-all duration-300 mt-4 text-xs shadow-md ${
                                                     loginSuccess 
                                                     ? 'bg-green-500 text-white shadow-green-500/40 cursor-default' 
@@ -933,7 +960,7 @@ const Login = () => {
                                             </div>
 
                                             
-                                            {otpSent && timeLeft > 0 && (
+                                            {otpSent && (
                                                 <div className="mt-5 animate-in fade-in slide-in-from-top-2 duration-300">
                                                     <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
                                                     <div className="flex justify-between items-center gap-2 mb-2">
@@ -959,21 +986,24 @@ const Login = () => {
                                                 </div>
                                             )}
 
-                                            <div className="mt-4 flex justify-center w-full">
-                                                <Turnstile 
-                                                    key={turnstileKey}
-                                                    ref={turnstileRef}
-                                                    siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
-                                                    onSuccess={(token) => {
-                                                        turnstileTokenRef.current = token;
-                                                        setTurnstileToken(token);
-                                                        setError('');
-                                                    }}
-                                                    onError={() => setTurnstileToken('')}
-                                                    onExpire={resetTurnstile}
-                                                />
-                                            </div>
+                                            {!isLocalhost && (
+                                                <div className="mt-4 flex justify-center w-full">
+                                                    <Turnstile 
+                                                        key={turnstileKey}
+                                                        ref={turnstileRef}
+                                                        siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                                        onSuccess={(token) => {
+                                                            turnstileTokenRef.current = token;
+                                                            setTurnstileToken(token);
+                                                            setError('');
+                                                        }}
+                                                        onError={() => setTurnstileToken('')}
+                                                        onExpire={resetTurnstile}
+                                                    />
+                                                </div>
+                                            )}
 <button type="submit" disabled={isVerifying || loginSuccess}
+                                                onClick={() => { if (otpSent && timeLeft === 0 && !turnstileTokenRef.current) resetTurnstile(); }}
                                                 className={`w-full flex items-center justify-center font-semibold py-2.5 rounded-lg transition-all duration-300 mt-4 text-xs shadow-md ${
                                                     loginSuccess 
                                                     ? 'bg-green-500 text-white shadow-green-500/40 cursor-default' 
@@ -1219,7 +1249,7 @@ const Login = () => {
                                         </div>
 
                                         
-                                            {otpSent && timeLeft > 0 && (
+                                            {otpSent && (
                                                 <div className="mt-5 animate-in fade-in slide-in-from-top-2 duration-300">
                                                     <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
                                                     <div className="flex justify-between items-center gap-2 mb-2">
@@ -1245,21 +1275,24 @@ const Login = () => {
                                                 </div>
                                             )}
 
-                                        <div className="mt-4 flex justify-center w-full">
-                                            <Turnstile 
-                                                key={turnstileKey}
-                                                ref={turnstileRef}
-                                                siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
-                                                onSuccess={(token) => {
-                                                    turnstileTokenRef.current = token;
-                                                    setTurnstileToken(token);
-                                                    setError('');
-                                                }}
-                                                onError={() => setTurnstileToken('')}
-                                                onExpire={resetTurnstile}
-                                            />
-                                        </div>
+                                        {!isLocalhost && (
+                                            <div className="mt-4 flex justify-center w-full">
+                                                <Turnstile 
+                                                    key={turnstileKey}
+                                                    ref={turnstileRef}
+                                                    siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                                    onSuccess={(token) => {
+                                                        turnstileTokenRef.current = token;
+                                                        setTurnstileToken(token);
+                                                        setError('');
+                                                    }}
+                                                    onError={() => setTurnstileToken('')}
+                                                    onExpire={resetTurnstile}
+                                                />
+                                            </div>
+                                        )}
 <button type="submit" disabled={isVerifying || loginSuccess}
+                                            onClick={() => { if (otpSent && timeLeft === 0 && !turnstileTokenRef.current) resetTurnstile(); }}
                                             className={`w-full flex items-center justify-center font-semibold py-2.5 rounded-lg transition-all duration-300 mt-4 text-xs shadow-md ${
                                                 loginSuccess 
                                                 ? 'bg-green-500 text-white shadow-green-500/40 cursor-default' 
@@ -1275,7 +1308,7 @@ const Login = () => {
                                             ) : otpSent ? (
                                                 timeLeft > 0 ? 'Verify & Login' : 'Resend OTP'
                                             ) : (
-                                                <>Send OTP <ArrowRight className="w-3.5 h-3.5 ml-1.5" /></>
+                                                <>Send OTP <ArrowRight className="w-4 h-4 ml-2" /></>
                                             )}
                                         </button>
 </form>
@@ -1497,7 +1530,7 @@ const Login = () => {
                                         </div>
 
                                         
-                                            {otpSent && timeLeft > 0 && (
+                                            {otpSent && (
                                                 <div className="mt-5 animate-in fade-in slide-in-from-top-2 duration-300">
                                                     <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
                                                     <div className="flex justify-between items-center gap-2 mb-2">
@@ -1523,21 +1556,24 @@ const Login = () => {
                                                 </div>
                                             )}
 
-                                        <div className="mt-4 flex justify-center w-full">
-                                            <Turnstile 
-                                                key={turnstileKey}
-                                                ref={turnstileRef}
-                                                siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
-                                                onSuccess={(token) => {
-                                                    turnstileTokenRef.current = token;
-                                                    setTurnstileToken(token);
-                                                    setError('');
-                                                }}
-                                                onError={() => setTurnstileToken('')}
-                                                onExpire={resetTurnstile}
-                                            />
-                                        </div>
+                                        {!isLocalhost && (
+                                            <div className="mt-4 flex justify-center w-full">
+                                                <Turnstile 
+                                                    key={turnstileKey}
+                                                    ref={turnstileRef}
+                                                    siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                                    onSuccess={(token) => {
+                                                        turnstileTokenRef.current = token;
+                                                        setTurnstileToken(token);
+                                                        setError('');
+                                                    }}
+                                                    onError={() => setTurnstileToken('')}
+                                                    onExpire={resetTurnstile}
+                                                />
+                                            </div>
+                                        )}
 <button type="submit" disabled={isVerifying || loginSuccess}
+                                            onClick={() => { if (otpSent && timeLeft === 0 && !turnstileTokenRef.current) resetTurnstile(); }}
                                             className={`w-full md:w-[85%] mx-auto flex items-center justify-center font-semibold py-2.5 md:py-2 rounded-lg transition-all duration-300 mt-4 text-xs shadow-md ${
                                                 loginSuccess 
                                                 ? 'bg-green-500 text-white shadow-green-500/40 cursor-default' 
@@ -1740,21 +1776,24 @@ const Login = () => {
                                                 </div>
                                             )}
 
-                                            <div className="mt-4 flex justify-center w-full">
-                                                <Turnstile 
-                                                    key={turnstileKey}
-                                                    ref={turnstileRef}
-                                                    siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
-                                                    onSuccess={(token) => {
-                                                        turnstileTokenRef.current = token;
-                                                        setTurnstileToken(token);
-                                                        setError('');
-                                                    }}
-                                                    onError={() => setTurnstileToken('')}
-                                                    onExpire={resetTurnstile}
-                                                />
-                                            </div>
+                                            {!isLocalhost && (
+                                                <div className="mt-4 flex justify-center w-full">
+                                                    <Turnstile 
+                                                        key={turnstileKey}
+                                                        ref={turnstileRef}
+                                                        siteKey="0x4AAAAAAFRwCYnHjksWpzIg" 
+                                                        onSuccess={(token) => {
+                                                            turnstileTokenRef.current = token;
+                                                            setTurnstileToken(token);
+                                                            setError('');
+                                                        }}
+                                                        onError={() => setTurnstileToken('')}
+                                                        onExpire={resetTurnstile}
+                                                    />
+                                                </div>
+                                            )}
 <button type="submit" disabled={isVerifying || loginSuccess}
+                                                  onClick={() => { if (otpSent && timeLeft === 0 && !turnstileTokenRef.current) resetTurnstile(); }}
                                                   className={`w-full flex items-center justify-center font-semibold py-2.5 rounded-lg transition-all duration-300 mt-6 text-xs shadow-[0_0_15px_rgba(220,38,38,0.2)] ${
                                                       loginSuccess 
                                                       ? 'bg-green-500 text-white cursor-default' 
@@ -1770,7 +1809,7 @@ const Login = () => {
                                                   ) : otpSent ? (
                                                       timeLeft > 0 ? 'Verify & Login' : 'Resend OTP'
                                                   ) : (
-                                                      <>Authenticate <ArrowRight className="w-3.5 h-3.5 ml-1.5" /></>
+                                                            <>Authenticate <ArrowRight className="w-3.5 h-3.5 ml-1.5" /></>
                                                   )}
                                               </button>
 <div className="h-40 md:hidden w-full shrink-0 flex items-center justify-center text-[10px] text-gray-500/50 uppercase tracking-widest pt-4">⬇ Scroll up if needed ⬇</div>
