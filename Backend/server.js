@@ -50,6 +50,8 @@ app.use('/api/community', require('./routes/communityRoutes'));
 app.use('/api/igrs', require('./routes/igrsRoutes'));
 app.use('/api/tpo', require('./routes/tpoRoutes'));
 app.use('/api/recruiter', require('./routes/recruiterRoutes'));
+app.use('/api/navbar-config', require('./routes/navbarConfigRoutes'));
+app.use('/api/flash-offers', require('./routes/flashOfferRoutes'));
 
 app.get('/', (req, res) => {
     res.send('API is running...');

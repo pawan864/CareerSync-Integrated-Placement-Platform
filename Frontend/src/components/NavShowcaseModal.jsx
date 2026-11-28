@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useContext } from 'react';
 import { Link } from 'react-router-dom';
+import { AuthContext } from '../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
     X, 
@@ -34,6 +35,7 @@ import {
 } from 'lucide-react';
 
 const NavShowcaseModal = ({ isOpen, onClose, cardData }) => {
+    const { user } = useContext(AuthContext);
     const [activeRoleView, setActiveRoleView] = useState('student');
     const [successFilter, setSuccessFilter] = useState('all');
     const [activeAudienceView, setActiveAudienceView] = useState('deans');
@@ -41,6 +43,26 @@ const NavShowcaseModal = ({ isOpen, onClose, cardData }) => {
     const [rosterBranch, setRosterBranch] = useState('all');
     const [selectedSlot, setSelectedSlot] = useState(null);
     const [ideRunning, setIdeRunning] = useState(false);
+
+    const getSafeLink = (link) => {
+        if (!link) return '#';
+        const protectedPrefixes = [
+            '/tpo-dashboard',
+            '/recruiter-dashboard',
+            '/institution',
+            '/employer',
+            '/faculty-dashboard',
+            '/admin-dashboard',
+            '/student-dashboard',
+            '/profile',
+            '/skill-gap',
+            '/forgot-password'
+        ];
+        if (!user && protectedPrefixes.some(p => link === p || link.startsWith(p + '/') || link.startsWith(p + '?'))) {
+            return '/login';
+        }
+        return link;
+    };
 
     // Reset views when modal opens with new cardData
     useEffect(() => {
@@ -1260,7 +1282,7 @@ const NavShowcaseModal = ({ isOpen, onClose, cardData }) => {
 
                             <div className="flex items-center space-x-2 w-full sm:w-auto">
                                 <Link
-                                    to={cardData.primaryBtn?.link || '/jobs'}
+                                    to={getSafeLink(cardData.primaryBtn?.link || '/jobs')}
                                     onClick={onClose}
                                     className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-semibold text-xs flex items-center justify-center space-x-1.5 shadow-lg shadow-blue-600/30 transition-all cursor-pointer"
                                 >
@@ -1282,7 +1304,7 @@ const NavShowcaseModal = ({ isOpen, onClose, cardData }) => {
                                 {/* Dynamic Primary Button */}
                                 {isPlatformFeatures && activeRoleData?.primaryBtn ? (
                                     <Link
-                                        to={activeRoleData.primaryBtn.link}
+                                        to={getSafeLink(activeRoleData.primaryBtn.link)}
                                         onClick={onClose}
                                         className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-semibold text-xs flex items-center justify-center space-x-2 shadow-lg shadow-blue-600/30 transition-all cursor-pointer"
                                     >
@@ -1291,7 +1313,7 @@ const NavShowcaseModal = ({ isOpen, onClose, cardData }) => {
                                     </Link>
                                 ) : isPlatformSuccess ? (
                                     <Link
-                                        to={cardData.primaryBtn?.link || '/skill-gap'}
+                                        to={getSafeLink(cardData.primaryBtn?.link || '/skill-gap')}
                                         onClick={onClose}
                                         className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-semibold text-xs flex items-center justify-center space-x-2 shadow-lg shadow-blue-600/30 transition-all cursor-pointer"
                                     >
@@ -1300,7 +1322,7 @@ const NavShowcaseModal = ({ isOpen, onClose, cardData }) => {
                                     </Link>
                                 ) : isPlatformTestimonials && activeAudienceData?.primaryBtn ? (
                                     <Link
-                                        to={activeAudienceData.primaryBtn.link}
+                                        to={getSafeLink(activeAudienceData.primaryBtn.link)}
                                         onClick={onClose}
                                         className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-semibold text-xs flex items-center justify-center space-x-2 shadow-lg shadow-blue-600/30 transition-all cursor-pointer"
                                     >
@@ -1309,7 +1331,7 @@ const NavShowcaseModal = ({ isOpen, onClose, cardData }) => {
                                     </Link>
                                 ) : cardData.primaryBtn ? (
                                     <Link
-                                        to={cardData.primaryBtn.link}
+                                        to={getSafeLink(cardData.primaryBtn.link)}
                                         onClick={onClose}
                                         className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-semibold text-xs flex items-center justify-center space-x-2 shadow-md shadow-blue-500/20 transition-all cursor-pointer"
                                     >
@@ -1321,7 +1343,7 @@ const NavShowcaseModal = ({ isOpen, onClose, cardData }) => {
                                 {/* Secondary Button */}
                                 {cardData.secondaryBtn && (
                                     <Link
-                                        to={cardData.secondaryBtn.link}
+                                        to={getSafeLink(cardData.secondaryBtn.link)}
                                         onClick={onClose}
                                         className="w-full sm:w-auto px-4 py-2.5 rounded-xl font-semibold text-xs flex items-center justify-center space-x-1.5 transition-all cursor-pointer border bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700"
                                     >

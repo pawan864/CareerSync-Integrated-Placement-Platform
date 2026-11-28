@@ -26,6 +26,13 @@ const InstitutionDashboard = () => {
         navigate('/login');
     };
 
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+        if (!token && !user) {
+            navigate('/login');
+        }
+    }, [user, navigate]);
+
         const sidebarItems = [
         { id: 'overview', label: 'Placement Dashboard', icon: BarChart3 },
         { id: 'companies', label: 'Company Management', icon: Building2 },

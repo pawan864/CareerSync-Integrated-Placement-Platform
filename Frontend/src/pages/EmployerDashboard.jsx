@@ -90,6 +90,13 @@ const EmployerDashboard = () => {
         navigate('/login');
     };
 
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+        if (!token && !user) {
+            navigate('/login');
+        }
+    }, [user, navigate]);
+
     // Load All Recruiter Data
     const loadAllRecruiterData = async () => {
         try {

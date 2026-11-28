@@ -1,11 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { AuthContext } from '../context/AuthContext';
 import api from '../services/api';
 
 const SkillGap = () => {
+    const { user } = useContext(AuthContext);
+    const navigate = useNavigate();
     const [roles, setRoles] = useState([]);
     const [selectedRole, setSelectedRole] = useState('');
     const [analysis, setAnalysis] = useState(null);
     const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+        if (!token && !user) {
+            navigate('/login');
+        }
+    }, [user, navigate]);
 
     useEffect(() => {
         const fetchRoles = async () => {

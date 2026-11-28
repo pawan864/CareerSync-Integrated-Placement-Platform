@@ -5,13 +5,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
     LayoutDashboard, Users, Building2, Activity, FileText, ShieldCheck, 
     Settings, LogOut, Menu, X, Bell, Search, AlertCircle, Database,
-    UserCheck, ShieldAlert, BarChart2, Brain, MessageSquare, TrendingUp, CheckCircle, XCircle, Eye, Key, Link2, CreditCard, Plus, Edit3, Trash2, Power, Radio, RefreshCw, Send, Megaphone, Clock, Check,
+    UserCheck, ShieldAlert, BarChart2, Brain, MessageSquare, TrendingUp, CheckCircle, XCircle, Eye, Key, Link2, CreditCard, Plus, Edit3, Trash2, Power, Radio, RefreshCw, Send, Megaphone, Clock, Check, Flame,
     GraduationCap, Briefcase, Globe, BookOpen,
     Phone, Mail, Calendar, CheckSquare, Square, RotateCcw, Filter, UserX, UserPlus, Info, CheckCheck,
     ArrowRight, ExternalLink, MapPin, Flag, Server, Download, Copy, HardDrive,
     Lock, Unlock, ChevronRight, ChevronDown, Sliders, ToggleLeft, ToggleRight, PlusCircle, EyeOff, Layers, Shield, Play, Sparkles, Monitor, Smartphone, HelpCircle
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import NavbarCMSModule from './NavbarCMSModule';
+import FlashOffersModule from './FlashOffersModule';
 
 /* =========================================
    MODULE COMPONENTS 
@@ -7275,8 +7277,15 @@ const AccessControlModule = () => {
 };
 
 const AdminDashboard = () => {
-    const { logout } = useContext(AuthContext);
+    const { logout, user } = useContext(AuthContext);
     const navigate = useNavigate();
+
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+        if (!token && !user) {
+            navigate('/admin-login');
+        }
+    }, [user, navigate]);
     const [activeTab, setActiveTab] = useState('Overview');
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [adminVisibleItemIds, setAdminVisibleItemIds] = useState(null);
@@ -7369,6 +7378,8 @@ const AdminDashboard = () => {
 
     const defaultSidebarItems = [
         { name: 'Overview', icon: LayoutDashboard },
+        { name: 'Navbar CMS', icon: Menu },
+        { name: 'Flash Offers', icon: Flame },
         { name: 'User Verification', icon: UserCheck },
         { name: 'IGRS Grievance Redressal', icon: Layers },
         { name: 'Notifications', icon: Bell },
@@ -7387,7 +7398,7 @@ const AdminDashboard = () => {
 
     const sidebarItems = defaultSidebarItems.filter(item => {
         if (!adminVisibleItemIds) return true;
-        if (item.name === 'Overview' || item.name === 'Access Control' || item.name === 'IGRS Grievance Redressal') return true;
+        if (item.name === 'Overview' || item.name === 'Navbar CMS' || item.name === 'Flash Offers' || item.name === 'Access Control' || item.name === 'IGRS Grievance Redressal') return true;
         return adminVisibleItemIds.has(item.name);
     });
 
@@ -7395,6 +7406,10 @@ const AdminDashboard = () => {
         switch (activeTab) {
             case 'Overview':
                 return <OverviewModule onNavigate={setActiveTab} />;
+            case 'Navbar CMS':
+                return <NavbarCMSModule />;
+            case 'Flash Offers':
+                return <FlashOffersModule />;
             case 'User Verification':
                 return <VerificationModule />;
             case 'IGRS Grievance Redressal':

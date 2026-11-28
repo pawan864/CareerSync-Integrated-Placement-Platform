@@ -26,6 +26,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import GithubCallback from './pages/GithubCallback';
 import { AuthProvider } from './context/AuthContext';
 import Footer from './components/Footer';
+import FlashOfferBanner from './components/FlashOfferBanner';
 
 const AppContent = () => {
   const location = useLocation();
@@ -36,6 +37,7 @@ const AppContent = () => {
     <div className="min-h-[100dvh] bg-gray-50 flex flex-col w-full max-w-[100vw] overflow-x-hidden md:overflow-x-clip">
       {showNav && <Navbar />}
       {showNav && <NotificationTicker />}
+      <FlashOfferBanner />
       <main className="flex-grow flex flex-col">
         <Routes>
           <Route path="/" element={<Home />} />

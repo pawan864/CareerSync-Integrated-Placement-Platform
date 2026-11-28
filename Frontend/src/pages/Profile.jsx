@@ -1,11 +1,20 @@
 import React, { useState, useEffect, useContext } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import api from '../services/api';
 
 const Profile = () => {
     const { user } = useContext(AuthContext);
+    const navigate = useNavigate();
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+        if (!token && !user) {
+            navigate('/login');
+        }
+    }, [user, navigate]);
     const [formData, setFormData] = useState({
         college: '',
         department: '',

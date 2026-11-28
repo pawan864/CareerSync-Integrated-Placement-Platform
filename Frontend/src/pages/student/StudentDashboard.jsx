@@ -30,6 +30,13 @@ import DashboardSupport from './DashboardSupport';
 const StudentDashboard = () => {
     const { logout, user } = useContext(AuthContext);
     const navigate = useNavigate();
+
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+        if (!token && !user) {
+            navigate('/login');
+        }
+    }, [user, navigate]);
     const [activeTab, setActiveTab] = useState('home');
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

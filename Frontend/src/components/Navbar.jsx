@@ -5,6 +5,7 @@ import { GraduationCap, Menu, X, ChevronDown, Eye } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import NavShowcaseModal from './NavShowcaseModal';
 import { navCardsData } from '../data/navCardsData';
+import api from '../services/api';
 
 const Navbar = () => {
     const { user, logout } = useContext(AuthContext);
@@ -17,6 +18,21 @@ const Navbar = () => {
     const [isSliderPaused, setIsSliderPaused] = useState(false);
     const [activeShowcaseCard, setActiveShowcaseCard] = useState(null);
     const [activeNavDropdown, setActiveNavDropdown] = useState(null);
+    const [customNavItems, setCustomNavItems] = useState(null);
+
+    useEffect(() => {
+        const fetchNavConfig = async () => {
+            try {
+                const res = await api.get('/navbar-config');
+                if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+                    setCustomNavItems(res.data.data);
+                }
+            } catch (err) {
+                // Silently fallback to defaultNavItems
+            }
+        };
+        fetchNavConfig();
+    }, []);
 
     useEffect(() => {
         const handleDocClick = (e) => {
@@ -28,14 +44,58 @@ const Navbar = () => {
         return () => document.removeEventListener('click', handleDocClick);
     }, []);
 
+    const isProtectedDashboardLink = (link, title = '') => {
+        if (!link && !title) return false;
+        const normalizedTitle = (title || '').toLowerCase();
+        const normalizedLink = link || '';
+
+        // 1. All protected portal & dashboard route prefixes
+        const protectedPrefixes = [
+            '/tpo-dashboard',
+            '/recruiter-dashboard',
+            '/institution',
+            '/employer',
+            '/faculty-dashboard',
+            '/admin-dashboard',
+            '/student-dashboard',
+            '/profile',
+            '/skill-gap',
+            '/forgot-password'
+        ];
+        if (protectedPrefixes.some(prefix => normalizedLink === prefix || normalizedLink.startsWith(prefix + '/') || normalizedLink.startsWith(prefix + '?'))) {
+            return true;
+        }
+
+        // 2. Specific portal actions/modules in card that strictly require user authentication
+        if (
+            normalizedTitle.includes('password') ||
+            normalizedTitle.includes('status tracker') ||
+            normalizedTitle.includes('offer letter download') ||
+            normalizedTitle.includes('acceptance') ||
+            normalizedTitle.includes('resume builder') ||
+            normalizedTitle.includes('document verification') ||
+            normalizedTitle.includes('credentials')
+        ) {
+            return true;
+        }
+
+        return false;
+    };
+
     const handleItemClick = (e, detail) => {
         setActiveNavDropdown(null);
+        setIsMobileMenuOpen(false);
+
         if (detail.cardId && navCardsData[detail.cardId]) {
             e.preventDefault();
             setActiveShowcaseCard(navCardsData[detail.cardId]);
-            setIsMobileMenuOpen(false);
-        } else {
-            setIsMobileMenuOpen(false);
+            return;
+        }
+
+        if (!user && isProtectedDashboardLink(detail.link, detail.title)) {
+            e.preventDefault();
+            navigate('/login');
+            return;
         }
     };
 
@@ -107,7 +167,7 @@ const Navbar = () => {
         ? `${themeClasses[currentTheme]} backdrop-blur-md shadow-md border-b`
         : "bg-slate-200 shadow-sm border-b border-gray-200";
 
-    const navItems = [
+    const defaultNavItems = [
         {
             name: 'Home',
             href: '/',
@@ -733,6 +793,8 @@ const Navbar = () => {
         }
     ];
 
+    const navItems = customNavItems || defaultNavItems;
+
     const getDropdownAlignment = (name) => {
         switch (name) {
             case 'Home':
@@ -854,12 +916,11 @@ const Navbar = () => {
                                                                     {section.links.map((linkItem, linkIdx) => (
                                                                         <li key={linkIdx}>
                                                                             <Link
-                                                                                to={linkItem.link || '#'}
+                                                                                to={(!user && isProtectedDashboardLink(linkItem.link, linkItem.title)) ? '/login' : (linkItem.link || '#')}
                                                                                 onClick={(e) => {
                                                                                     handleItemClick(e, linkItem);
-                                                                                    setActiveNavDropdown(null);
                                                                                 }}
-                                                                                className="flex items-start group/item py-0.5 text-[13px] text-gray-700 hover:text-blue-700 leading-snug transition-colors"
+                                                                                className="flex items-start group/item py-0.5 text-[13px] text-gray-700 hover:text-blue-800 leading-snug transition-colors"
                                                                             >
                                                                                 <span className="text-black text-xs mr-1.5 font-normal select-none shrink-0 leading-none mt-0.5">•</span>
                                                                                 <span className="group-hover/item:underline">{linkItem.title}</span>
@@ -999,7 +1060,7 @@ const Navbar = () => {
                                                                         {section.links.map((linkItem, linkIdx) => (
                                                                             <li key={linkIdx}>
                                                                                 <Link
-                                                                                    to={linkItem.link || '#'}
+                                                                                    to={(!user && isProtectedDashboardLink(linkItem.link, linkItem.title)) ? '/login' : (linkItem.link || '#')}
                                                                                     onClick={(e) => {
                                                                                         handleItemClick(e, linkItem);
                                                                                         setMobileExpandedItem(null);

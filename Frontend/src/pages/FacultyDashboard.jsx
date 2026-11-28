@@ -17,6 +17,13 @@ const FacultyDashboard = () => {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [visibleItemIds, setVisibleItemIds] = useState(null);
 
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+        if (!token && !user) {
+            navigate('/login');
+        }
+    }, [user, navigate]);
+
     const fetchNav = async () => {
         try {
             const res = await api.get('/admin/access-control/public/faculty');
