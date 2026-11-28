@@ -1158,3 +1158,263 @@ exports.publishCircular = async (req, res, next) => {
         next(err);
     }
 };
+
+// ==========================================
+// 11. INSTITUTIONAL SETTINGS & POLICIES
+// ==========================================
+let institutionalSettings = {
+    minCgpaCutoff: 6.5,
+    maxActiveBacklogs: 0,
+    maxOffersPerStudent: 2,
+    dreamOfferThreshold: 12.0,
+    enforceCorporateEmail: true,
+    autoApproveVerifiedRecruiters: false,
+    allowStudentDirectOptOut: true,
+    academicYear: '2026-2027',
+    placementSeasonStatus: 'Active - Open Campus',
+    emailAlerts: true,
+    dailyDigest: true
+};
+
+exports.getInstitutionalSettings = async (req, res, next) => {
+    try {
+        res.status(200).json({ success: true, data: institutionalSettings });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.updateInstitutionalSettings = async (req, res, next) => {
+    try {
+        const updates = req.body;
+        institutionalSettings = { ...institutionalSettings, ...updates };
+        res.status(200).json({
+            success: true,
+            message: 'Institutional placement policy settings successfully updated.',
+            data: institutionalSettings
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// 12. HELP & SUPPORT DESK
+// ==========================================
+let supportTickets = [
+    {
+        id: 'tkt-101',
+        ticketId: 'HD-2026-001',
+        subject: 'NIRF Criterion 5.2.1 Audit Export Format Discrepancy',
+        category: 'Compliance & Audit',
+        priority: 'Medium',
+        status: 'Resolved',
+        createdAt: '2026-11-20',
+        response: 'Data formats verified against NIRF guidelines. CSV export updated with verified student enrollment IDs.'
+    },
+    {
+        id: 'tkt-102',
+        ticketId: 'HD-2026-002',
+        subject: 'Recruiter Domain Whitelisting for AWS Global Talent Team',
+        category: 'Recruiter Management',
+        priority: 'High',
+        status: 'In Progress',
+        createdAt: '2026-11-24',
+        response: 'Under verification by institute systems admin. Domain amazon.com corporate MX records confirmed.'
+    }
+];
+
+exports.getSupportDesk = async (req, res, next) => {
+    try {
+        const contactInfo = {
+            helplinePhone: '+91-11-2659-7100',
+            supportEmail: 'tpo-support@careersync.edu',
+            officeHours: 'Mon - Fri, 9:00 AM - 6:00 PM IST',
+            officeLocation: 'Block A, Central Training & Placement Cell'
+        };
+
+        const faqs = [
+            {
+                q: 'How are student CGPA and backlog statuses verified before drive registration?',
+                a: 'CareerSync automatically queries the institutional student database upon profile creation. Any updates to university semester grades immediately re-evaluate placement eligibility based on TPO cutoff rules.'
+            },
+            {
+                q: 'How do we generate NIRF Criterion 5.2.1 compliant placement audit spreadsheets?',
+                a: 'Navigate to NAAC & NIRF Audit Reports in the sidebar. Click "Export Certified Audit Sheet" to download the pre-formatted report with verified salary breakdowns, joining letters, and recruiter compliance tags.'
+            },
+            {
+                q: 'What is the official protocol if a recruiter revokes an offer post-selection?',
+                a: 'File an immediate dispute ticket under the IGRS Grievance Redressal module. The system flags the corporate partner, revokes campus recruitment accreditation, and restores the affected student’s placement eligibility.'
+            },
+            {
+                q: 'How can department faculty access branch-specific skill gap reports?',
+                a: 'Skill Readiness Index reports are anonymized and aggregated by department. Faculty coordinators can view gap charts and trigger targeted pre-placement remedial workshops directly from their portal.'
+            }
+        ];
+
+        res.status(200).json({
+            success: true,
+            data: {
+                contactInfo,
+                faqs,
+                tickets: supportTickets
+            }
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.createSupportTicket = async (req, res, next) => {
+    try {
+        const { subject, category, priority, description } = req.body;
+        if (!subject || !description) {
+            return res.status(400).json({ success: false, error: 'Subject and description are required.' });
+        }
+
+        const newTicket = {
+            id: 'tkt-' + Date.now(),
+            ticketId: `HD-2026-${String(supportTickets.length + 1).padStart(3, '0')}`,
+            subject,
+            category: category || 'General Operations',
+            priority: priority || 'Medium',
+            status: 'Open',
+            createdAt: new Date().toISOString().split('T')[0],
+            response: 'Ticket logged with TPO Technical Desk. Response will be posted within 4 business hours.'
+        };
+
+        supportTickets.unshift(newTicket);
+
+        res.status(201).json({
+            success: true,
+            message: 'Support ticket successfully submitted.',
+            data: newTicket
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// 13. IGRS - INTEGRATED GRIEVANCE REDRESSAL
+// ==========================================
+let grievanceRecords = [
+    {
+        id: 'igrs-1',
+        ticketNo: 'IGRS-2026-081',
+        complainantName: 'Rohan Iyer (ECE2023005)',
+        complainantRole: 'Student',
+        category: 'Offer Terms Alteration',
+        subject: 'Role title changed from SDE to QA Engineer post-interview',
+        urgency: 'High',
+        status: 'Hearing Scheduled',
+        hearingDate: 'Dec 02, 2026 at 3:00 PM (TPO Board Room)',
+        filedDate: '2026-11-22',
+        resolutionRemarks: 'Recruiter HR summoned for joint review with TPO Faculty Incharge.'
+    },
+    {
+        id: 'igrs-2',
+        ticketNo: 'IGRS-2026-082',
+        complainantName: 'Dr. Ramesh Kulkarni (HOD Mechanical)',
+        complainantRole: 'Department Faculty',
+        category: 'Drive Attendance Discrepancy',
+        subject: 'Unnotified slot cancellation by core automotive recruiter',
+        urgency: 'Normal',
+        status: 'Under Review',
+        hearingDate: 'Dec 05, 2026 (Virtual)',
+        filedDate: '2026-11-24',
+        resolutionRemarks: 'Clarification notice issued to employer campus hiring lead.'
+    },
+    {
+        id: 'igrs-3',
+        ticketNo: 'IGRS-2026-083',
+        complainantName: 'Google Cloud University Team',
+        complainantRole: 'Recruiter Partner',
+        category: 'Student Compliance & Conduct',
+        subject: 'Candidate no-show in final technical interview round without prior notice',
+        urgency: 'High',
+        status: 'Resolved',
+        hearingDate: 'Nov 27, 2026',
+        filedDate: '2026-11-25',
+        resolutionRemarks: 'Candidate submitted verified medical certificate. Interview rescheduled for Dec 01.'
+    }
+];
+
+exports.getGrievances = async (req, res, next) => {
+    try {
+        const total = grievanceRecords.length;
+        const underReview = grievanceRecords.filter(g => g.status === 'Under Review').length;
+        const hearingScheduled = grievanceRecords.filter(g => g.status === 'Hearing Scheduled').length;
+        const resolved = grievanceRecords.filter(g => g.status === 'Resolved').length;
+
+        res.status(200).json({
+            success: true,
+            data: {
+                summary: {
+                    total,
+                    underReview,
+                    hearingScheduled,
+                    resolved
+                },
+                grievances: grievanceRecords
+            }
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.updateGrievanceStatus = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { status, resolutionRemarks, hearingDate } = req.body;
+
+        const record = grievanceRecords.find(g => g.id === id);
+        if (record) {
+            if (status) record.status = status;
+            if (resolutionRemarks) record.resolutionRemarks = resolutionRemarks;
+            if (hearingDate) record.hearingDate = hearingDate;
+        }
+
+        res.status(200).json({
+            success: true,
+            message: `Grievance ${record ? record.ticketNo : id} status updated to ${status}.`,
+            data: record
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.fileGrievance = async (req, res, next) => {
+    try {
+        const { complainantName, complainantRole, category, subject, description, urgency } = req.body;
+        if (!subject || !complainantName) {
+            return res.status(400).json({ success: false, error: 'Complainant name and subject are required.' });
+        }
+
+        const newGrievance = {
+            id: 'igrs-' + Date.now(),
+            ticketNo: `IGRS-2026-${String(grievanceRecords.length + 84).padStart(3, '0')}`,
+            complainantName,
+            complainantRole: complainantRole || 'Student',
+            category: category || 'General Placement Dispute',
+            subject,
+            urgency: urgency || 'Normal',
+            status: 'Under Review',
+            hearingDate: 'Pending Committee Review',
+            filedDate: new Date().toISOString().split('T')[0],
+            resolutionRemarks: 'Grievance assigned to TPO Ombudsman & Student Redressal Committee.'
+        };
+
+        grievanceRecords.unshift(newGrievance);
+
+        res.status(201).json({
+            success: true,
+            message: 'Official grievance successfully logged into IGRS register.',
+            data: newGrievance
+        });
+    } catch (err) {
+        next(err);
+    }
+};

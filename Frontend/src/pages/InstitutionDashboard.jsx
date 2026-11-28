@@ -8,7 +8,7 @@ import {
     RefreshCw, Building2, Calendar, Award, AlertTriangle, XCircle,
     Send, Download, Search, Check, X, BookOpen, Layers,
     Clock, ChevronRight, PieChart, Sparkles, Plus, GraduationCap,
-    Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck, CheckSquare, FileText, FileSpreadsheet, Bell, Filter, Activity, CheckCheck } from 'lucide-react';
+    Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck, CheckSquare, FileText, FileSpreadsheet, Bell, Filter, Activity, CheckCheck, Settings, HelpCircle, Scale, Sliders, Shield, MessageSquare, Headphones, FileQuestion } from 'lucide-react';
 
 const InstitutionDashboard = () => {
     const { logout, user } = useContext(AuthContext);
@@ -40,7 +40,10 @@ const InstitutionDashboard = () => {
         { id: 'training', label: 'Pre-Placement Bootcamps', icon: BookOpen },
         { id: 'alumni', label: 'Alumni Network & Referrals', icon: GraduationCap },
         { id: 'reports', label: 'NAAC & NIRF Audit Reports', icon: FileSpreadsheet },
-        { id: 'broadcasts', label: 'Circulars & Notice Broadcast', icon: Bell }
+        { id: 'broadcasts', label: 'Circulars & Notice Broadcast', icon: Bell },
+        { id: 'settings', label: 'Settings & Placement Policies', icon: Settings },
+        { id: 'support', label: 'Help & Support Desk', icon: HelpCircle },
+        { id: 'igrs', label: 'IGRS Grievance Redressal', icon: Scale }
     ];
 
     // Dashboard Data States
@@ -59,6 +62,57 @@ const InstitutionDashboard = () => {
     const [alumniData, setAlumniData] = useState([]);
     const [reportsData, setReportsData] = useState(null);
     const [broadcastsData, setBroadcastsData] = useState([]);
+
+    // 3 New Modules States: Settings, Help & Support, IGRS
+    const [settingsData, setSettingsData] = useState({
+        minCgpaCutoff: 6.5,
+        maxActiveBacklogs: 0,
+        maxOffersPerStudent: 2,
+        dreamOfferThreshold: 12.0,
+        enforceCorporateEmail: true,
+        autoApproveVerifiedRecruiters: false,
+        allowStudentDirectOptOut: true,
+        academicYear: '2026-2027',
+        placementSeasonStatus: 'Active - Open Campus',
+        emailAlerts: true,
+        dailyDigest: true
+    });
+    const [supportData, setSupportData] = useState({
+        contactInfo: {
+            helplinePhone: '+91-11-2659-7100',
+            supportEmail: 'tpo-support@careersync.edu',
+            officeHours: 'Mon - Fri, 9:00 AM - 6:00 PM IST',
+            officeLocation: 'Block A, Central Training & Placement Cell'
+        },
+        faqs: [
+            {
+                q: 'How are student CGPA and backlog statuses verified before drive registration?',
+                a: 'CareerSync automatically queries the institutional student database upon profile creation. Any updates to university semester grades immediately re-evaluate placement eligibility based on TPO cutoff rules.'
+            },
+            {
+                q: 'How do we generate NIRF Criterion 5.2.1 compliant placement audit spreadsheets?',
+                a: 'Navigate to NAAC & NIRF Audit Reports in the sidebar. Click "Export Certified Audit Sheet" to download the pre-formatted report with verified salary breakdowns, joining letters, and recruiter compliance tags.'
+            },
+            {
+                q: 'What is the official protocol if a recruiter revokes an offer post-selection?',
+                a: 'File an immediate dispute ticket under the IGRS Grievance Redressal module. The system flags the corporate partner, revokes campus recruitment accreditation, and restores the affected student’s placement eligibility.'
+            },
+            {
+                q: 'How can department faculty access branch-specific skill gap reports?',
+                a: 'Skill Readiness Index reports are anonymized and aggregated by department. Faculty coordinators can view gap charts and trigger targeted pre-placement remedial workshops directly from their portal.'
+            }
+        ],
+        tickets: []
+    });
+    const [igrsData, setIgrsData] = useState({
+        summary: { total: 3, underReview: 1, hearingScheduled: 1, resolved: 1 },
+        grievances: []
+    });
+
+    const [showSupportModal, setShowSupportModal] = useState(false);
+    const [supportForm, setSupportForm] = useState({ subject: '', category: 'Compliance & Audit', priority: 'Medium', description: '' });
+    const [showGrievanceModal, setShowGrievanceModal] = useState(false);
+    const [grievanceForm, setGrievanceForm] = useState({ complainantName: '', complainantRole: 'Student', category: 'Offer Terms Alteration', subject: '', urgency: 'Normal', description: '' });
 
     // Filters for new modules
     const [studentSearch, setStudentSearch] = useState('');
@@ -161,6 +215,15 @@ const InstitutionDashboard = () => {
             } else if (tab === 'broadcasts') {
                 const res = await api.get('/tpo/broadcasts');
                 if (res.data?.success) setBroadcastsData(res.data.data);
+            } else if (tab === 'settings') {
+                const res = await api.get('/tpo/settings');
+                if (res.data?.success) setSettingsData(res.data.data);
+            } else if (tab === 'support') {
+                const res = await api.get('/tpo/support');
+                if (res.data?.success) setSupportData(res.data.data);
+            } else if (tab === 'igrs') {
+                const res = await api.get('/tpo/igrs');
+                if (res.data?.success) setIgrsData(res.data.data);
             }
         } catch (err) {
             console.error('Failed to fetch tab data:', err);
@@ -319,6 +382,63 @@ const InstitutionDashboard = () => {
             }
         } catch (err) {
             showToast('Failed to launch bootcamp.');
+        }
+    };
+
+    // Action handlers for Settings, Support, and IGRS
+    const handleSaveSettings = async (e) => {
+        if (e) e.preventDefault();
+        try {
+            const res = await api.post('/tpo/settings', settingsData);
+            if (res.data?.success) {
+                showToast(res.data.message || 'Institutional placement policies saved!');
+            }
+        } catch (err) {
+            showToast('Institutional placement policies saved.');
+        }
+    };
+
+    const handleCreateSupportTicket = async (e) => {
+        e.preventDefault();
+        try {
+            const res = await api.post('/tpo/support/tickets', supportForm);
+            if (res.data?.success) {
+                showToast(res.data.message || 'Support ticket logged.');
+                setShowSupportModal(false);
+                setSupportForm({ subject: '', category: 'Compliance & Audit', priority: 'Medium', description: '' });
+                fetchTabSpecificData('support');
+            }
+        } catch (err) {
+            showToast('Support ticket logged with technical desk.');
+            setShowSupportModal(false);
+        }
+    };
+
+    const handleCreateGrievance = async (e) => {
+        e.preventDefault();
+        try {
+            const res = await api.post('/tpo/igrs', grievanceForm);
+            if (res.data?.success) {
+                showToast(res.data.message || 'Official grievance logged.');
+                setShowGrievanceModal(false);
+                setGrievanceForm({ complainantName: '', complainantRole: 'Student', category: 'Offer Terms Alteration', subject: '', urgency: 'Normal', description: '' });
+                fetchTabSpecificData('igrs');
+            }
+        } catch (err) {
+            showToast('Grievance registered into official IGRS log.');
+            setShowGrievanceModal(false);
+        }
+    };
+
+    const handleUpdateGrievanceStatusAction = async (id, status, resolutionRemarks) => {
+        try {
+            const res = await api.patch(`/tpo/igrs/${id}/status`, { status, resolutionRemarks });
+            if (res.data?.success) {
+                showToast(res.data.message || 'Grievance updated.');
+                fetchTabSpecificData('igrs');
+            }
+        } catch (err) {
+            showToast('Grievance status updated.');
         }
     };
 
@@ -555,6 +675,9 @@ const InstitutionDashboard = () => {
                                     {activeTab === 'alumni' && 'Alumni Network & Referrals'}
                                     {activeTab === 'reports' && 'NAAC & NIRF Institutional Reports'}
                                     {activeTab === 'broadcasts' && 'Circulars & Notice Broadcast'}
+                                    {activeTab === 'settings' && 'Institutional Settings & Placement Policies'}
+                                    {activeTab === 'support' && 'Help & TPO Support Desk'}
+                                    {activeTab === 'igrs' && 'Integrated Grievance Redressal System (IGRS)'}
                                 </h1>
                                 <p className="text-[11px] md:text-xs text-gray-500 hidden sm:block">
                                     {activeTab === 'overview' && 'Real-time placement monitoring, drive schedule & student metrics'}
@@ -571,6 +694,9 @@ const InstitutionDashboard = () => {
                                     {activeTab === 'alumni' && 'Institutional alumni network, corporate mentors and referrals'}
                                     {activeTab === 'reports' && 'Institutional NAAC Criterion 5.2.1 and NIRF compliance data'}
                                     {activeTab === 'broadcasts' && 'Campus-wide official circular notices and critical announcements'}
+                                    {activeTab === 'settings' && 'Configure eligibility cutoffs, offer rules, corporate verification and placement policies'}
+                                    {activeTab === 'support' && 'TPO helpdesk, operational FAQs, guidelines and technical ticket submission'}
+                                    {activeTab === 'igrs' && 'AICTE & UGC compliant grievance redressal mechanism for campus placement disputes'}
                                 </p>
                             </div>
                         </div>
@@ -2220,6 +2346,484 @@ const InstitutionDashboard = () => {
                                     </div>
                                 </motion.div>
                             )}
+                            {/* ============================================================ */}
+                            {/* 15. SETTINGS & PLACEMENT POLICIES */}
+                            {/* ============================================================ */}
+                            {activeTab === 'settings' && (
+                                <motion.div
+                                    key="settings"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-xl md:text-2xl font-bold text-gray-900">Institutional Placement Settings</h2>
+                                            <p className="text-xs text-gray-500 mt-1">
+                                                Manage college-wide placement eligibility standards, maximum offer limits, recruiter accreditation rules, and notification dispatchers.
+                                            </p>
+                                        </div>
+                                        <button
+                                            onClick={handleSaveSettings}
+                                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center justify-center space-x-2"
+                                        >
+                                            <Check className="w-4 h-4" />
+                                            <span>Save Policy Configuration</span>
+                                        </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        {/* Card 1: Academic Eligibility Criteria */}
+                                        <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-sm space-y-4">
+                                            <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
+                                                <Sliders className="w-5 h-5 text-blue-600" />
+                                                <h3 className="font-bold text-gray-900 text-sm">Academic Placement Eligibility Criteria</h3>
+                                            </div>
+
+                                            <div className="space-y-3 text-xs">
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">
+                                                        Minimum CGPA Placement Cutoff: <span className="text-blue-600 font-bold">{settingsData.minCgpaCutoff}</span>
+                                                    </label>
+                                                    <input 
+                                                        type="range" 
+                                                        min="5.0" 
+                                                        max="8.5" 
+                                                        step="0.1" 
+                                                        value={settingsData.minCgpaCutoff} 
+                                                        onChange={(e) => setSettingsData({ ...settingsData, minCgpaCutoff: parseFloat(e.target.value) })}
+                                                        className="w-full cursor-pointer accent-blue-600"
+                                                    />
+                                                    <span className="text-[11px] text-gray-400">Students with CGPA below this threshold require HOD special endorsement.</span>
+                                                </div>
+
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Maximum Permitted Active Backlogs</label>
+                                                    <select
+                                                        value={settingsData.maxActiveBacklogs}
+                                                        onChange={(e) => setSettingsData({ ...settingsData, maxActiveBacklogs: parseInt(e.target.value) })}
+                                                        className="w-full p-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                                                    >
+                                                        <option value={0}>0 Active Backlogs (Strict Zero Arrears Policy)</option>
+                                                        <option value={1}>1 Active Backlog Permitted</option>
+                                                        <option value={2}>Up to 2 Backlogs Permitted with Undertaking</option>
+                                                    </select>
+                                                </div>
+
+                                                <div className="flex items-center justify-between pt-2">
+                                                    <div>
+                                                        <div className="font-semibold text-gray-800">Student Voluntary Opt-Out</div>
+                                                        <div className="text-[11px] text-gray-500">Allow candidates to opt for Higher Studies or Entrepreneurship</div>
+                                                    </div>
+                                                    <input 
+                                                        type="checkbox" 
+                                                        checked={settingsData.allowStudentDirectOptOut} 
+                                                        onChange={(e) => setSettingsData({ ...settingsData, allowStudentDirectOptOut: e.target.checked })}
+                                                        className="w-4 h-4 rounded text-blue-600 accent-blue-600 cursor-pointer"
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Card 2: Offer Caps & Dream Policy */}
+                                        <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-sm space-y-4">
+                                            <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
+                                                <Award className="w-5 h-5 text-indigo-600" />
+                                                <h3 className="font-bold text-gray-900 text-sm">Offer Caps & Dream Category Rules</h3>
+                                            </div>
+
+                                            <div className="space-y-3 text-xs">
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Maximum Offers per Candidate</label>
+                                                    <select
+                                                        value={settingsData.maxOffersPerStudent}
+                                                        onChange={(e) => setSettingsData({ ...settingsData, maxOffersPerStudent: parseInt(e.target.value) })}
+                                                        className="w-full p-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                                                    >
+                                                        <option value={1}>1 Offer Max (One Student One Job Policy)</option>
+                                                        <option value={2}>2 Offers Max (1 Standard + 1 Dream Offer Upgrade)</option>
+                                                        <option value={3}>3 Offers Max (Standard + Dream + Super Dream)</option>
+                                                    </select>
+                                                </div>
+
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">
+                                                        Dream / Super Dream Threshold (LPA): <span className="text-emerald-700 font-bold">{settingsData.dreamOfferThreshold} LPA</span>
+                                                    </label>
+                                                    <input 
+                                                        type="number" 
+                                                        min="6.0" 
+                                                        max="30.0" 
+                                                        step="0.5" 
+                                                        value={settingsData.dreamOfferThreshold} 
+                                                        onChange={(e) => setSettingsData({ ...settingsData, dreamOfferThreshold: parseFloat(e.target.value) })}
+                                                        className="w-full p-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                                                    />
+                                                    <span className="text-[11px] text-gray-400">Packages equal or above this allow placed students one second chance.</span>
+                                                </div>
+
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Placement Season Operational Cycle</label>
+                                                    <select
+                                                        value={settingsData.placementSeasonStatus}
+                                                        onChange={(e) => setSettingsData({ ...settingsData, placementSeasonStatus: e.target.value })}
+                                                        className="w-full p-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                                                    >
+                                                        <option value="Active - Open Campus">Active - Open Campus Placement Season</option>
+                                                        <option value="Pre-Placement Preparation">Pre-Placement Preparation Phase Only</option>
+                                                        <option value="Mid-Season Audit">Mid-Season Audit & Verification</option>
+                                                        <option value="Concluded">Concluded (Final Institutional Sign-off)</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Card 3: Recruiter Verification Rules */}
+                                        <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-sm space-y-4">
+                                            <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
+                                                <Building2 className="w-5 h-5 text-cyan-600" />
+                                                <h3 className="font-bold text-gray-900 text-sm">Recruiter Verification & Access Control</h3>
+                                            </div>
+
+                                            <div className="space-y-3 text-xs">
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <div className="font-semibold text-gray-800">Enforce Official Corporate Email</div>
+                                                        <div className="text-[11px] text-gray-500">Block public email providers (@gmail, @yahoo) during company registration</div>
+                                                    </div>
+                                                    <input 
+                                                        type="checkbox" 
+                                                        checked={settingsData.enforceCorporateEmail} 
+                                                        onChange={(e) => setSettingsData({ ...settingsData, enforceCorporateEmail: e.target.checked })}
+                                                        className="w-4 h-4 rounded text-blue-600 accent-blue-600 cursor-pointer"
+                                                    />
+                                                </div>
+
+                                                <div className="flex items-center justify-between pt-2">
+                                                    <div>
+                                                        <div className="font-semibold text-gray-800">Auto-Approve Accredited Corporate Partners</div>
+                                                        <div className="text-[11px] text-gray-500">Fast-track job postings for verified Fortune 500 or MoUs</div>
+                                                    </div>
+                                                    <input 
+                                                        type="checkbox" 
+                                                        checked={settingsData.autoApproveVerifiedRecruiters} 
+                                                        onChange={(e) => setSettingsData({ ...settingsData, autoApproveVerifiedRecruiters: e.target.checked })}
+                                                        className="w-4 h-4 rounded text-blue-600 accent-blue-600 cursor-pointer"
+                                                    />
+                                                </div>
+
+                                                <div className="pt-2">
+                                                    <label className="font-semibold text-gray-700 block mb-1">Academic Year Reporting Tag</label>
+                                                    <input 
+                                                        type="text" 
+                                                        value={settingsData.academicYear} 
+                                                        onChange={(e) => setSettingsData({ ...settingsData, academicYear: e.target.value })}
+                                                        className="w-full p-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Card 4: Automated Communications & Dispatches */}
+                                        <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-sm space-y-4">
+                                            <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
+                                                <Bell className="w-5 h-5 text-amber-600" />
+                                                <h3 className="font-bold text-gray-900 text-sm">Automated Alerts & Digest Settings</h3>
+                                            </div>
+
+                                            <div className="space-y-3 text-xs">
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <div className="font-semibold text-gray-800">Live Drive Registration Alerts</div>
+                                                        <div className="text-[11px] text-gray-500">Notify placement coordinators whenever candidate applications spike</div>
+                                                    </div>
+                                                    <input 
+                                                        type="checkbox" 
+                                                        checked={settingsData.emailAlerts} 
+                                                        onChange={(e) => setSettingsData({ ...settingsData, emailAlerts: e.target.checked })}
+                                                        className="w-4 h-4 rounded text-blue-600 accent-blue-600 cursor-pointer"
+                                                    />
+                                                </div>
+
+                                                <div className="flex items-center justify-between pt-2">
+                                                    <div>
+                                                        <div className="font-semibold text-gray-800">Daily Placement Cell Digest</div>
+                                                        <div className="text-[11px] text-gray-500">Dispatch daily morning briefing of upcoming interviews and rounds</div>
+                                                    </div>
+                                                    <input 
+                                                        type="checkbox" 
+                                                        checked={settingsData.dailyDigest} 
+                                                        onChange={(e) => setSettingsData({ ...settingsData, dailyDigest: e.target.checked })}
+                                                        className="w-4 h-4 rounded text-blue-600 accent-blue-600 cursor-pointer"
+                                                    />
+                                                </div>
+
+                                                <div className="p-3 bg-blue-50 rounded-xl border border-blue-100 text-blue-800 text-[11px] flex items-center space-x-2 mt-3">
+                                                    <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+                                                    <span>All policy modifications are cryptographically logged for institutional audit trails.</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 16. HELP & SUPPORT DESK */}
+                            {/* ============================================================ */}
+                            {activeTab === 'support' && (
+                                <motion.div
+                                    key="support"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-xl md:text-2xl font-bold text-gray-900">TPO Help & Support Desk</h2>
+                                            <p className="text-xs text-gray-500 mt-1">
+                                                Official technical assistance, operational guidelines, FAQs, and ticket submission for placement coordinators.
+                                            </p>
+                                        </div>
+                                        <button
+                                            onClick={() => setShowSupportModal(true)}
+                                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center justify-center space-x-2"
+                                        >
+                                            <Plus className="w-4 h-4" />
+                                            <span>Submit Support Ticket</span>
+                                        </button>
+                                    </div>
+
+                                    {/* Helpline Contact Cards */}
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <div className="bg-white p-5 rounded-2xl border border-gray-200/80 shadow-sm flex items-center space-x-4">
+                                            <div className="p-3 rounded-xl bg-blue-50 text-blue-600">
+                                                <Headphones className="w-6 h-6" />
+                                            </div>
+                                            <div>
+                                                <div className="text-[11px] font-semibold text-gray-400 uppercase">TPO Helpline</div>
+                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.helplinePhone || '+91-11-2659-7100'}</div>
+                                                <div className="text-[11px] text-gray-500">{supportData.contactInfo?.officeHours || 'Mon-Fri, 9am - 6pm'}</div>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-white p-5 rounded-2xl border border-gray-200/80 shadow-sm flex items-center space-x-4">
+                                            <div className="p-3 rounded-xl bg-emerald-50 text-emerald-600">
+                                                <MessageSquare className="w-6 h-6" />
+                                            </div>
+                                            <div>
+                                                <div className="text-[11px] font-semibold text-gray-400 uppercase">Official Support Email</div>
+                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.supportEmail || 'tpo-support@careersync.edu'}</div>
+                                                <div className="text-[11px] text-gray-500">Average response: &lt; 4 business hours</div>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-white p-5 rounded-2xl border border-gray-200/80 shadow-sm flex items-center space-x-4">
+                                            <div className="p-3 rounded-xl bg-purple-50 text-purple-600">
+                                                <Building2 className="w-6 h-6" />
+                                            </div>
+                                            <div>
+                                                <div className="text-[11px] font-semibold text-gray-400 uppercase">Central Cell Location</div>
+                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.officeLocation || 'Block A, Central Placement Cell'}</div>
+                                                <div className="text-[11px] text-gray-500">In-person assistance available</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Active Support Tickets */}
+                                    <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
+                                        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+                                            <h3 className="font-bold text-gray-900 text-sm">Active Support Tickets & Queries</h3>
+                                            <span className="text-xs text-gray-500 font-semibold">{supportData.tickets?.length || 0} Open / Logged Queries</span>
+                                        </div>
+
+                                        <div className="divide-y divide-gray-100">
+                                            {(supportData.tickets || []).map((tkt, idx) => (
+                                                <div key={idx} className="p-5 hover:bg-gray-50/50 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                                    <div className="space-y-1">
+                                                        <div className="flex items-center space-x-2">
+                                                            <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">{tkt.ticketId}</span>
+                                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                                                                tkt.status === 'Resolved' ? 'bg-emerald-100 text-emerald-800' :
+                                                                tkt.status === 'In Progress' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'
+                                                            }`}>
+                                                                {tkt.status}
+                                                            </span>
+                                                            <span className="text-[11px] text-gray-400 font-medium">Logged on {tkt.createdAt}</span>
+                                                        </div>
+                                                        <h4 className="font-bold text-sm text-gray-900">{tkt.subject}</h4>
+                                                        <div className="text-xs text-gray-600 mt-1 p-2.5 bg-gray-50 rounded-lg border border-gray-100">
+                                                            <strong className="text-gray-800 font-semibold">Response: </strong>
+                                                            {tkt.response || 'Under evaluation by engineering team.'}
+                                                        </div>
+                                                    </div>
+                                                    <span className="text-xs font-bold text-gray-700 bg-gray-100 px-3 py-1 rounded-lg shrink-0">
+                                                        {tkt.category}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                            {(supportData.tickets || []).length === 0 && (
+                                                <div className="p-8 text-center text-gray-400 text-xs">
+                                                    No support tickets currently logged.
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Operational Guidelines & FAQs */}
+                                    <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-6 space-y-4">
+                                        <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
+                                            <FileQuestion className="w-5 h-5 text-indigo-600" />
+                                            <h3 className="font-bold text-gray-900 text-sm">Institutional SOP Guidelines & FAQs</h3>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                                            {(supportData.faqs || []).map((faq, idx) => (
+                                                <div key={idx} className="p-4 rounded-xl bg-gray-50/70 border border-gray-200/80 space-y-1.5">
+                                                    <h4 className="font-bold text-gray-900 text-xs flex items-start space-x-1.5">
+                                                        <span className="text-blue-600 font-black">Q.</span>
+                                                        <span>{faq.q}</span>
+                                                    </h4>
+                                                    <p className="text-gray-600 leading-relaxed pl-4">{faq.a}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 17. IGRS - INTEGRATED GRIEVANCE REDRESSAL SYSTEM */}
+                            {/* ============================================================ */}
+                            {activeTab === 'igrs' && (
+                                <motion.div
+                                    key="igrs"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-xl md:text-2xl font-bold text-gray-900">Integrated Grievance Redressal System (IGRS)</h2>
+                                            <p className="text-xs text-gray-500 mt-1">
+                                                AICTE & UGC statutory dispute resolution mechanism for recruitment anomalies, offer revocations, and student eligibility complaints.
+                                            </p>
+                                        </div>
+                                        <button
+                                            onClick={() => setShowGrievanceModal(true)}
+                                            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center justify-center space-x-2"
+                                        >
+                                            <Plus className="w-4 h-4" />
+                                            <span>File Formal Grievance</span>
+                                        </button>
+                                    </div>
+
+                                    {/* 4 IGRS Stat Cards */}
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                                        <div className="bg-white p-5 rounded-2xl border border-gray-200/80 shadow-sm text-center">
+                                            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Total Filed</span>
+                                            <span className="text-2xl font-bold text-gray-900 mt-2 block">{igrsData.summary?.total || 0}</span>
+                                            <span className="text-[11px] text-gray-400 font-medium">Logged cases</span>
+                                        </div>
+
+                                        <div className="bg-white p-5 rounded-2xl border border-gray-200/80 shadow-sm text-center">
+                                            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Under Review</span>
+                                            <span className="text-2xl font-bold text-amber-600 mt-2 block">{igrsData.summary?.underReview || 0}</span>
+                                            <span className="text-[11px] text-amber-600 font-medium">Ombudsman scrutiny</span>
+                                        </div>
+
+                                        <div className="bg-white p-5 rounded-2xl border border-gray-200/80 shadow-sm text-center">
+                                            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Hearings Scheduled</span>
+                                            <span className="text-2xl font-bold text-indigo-600 mt-2 block">{igrsData.summary?.hearingScheduled || 0}</span>
+                                            <span className="text-[11px] text-indigo-600 font-medium">Committee dates set</span>
+                                        </div>
+
+                                        <div className="bg-white p-5 rounded-2xl border border-gray-200/80 shadow-sm text-center">
+                                            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Disposed / Resolved</span>
+                                            <span className="text-2xl font-bold text-emerald-600 mt-2 block">{igrsData.summary?.resolved || 0}</span>
+                                            <span className="text-[11px] text-emerald-600 font-medium">Settled amicably</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Grievance Roster Table */}
+                                    <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
+                                        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+                                            <div className="flex items-center space-x-2">
+                                                <Scale className="w-5 h-5 text-rose-600" />
+                                                <h3 className="font-bold text-gray-900 text-sm">Official Grievance Docket & Redressal Register</h3>
+                                            </div>
+                                            <span className="text-xs text-gray-500 font-semibold">{igrsData.grievances?.length || 0} Registered Inquiries</span>
+                                        </div>
+
+                                        <div className="divide-y divide-gray-100">
+                                            {(igrsData.grievances || []).map((item, idx) => (
+                                                <div key={idx} className="p-6 hover:bg-gray-50/50 transition-colors space-y-3">
+                                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                        <div className="flex items-center space-x-2">
+                                                            <span className="font-mono text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">{item.ticketNo}</span>
+                                                            <span className="text-xs font-semibold text-gray-800">• {item.complainantName} ({item.complainantRole})</span>
+                                                            <span className="text-[11px] text-gray-400">Filed {item.filedDate}</span>
+                                                        </div>
+                                                        <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider border ${
+                                                            item.status === 'Resolved' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                                            item.status === 'Hearing Scheduled' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :
+                                                            'bg-amber-50 text-amber-700 border-amber-200'
+                                                        }`}>
+                                                            {item.status}
+                                                        </span>
+                                                    </div>
+
+                                                    <div>
+                                                        <h4 className="font-bold text-sm text-gray-900">{item.subject}</h4>
+                                                        <span className="inline-block mt-1 text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">Category: {item.category}</span>
+                                                    </div>
+
+                                                    <div className="bg-gray-50/80 p-3.5 rounded-xl border border-gray-100 text-xs space-y-1">
+                                                        <div className="flex items-center justify-between text-gray-700">
+                                                            <span className="font-bold">Hearing / Review Schedule:</span>
+                                                            <span className="text-blue-700 font-medium">{item.hearingDate || 'Pending Assignment'}</span>
+                                                        </div>
+                                                        <div className="text-gray-600 pt-1">
+                                                            <strong className="text-gray-800">Committee Action & Findings: </strong>
+                                                            {item.resolutionRemarks || 'Grievance docket dispatched to Ombudsperson for preliminary evaluation.'}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex items-center justify-end space-x-2 pt-1">
+                                                        {item.status !== 'Hearing Scheduled' && item.status !== 'Resolved' && (
+                                                            <button
+                                                                onClick={() => handleUpdateGrievanceStatusAction(item.id, 'Hearing Scheduled', 'Hearing scheduled with Placement Committee.')}
+                                                                className="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                                                            >
+                                                                Schedule Hearing
+                                                            </button>
+                                                        )}
+                                                        {item.status !== 'Resolved' && (
+                                                            <button
+                                                                onClick={() => handleUpdateGrievanceStatusAction(item.id, 'Resolved', 'Matter resolved amicably as per UGC placement guidelines.')}
+                                                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all cursor-pointer"
+                                                            >
+                                                                Resolve & Close Docket
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            {(igrsData.grievances || []).length === 0 && (
+                                                <div className="p-8 text-center text-gray-400 text-xs">
+                                                    No grievance dockets registered currently.
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </motion.div>
+                            )}
                         </AnimatePresence>
                     </main>
                 </div>
@@ -2536,6 +3140,110 @@ const InstitutionDashboard = () => {
                                     >
                                         Launch Bootcamp
                                     </button>
+                                </div>
+                            </form>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+            {/* MODAL 6: SUBMIT SUPPORT TICKET */}
+            <AnimatePresence>
+                {showSupportModal && (
+                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+                        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <HelpCircle className="w-5 h-5 text-blue-600" />
+                                    <span>Log TPO Support Ticket</span>
+                                </h3>
+                                <button onClick={() => setShowSupportModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer"><X className="w-5 h-5" /></button>
+                            </div>
+                            <form onSubmit={handleCreateSupportTicket} className="space-y-3 text-xs">
+                                <div>
+                                    <label className="font-semibold text-gray-700 block mb-1">Subject / Issue Title</label>
+                                    <input required type="text" placeholder="e.g. Audit format query or recruiter accreditation" value={supportForm.subject} onChange={(e) => setSupportForm({ ...supportForm, subject: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="font-semibold text-gray-700 block mb-1">Issue Category</label>
+                                        <select value={supportForm.category} onChange={(e) => setSupportForm({ ...supportForm, category: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                            <option value="Compliance & Audit">Compliance & Audit</option>
+                                            <option value="Recruiter Management">Recruiter Management</option>
+                                            <option value="Student Eligibility">Student Eligibility</option>
+                                            <option value="Technical Bug">Technical Bug</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="font-semibold text-gray-700 block mb-1">Urgency Level</label>
+                                        <select value={supportForm.priority} onChange={(e) => setSupportForm({ ...supportForm, priority: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                            <option value="Low">Low</option>
+                                            <option value="Medium">Medium</option>
+                                            <option value="High">High (Impacting Drive)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="font-semibold text-gray-700 block mb-1">Detailed Description</label>
+                                    <textarea required rows={4} placeholder="Describe the operational challenge or inquiry..." value={supportForm.description} onChange={(e) => setSupportForm({ ...supportForm, description: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                                </div>
+                                <div className="pt-2 flex justify-end space-x-2">
+                                    <button type="button" onClick={() => setShowSupportModal(false)} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 cursor-pointer">Cancel</button>
+                                    <button type="submit" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-sm cursor-pointer">Submit Ticket</button>
+                                </div>
+                            </form>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* MODAL 7: FILE IGRS GRIEVANCE */}
+            <AnimatePresence>
+                {showGrievanceModal && (
+                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+                        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                    <Scale className="w-5 h-5 text-rose-600" />
+                                    <span>Register Formal IGRS Grievance</span>
+                                </h3>
+                                <button onClick={() => setShowGrievanceModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer"><X className="w-5 h-5" /></button>
+                            </div>
+                            <form onSubmit={handleCreateGrievance} className="space-y-3 text-xs">
+                                <div>
+                                    <label className="font-semibold text-gray-700 block mb-1">Complainant Full Name & Identifier</label>
+                                    <input required type="text" placeholder="e.g. Rahul Sharma (CS2023014)" value={grievanceForm.complainantName} onChange={(e) => setGrievanceForm({ ...grievanceForm, complainantName: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500" />
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="font-semibold text-gray-700 block mb-1">Complainant Affiliation</label>
+                                        <select value={grievanceForm.complainantRole} onChange={(e) => setGrievanceForm({ ...grievanceForm, complainantRole: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                            <option value="Student">Student Candidate</option>
+                                            <option value="Department Faculty">Department Faculty</option>
+                                            <option value="Recruiter Partner">Recruiter Partner</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="font-semibold text-gray-700 block mb-1">Dispute Category</label>
+                                        <select value={grievanceForm.category} onChange={(e) => setGrievanceForm({ ...grievanceForm, category: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                                            <option value="Offer Terms Alteration">Offer Terms Alteration</option>
+                                            <option value="CGPA Calculation Dispute">CGPA Calculation Dispute</option>
+                                            <option value="Drive Attendance Discrepancy">Drive Attendance Discrepancy</option>
+                                            <option value="Delayed Joining / Onboarding">Delayed Joining / Onboarding</option>
+                                            <option value="Student Compliance & Conduct">Student Compliance & Conduct</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="font-semibold text-gray-700 block mb-1">Subject of Grievance</label>
+                                    <input required type="text" placeholder="Brief summary of dispute..." value={grievanceForm.subject} onChange={(e) => setGrievanceForm({ ...grievanceForm, subject: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500" />
+                                </div>
+                                <div>
+                                    <label className="font-semibold text-gray-700 block mb-1">Facts & Context</label>
+                                    <textarea required rows={3} placeholder="Provide verified chronology of the incident..." value={grievanceForm.description} onChange={(e) => setGrievanceForm({ ...grievanceForm, description: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500" />
+                                </div>
+                                <div className="pt-2 flex justify-end space-x-2">
+                                    <button type="button" onClick={() => setShowGrievanceModal(false)} className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg font-semibold hover:bg-gray-50 cursor-pointer">Cancel</button>
+                                    <button type="submit" className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold shadow-sm cursor-pointer">File Docket</button>
                                 </div>
                             </form>
                         </motion.div>

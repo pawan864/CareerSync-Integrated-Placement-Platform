@@ -30,7 +30,14 @@ const {
     getAlumniDirectory,
     getInstitutionalAuditReports,
     getBroadcastCirculars,
-    publishCircular
+    publishCircular,
+    getInstitutionalSettings,
+    updateInstitutionalSettings,
+    getSupportDesk,
+    createSupportTicket,
+    getGrievances,
+    updateGrievanceStatus,
+    fileGrievance
 } = require('../controllers/tpoController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
@@ -73,5 +80,19 @@ router.get('/reports', protect, authorize('tpo', 'admin'), getInstitutionalAudit
 
 router.get('/broadcasts', protect, authorize('tpo', 'admin'), getBroadcastCirculars);
 router.post('/broadcasts', protect, authorize('tpo', 'admin'), publishCircular);
+
+
+// 11. Settings & Placement Policies
+router.get('/settings', protect, authorize('tpo', 'admin'), getInstitutionalSettings);
+router.post('/settings', protect, authorize('tpo', 'admin'), updateInstitutionalSettings);
+
+// 12. Help & Support Desk
+router.get('/support', protect, authorize('tpo', 'admin'), getSupportDesk);
+router.post('/support/tickets', protect, authorize('tpo', 'admin'), createSupportTicket);
+
+// 13. IGRS Grievance Redressal
+router.get('/igrs', protect, authorize('tpo', 'admin'), getGrievances);
+router.patch('/igrs/:id/status', protect, authorize('tpo', 'admin'), updateGrievanceStatus);
+router.post('/igrs', protect, authorize('tpo', 'admin'), fileGrievance);
 
 module.exports = router;
