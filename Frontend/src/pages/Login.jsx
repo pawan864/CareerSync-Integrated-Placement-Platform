@@ -721,27 +721,37 @@ const Login = () => {
                                             
                                             {otpSent && (
                                                 <div className="mt-5 animate-in fade-in slide-in-from-top-2 duration-300">
-                                                    <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
-                                                    <div className="flex justify-between items-center gap-2 mb-2">
-                                                        {otp.map((data, index) => (
-                                                            <input
-                                                                key={index}
-                                                                type="text"
-                                                                name="otp"
-                                                                maxLength="1"
-                                                                className={`w-10 h-12 text-center text-lg font-bold text-gray-800 bg-white/80 border border-gray-300 rounded-lg focus:bg-white focus:ring-2 ${themeStyles[globalTheme].ringColor}  transition-all outline-none shadow-sm`}
-                                                                value={data}
-                                                                onChange={e => handleOtpChange(e.target, index)}
-                                                                onKeyDown={e => handleOtpKeyDown(e, index)}
-                                                                onFocus={e => e.target.select()}
-                                                            />
-                                                        ))}
-                                                    </div>
-                                                    <div className="flex justify-center items-center mt-3 mb-2">
-                                                        <span className={`text-xs font-semibold px-3 py-1 rounded-full ${timeLeft > 0 ? 'bg-orange-100 text-orange-600 border border-orange-200' : 'bg-red-100 text-red-600 border border-red-200'}`}>
-                                                            {timeLeft > 0 ? `Valid for 00:${timeLeft.toString().padStart(2, '0')}` : 'OTP Expired'}
-                                                        </span>
-                                                    </div>
+                                                    {timeLeft > 0 ? (
+                                                        <>
+                                                            <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
+                                                            <div className="flex justify-between items-center gap-2 mb-2">
+                                                                {otp.map((data, index) => (
+                                                                    <input
+                                                                        key={index}
+                                                                        type="text"
+                                                                        name="otp"
+                                                                        maxLength="1"
+                                                                        className={`w-10 h-12 text-center text-lg font-bold text-gray-800 bg-white/80 border border-gray-300 rounded-lg focus:bg-white focus:ring-2 ${themeStyles[globalTheme].ringColor}  transition-all outline-none shadow-sm`}
+                                                                        value={data}
+                                                                        onChange={e => handleOtpChange(e.target, index)}
+                                                                        onKeyDown={e => handleOtpKeyDown(e, index)}
+                                                                        onFocus={e => e.target.select()}
+                                                                    />
+                                                                ))}
+                                                            </div>
+                                                            <div className="flex justify-center items-center mt-3 mb-2">
+                                                                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-orange-100 text-orange-600 border border-orange-200">
+                                                                    Valid for 00:{timeLeft.toString().padStart(2, '0')}
+                                                                </span>
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="flex justify-center items-center my-3">
+                                                            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-red-100 text-red-600 border border-red-200 animate-pulse">
+                                                                OTP Expired
+                                                            </span>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
 
@@ -962,27 +972,37 @@ const Login = () => {
                                             
                                             {otpSent && (
                                                 <div className="mt-5 animate-in fade-in slide-in-from-top-2 duration-300">
-                                                    <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
-                                                    <div className="flex justify-between items-center gap-2 mb-2">
-                                                        {otp.map((data, index) => (
-                                                            <input
-                                                                key={index}
-                                                                type="text"
-                                                                name="otp"
-                                                                maxLength="1"
-                                                                className={`w-10 h-12 text-center text-lg font-bold text-gray-800 bg-white/80 border border-gray-300 rounded-lg focus:bg-white focus:ring-2 ${themeStyles[globalTheme].ringColor}  transition-all outline-none shadow-sm`}
-                                                                value={data}
-                                                                onChange={e => handleOtpChange(e.target, index)}
-                                                                onKeyDown={e => handleOtpKeyDown(e, index)}
-                                                                onFocus={e => e.target.select()}
-                                                            />
-                                                        ))}
-                                                    </div>
-                                                    <div className="flex justify-center items-center mt-3 mb-2">
-                                                        <span className={`text-xs font-semibold px-3 py-1 rounded-full ${timeLeft > 0 ? 'bg-orange-100 text-orange-600 border border-orange-200' : 'bg-red-100 text-red-600 border border-red-200'}`}>
-                                                            {timeLeft > 0 ? `Valid for 00:${timeLeft.toString().padStart(2, '0')}` : 'OTP Expired'}
-                                                        </span>
-                                                    </div>
+                                                    {timeLeft > 0 ? (
+                                                        <>
+                                                            <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
+                                                            <div className="flex justify-between items-center gap-2 mb-2">
+                                                                {otp.map((data, index) => (
+                                                                    <input
+                                                                        key={index}
+                                                                        type="text"
+                                                                        name="otp"
+                                                                        maxLength="1"
+                                                                        className={`w-10 h-12 text-center text-lg font-bold text-gray-800 bg-white/80 border border-gray-300 rounded-lg focus:bg-white focus:ring-2 ${themeStyles[globalTheme].ringColor}  transition-all outline-none shadow-sm`}
+                                                                        value={data}
+                                                                        onChange={e => handleOtpChange(e.target, index)}
+                                                                        onKeyDown={e => handleOtpKeyDown(e, index)}
+                                                                        onFocus={e => e.target.select()}
+                                                                    />
+                                                                ))}
+                                                            </div>
+                                                            <div className="flex justify-center items-center mt-3 mb-2">
+                                                                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-orange-100 text-orange-600 border border-orange-200">
+                                                                    Valid for 00:{timeLeft.toString().padStart(2, '0')}
+                                                                </span>
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="flex justify-center items-center my-3">
+                                                            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-red-100 text-red-600 border border-red-200 animate-pulse">
+                                                                OTP Expired
+                                                            </span>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
 
@@ -1251,27 +1271,37 @@ const Login = () => {
                                         
                                             {otpSent && (
                                                 <div className="mt-5 animate-in fade-in slide-in-from-top-2 duration-300">
-                                                    <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
-                                                    <div className="flex justify-between items-center gap-2 mb-2">
-                                                        {otp.map((data, index) => (
-                                                            <input
-                                                                key={index}
-                                                                type="text"
-                                                                name="otp"
-                                                                maxLength="1"
-                                                                className={`w-10 h-12 text-center text-lg font-bold text-gray-800 bg-white/80 border border-gray-300 rounded-lg focus:bg-white focus:ring-2 ${themeStyles[globalTheme].ringColor}  transition-all outline-none shadow-sm`}
-                                                                value={data}
-                                                                onChange={e => handleOtpChange(e.target, index)}
-                                                                onKeyDown={e => handleOtpKeyDown(e, index)}
-                                                                onFocus={e => e.target.select()}
-                                                            />
-                                                        ))}
-                                                    </div>
-                                                    <div className="flex justify-center items-center mt-3 mb-2">
-                                                        <span className={`text-xs font-semibold px-3 py-1 rounded-full ${timeLeft > 0 ? 'bg-orange-100 text-orange-600 border border-orange-200' : 'bg-red-100 text-red-600 border border-red-200'}`}>
-                                                            {timeLeft > 0 ? `Valid for 00:${timeLeft.toString().padStart(2, '0')}` : 'OTP Expired'}
-                                                        </span>
-                                                    </div>
+                                                    {timeLeft > 0 ? (
+                                                        <>
+                                                            <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
+                                                            <div className="flex justify-between items-center gap-2 mb-2">
+                                                                {otp.map((data, index) => (
+                                                                    <input
+                                                                        key={index}
+                                                                        type="text"
+                                                                        name="otp"
+                                                                        maxLength="1"
+                                                                        className={`w-10 h-12 text-center text-lg font-bold text-gray-800 bg-white/80 border border-gray-300 rounded-lg focus:bg-white focus:ring-2 ${themeStyles[globalTheme].ringColor}  transition-all outline-none shadow-sm`}
+                                                                        value={data}
+                                                                        onChange={e => handleOtpChange(e.target, index)}
+                                                                        onKeyDown={e => handleOtpKeyDown(e, index)}
+                                                                        onFocus={e => e.target.select()}
+                                                                    />
+                                                                ))}
+                                                            </div>
+                                                            <div className="flex justify-center items-center mt-3 mb-2">
+                                                                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-orange-100 text-orange-600 border border-orange-200">
+                                                                    Valid for 00:{timeLeft.toString().padStart(2, '0')}
+                                                                </span>
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="flex justify-center items-center my-3">
+                                                            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-red-100 text-red-600 border border-red-200 animate-pulse">
+                                                                OTP Expired
+                                                            </span>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
 
@@ -1532,27 +1562,37 @@ const Login = () => {
                                         
                                             {otpSent && (
                                                 <div className="mt-5 animate-in fade-in slide-in-from-top-2 duration-300">
-                                                    <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
-                                                    <div className="flex justify-between items-center gap-2 mb-2">
-                                                        {otp.map((data, index) => (
-                                                            <input
-                                                                key={index}
-                                                                type="text"
-                                                                name="otp"
-                                                                maxLength="1"
-                                                                className={`w-10 h-12 text-center text-lg font-bold text-gray-800 bg-white/80 border border-gray-300 rounded-lg focus:bg-white focus:ring-2 ${themeStyles[globalTheme].ringColor}  transition-all outline-none shadow-sm`}
-                                                                value={data}
-                                                                onChange={e => handleOtpChange(e.target, index)}
-                                                                onKeyDown={e => handleOtpKeyDown(e, index)}
-                                                                onFocus={e => e.target.select()}
-                                                            />
-                                                        ))}
-                                                    </div>
-                                                    <div className="flex justify-center items-center mt-3 mb-2">
-                                                        <span className={`text-xs font-semibold px-3 py-1 rounded-full ${timeLeft > 0 ? 'bg-orange-100 text-orange-600 border border-orange-200' : 'bg-red-100 text-red-600 border border-red-200'}`}>
-                                                            {timeLeft > 0 ? `Valid for 00:${timeLeft.toString().padStart(2, '0')}` : 'OTP Expired'}
-                                                        </span>
-                                                    </div>
+                                                    {timeLeft > 0 ? (
+                                                        <>
+                                                            <label className="block text-gray-600 text-xs font-semibold mb-2 text-center uppercase tracking-wider">Enter 6-Digit OTP</label>
+                                                            <div className="flex justify-between items-center gap-2 mb-2">
+                                                                {otp.map((data, index) => (
+                                                                    <input
+                                                                        key={index}
+                                                                        type="text"
+                                                                        name="otp"
+                                                                        maxLength="1"
+                                                                        className={`w-10 h-12 text-center text-lg font-bold text-gray-800 bg-white/80 border border-gray-300 rounded-lg focus:bg-white focus:ring-2 ${themeStyles[globalTheme].ringColor}  transition-all outline-none shadow-sm`}
+                                                                        value={data}
+                                                                        onChange={e => handleOtpChange(e.target, index)}
+                                                                        onKeyDown={e => handleOtpKeyDown(e, index)}
+                                                                        onFocus={e => e.target.select()}
+                                                                    />
+                                                                ))}
+                                                            </div>
+                                                            <div className="flex justify-center items-center mt-3 mb-2">
+                                                                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-orange-100 text-orange-600 border border-orange-200">
+                                                                    Valid for 00:{timeLeft.toString().padStart(2, '0')}
+                                                                </span>
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="flex justify-center items-center my-3">
+                                                            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-red-100 text-red-600 border border-red-200 animate-pulse">
+                                                                OTP Expired
+                                                            </span>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
 
@@ -1751,28 +1791,38 @@ const Login = () => {
                                             </div>
                                             {otpSent && (
                                                 <div className="animate-fade-in-up mt-4">
-                                                    <div className="flex justify-between items-center mb-1.5">
-                                                        <label className="block text-gray-400 text-[11px] font-bold uppercase tracking-wider">Authentication Code</label>
-                                                        <span className="text-[10px] text-red-500 font-mono">{Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}</span>
-                                                    </div>
-                                                    <div className="flex justify-between space-x-2">
-                                                        {otp.map((digit, index) => (
-                                                            <input
-                                                                key={index}
-                                                                id={`admin-otp-${index}`}
-                                                                type="text"
-                                                                maxLength="1"
-                                                                value={digit}
-                                                                onChange={(e) => handleOtpChange(e.target, index)}
-                                                                onKeyDown={(e) => handleOtpKeyDown(e, index)}
-                                                                className={`w-10 h-10 text-center bg-[#0a0a0a] border text-white font-bold rounded-md focus:ring-1 transition-all outline-none ${
-                                                                    digit !== '' 
-                                                                    ? 'border-red-500 focus:border-red-500 focus:ring-red-500' 
-                                                                    : 'border-white/30 hover:border-white/50 focus:border-white focus:ring-white'
-                                                                }`}
-                                                            />
-                                                        ))}
-                                                    </div>
+                                                    {timeLeft > 0 ? (
+                                                        <>
+                                                            <div className="flex justify-between items-center mb-1.5">
+                                                                <label className="block text-gray-400 text-[11px] font-bold uppercase tracking-wider">Authentication Code</label>
+                                                                <span className="text-[10px] text-red-500 font-mono">{Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}</span>
+                                                            </div>
+                                                            <div className="flex justify-between space-x-2">
+                                                                {otp.map((digit, index) => (
+                                                                    <input
+                                                                        key={index}
+                                                                        id={`admin-otp-${index}`}
+                                                                        type="text"
+                                                                        maxLength="1"
+                                                                        value={digit}
+                                                                        onChange={(e) => handleOtpChange(e.target, index)}
+                                                                        onKeyDown={(e) => handleOtpKeyDown(e, index)}
+                                                                        className={`w-10 h-10 text-center bg-[#0a0a0a] border text-white font-bold rounded-md focus:ring-1 transition-all outline-none ${
+                                                                            digit !== '' 
+                                                                            ? 'border-red-500 focus:border-red-500 focus:ring-red-500' 
+                                                                            : 'border-white/30 hover:border-white/50 focus:border-white focus:ring-white'
+                                                                        }`}
+                                                                    />
+                                                                ))}
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <div className="flex justify-center items-center my-3">
+                                                            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-red-950/60 text-red-400 border border-red-500/40 animate-pulse">
+                                                                OTP Expired
+                                                            </span>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
 
