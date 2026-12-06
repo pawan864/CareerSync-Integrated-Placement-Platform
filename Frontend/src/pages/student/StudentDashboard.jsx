@@ -40,6 +40,7 @@ const StudentDashboard = () => {
     const [activeTab, setActiveTab] = useState('home');
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [visibleItemIds, setVisibleItemIds] = useState(null);
     const [maintenanceInfo, setMaintenanceInfo] = useState({ isMaintenance: false, message: '' });
     const dropdownRef = useRef(null);
@@ -276,24 +277,45 @@ const StudentDashboard = () => {
             <motion.div 
                 initial={{ x: -300 }}
                 animate={{ x: 0 }}
-                className={`fixed md:relative w-72 h-full bg-white/95 backdrop-blur-md border-r border-blue-200 flex flex-col z-30 transition-transform duration-300 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
+                className={`fixed md:relative h-full bg-white/95 backdrop-blur-md border-r border-blue-200 flex flex-col z-30 transition-all duration-300 ${
+                    sidebarCollapsed ? 'w-72 md:w-20' : 'w-72'
+                } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
             >
                 
                 {/* Logo Area */}
-                <div className="p-6 border-b border-blue-200 bg-white/40 flex items-center">
-                    <div className="w-12 h-12 bg-gradient-to-br from-green-500/20 to-blue-600/20 rounded-lg flex items-center justify-center mr-3 border border-blue-200">
-                        <GraduationCap className="w-8 h-8 text-blue-800" />
+                <div className={`p-5 border-b border-blue-200 bg-white/40 flex items-center transition-all ${
+                    sidebarCollapsed ? 'justify-between md:justify-center md:px-2' : 'justify-between gap-2'
+                }`}>
+                    <div className={`flex items-center min-w-0 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
+                        <div className="w-11 h-11 bg-gradient-to-br from-green-500/20 to-blue-600/20 rounded-lg flex items-center justify-center mr-3 border border-blue-200 shrink-0">
+                            <GraduationCap className="w-7 h-7 text-blue-800" />
+                        </div>
+                        <div className="min-w-0">
+                            <h1 className="text-xl font-bold text-slate-800 tracking-tight truncate">Career<span className="text-blue-900">Sync</span></h1>
+                            <p className="text-xs text-blue-900 font-medium truncate">Student Portal</p>
+                        </div>
                     </div>
-                    <div>
-                        <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Career<span className="text-blue-900">Sync</span></h1>
-                        <p className="text-xs text-blue-900 font-medium">Student Portal</p>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                                setMobileMenuOpen(false);
+                            } else {
+                                setSidebarCollapsed(prev => !prev);
+                            }
+                        }}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-blue-900 hover:bg-blue-50 border border-blue-200/70 transition-colors cursor-pointer shrink-0"
+                        title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                        aria-label={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                    >
+                        <Menu className="w-4 h-4" />
+                    </button>
                 </div>
 
 
                 {/* Navigation */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-2">
-                    <div className="text-xs text-blue-600 font-medium font-medium mb-3 px-3">Main Menu</div>
+                <div className={`flex-1 overflow-y-auto space-y-2 ${sidebarCollapsed ? 'p-4 md:p-2' : 'p-4'}`}>
+                    <div className={`text-xs text-blue-600 font-medium mb-3 px-3 ${sidebarCollapsed ? 'md:hidden' : ''}`}>Main Menu</div>
                     {navItems.map((item) => {
                         const Icon = item.icon;
                         const isActive = activeTab === item.id;
@@ -301,31 +323,37 @@ const StudentDashboard = () => {
                             <button
                                 key={item.id}
                                 onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
-                                className={`w-full flex items-center py-2 px-3 text-xs rounded-md transition-all active:scale-95 ${
+                                title={item.label}
+                                className={`w-full flex items-center py-2 text-xs rounded-md transition-all active:scale-95 cursor-pointer ${
+                                    sidebarCollapsed ? 'px-3 md:justify-center md:px-2' : 'px-3'
+                                } ${
                                     isActive 
                                     ? 'bg-blue-600/10 text-blue-500 border border-blue-500/20' 
                                     : 'text-gray-600 hover:bg-blue-50 hover:text-blue-900 border border-transparent'
                                 }`}
                             >
                                 
-                                <Icon className={`w-4 h-4 mr-3 ${isActive ? 'text-blue-600' : 'text-gray-400'}`} />
-                                <div className="text-left flex-1">
+                                <Icon className={`w-4 h-4 shrink-0 ${sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'} ${isActive ? 'text-blue-600' : 'text-gray-400'}`} />
+                                <div className={`text-left flex-1 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
                                     <div className="text-sm font-medium">{item.label}</div>
                                 </div>
-                                {isActive && <ChevronRight className="w-4 h-4" />}
+                                {isActive && <ChevronRight className={`w-4 h-4 ${sidebarCollapsed ? 'md:hidden' : ''}`} />}
                             </button>
                         );
                     })}
                 </div>
 
                 {/* Footer Area */}
-                <div className="p-4 border-t border-blue-200">
+                <div className={`p-4 border-t border-blue-200 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
                     <button 
                         onClick={handleLogout}
-                        className="w-full flex items-center justify-center py-2 px-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-lg transition-all duration-200 active:scale-95 text-xs font-semibold border border-red-500/20 hover:border-red-500 hover:shadow-[0_0_12px_rgba(239,68,68,0.4)] group"
+                        title="Secure Logout"
+                        className={`w-full flex items-center justify-center py-2 px-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-lg transition-all duration-200 active:scale-95 text-xs font-semibold border border-red-500/20 hover:border-red-500 hover:shadow-[0_0_12px_rgba(239,68,68,0.4)] group cursor-pointer ${
+                            sidebarCollapsed ? 'md:px-2' : ''
+                        }`}
                     >
-                        <LogOut className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />
-                        Secure Logout
+                        <LogOut className={`w-4 h-4 group-hover:-translate-x-1 transition-transform ${sidebarCollapsed ? 'mr-2 md:mr-0' : 'mr-2'}`} />
+                        <span className={sidebarCollapsed ? 'md:hidden' : ''}>Secure Logout</span>
                     </button>
                 </div>
             </motion.div>

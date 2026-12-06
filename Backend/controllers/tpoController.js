@@ -2,7 +2,8 @@
  * CareerSync Capstone Project
  * 
  * @module Backend/Controllers/tpoController
- * @description Comprehensive TPO Controller covering Use Cases UC-25, UC-26, UC-27, and UC-28.
+ * @description Comprehensive TPO Controller backed exclusively by MongoDB (17 Real-Time Modules).
+ * Zero hardcoded mock records, zero in-memory overrides.
  */
 const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
@@ -11,10 +12,11 @@ const Opportunity = require('../models/Opportunity');
 const Application = require('../models/Application');
 const Event = require('../models/Event');
 const Notification = require('../models/Notification');
+const GrievanceTicket = require('../models/GrievanceTicket');
+const TpoSettings = require('../models/TpoSettings');
+const TrainingBootcamp = require('../models/TrainingBootcamp');
+const TpoSupportTicket = require('../models/TpoSupportTicket');
 
-// ==========================================
-// UC-25: PLACEMENT DASHBOARD OVERVIEW
-// ==========================================
 // Helper: Parse salary string to LPA number
 const parseSalaryInLpa = (salaryStr) => {
     if (!salaryStr || typeof salaryStr !== 'string') return null;
@@ -25,55 +27,147 @@ const parseSalaryInLpa = (salaryStr) => {
     return nums.reduce((a, b) => a + b, 0) / nums.length;
 };
 
+// Helper: Normalize department / branch label without inventing random buckets
+const resolveBranchName = (rawBranch) => {
+    if (!rawBranch || !String(rawBranch).trim()) return 'Unspecified';
+    const raw = String(rawBranch).trim();
+    const lower = raw.toLowerCase();
+    if (lower.includes('computer') || lower === 'cse') return 'Computer Science (CSE)';
+    if (lower.includes('information tech') || lower === 'it') return 'Information Technology (IT)';
+    if (lower.includes('electronics') || lower === 'ece') return 'Electronics & Comm (ECE)';
+    if (lower.includes('electrical') || lower === 'ee') return 'Electrical Engineering (EE)';
+    if (lower.includes('mech')) return 'Mechanical Engineering (ME)';
+    if (lower.includes('civil')) return 'Civil Engineering (CE)';
+    return raw;
+};
+
+// Helper: Fetch or initialize institutional settings in MongoDB
+const getOrInitTpoSettings = async (req) => {
+    const code = req.user?.institutionCode || 'DEFAULT';
+    let settings = await TpoSettings.findOne({ institutionCode: code }).lean();
+    if (!settings) {
+        settings = await TpoSettings.findOne({ institutionCode: 'DEFAULT' }).lean();
+    }
+    if (!settings) {
+        const created = await TpoSettings.create({
+            institutionCode: code,
+            supportEmail: req.user?.email || '',
+            helplinePhone: req.user?.phone || '',
+            officeLocation: req.user?.college || ''
+        });
+        settings = created.toObject();
+    }
+    return settings;
+};
+
+// Helper: Calculate SRI factor scores for a student profile
+const computeStudentSriScores = (prof, opportunitySkillsSet) => {
+    const sCount = prof?.skills?.length || 0;
+    const pCount = prof?.projects?.length || 0;
+    const cCount = prof?.certifications?.length || 0;
+    const cgpa = prof?.academicInfo?.cgpa;
+
+    const assessment = cgpa !== undefined && cgpa !== null ? Math.min(Math.round((cgpa / 10) * 100), 100) : 0;
+    const skills = Math.min(sCount * 20, 100);
+    const projects = Math.min(pCount * 35, 100);
+    const certifications = Math.min(cCount * 40, 100);
+    const internships = prof?.personalInfo?.portfolioUrl || prof?.personalInfo?.githubUrl ? 75 : 0;
+
+    let matchedIndustrySkills = 0;
+    if (opportunitySkillsSet && opportunitySkillsSet.size > 0 && Array.isArray(prof?.skills)) {
+        prof.skills.forEach(sk => {
+            if (sk.name && opportunitySkillsSet.has(sk.name.trim().toLowerCase())) {
+                matchedIndustrySkills++;
+            }
+        });
+    }
+    const industryMatch = opportunitySkillsSet && opportunitySkillsSet.size > 0
+        ? Math.min(Math.round((matchedIndustrySkills / Math.min(opportunitySkillsSet.size, 5)) * 100), 100)
+        : Math.min(sCount * 15, 100);
+
+    const aggregate =
+        (assessment * 0.25) +
+        (skills * 0.20) +
+        (projects * 0.15) +
+        (certifications * 0.15) +
+        (internships * 0.15) +
+        (industryMatch * 0.10);
+
+    return { assessment, skills, projects, certifications, internships, industryMatch, aggregate };
+};
+
 // ==========================================
-// UC-25: PLACEMENT DASHBOARD OVERVIEW
+// 1. PLACEMENT DASHBOARD OVERVIEW (UC-25)
 // ==========================================
 exports.getDashboardOverview = async (req, res, next) => {
     try {
-        const liveStudentsCount = await User.countDocuments({ role: 'student' });
-        const liveRecruiters = await User.find({ role: 'recruiter' }).lean();
-        const liveOpportunities = await Opportunity.find().lean();
-        const liveApplications = await Application.find().lean();
-        const liveEvents = await Event.find().sort({ eventDate: 1 }).lean();
-        const studentProfiles = await StudentProfile.find().lean();
+        const [
+            students,
+            studentProfiles,
+            liveRecruiters,
+            liveOpportunities,
+            liveApplications,
+            liveEvents,
+            settings
+        ] = await Promise.all([
+            User.find({ role: 'student' }).select('placementEligible activeBacklogs').lean(),
+            StudentProfile.find().lean(),
+            User.find({ role: 'recruiter' }).select('_id').lean(),
+            Opportunity.find().lean(),
+            Application.find().populate('opportunity').lean(),
+            Event.find().sort({ eventDate: 1 }).lean(),
+            getOrInitTpoSettings(req)
+        ]);
 
-        // 1. Total registered students
-        const totalStudents = liveStudentsCount;
+        const profileMap = new Map();
+        studentProfiles.forEach(p => {
+            if (p.user) profileMap.set(p.user.toString(), p);
+        });
 
-        // 2. Real eligible students: academicInfo.cgpa >= 6.0 in student profiles
+        const totalStudents = students.length;
+        const minCgpa = settings.minCgpaCutoff ?? 6.5;
+        const maxBacklogs = settings.maxActiveBacklogs ?? 0;
+
         let eligibleStudents = 0;
-        if (studentProfiles.length > 0) {
-            eligibleStudents = studentProfiles.filter(p => (p.academicInfo?.cgpa ?? 7.0) >= 6.0).length;
-            if (totalStudents > studentProfiles.length) {
-                eligibleStudents += (totalStudents - studentProfiles.length);
-            }
-        } else {
-            eligibleStudents = totalStudents;
-        }
+        students.forEach(s => {
+            if (s.placementEligible === false) return;
+            const prof = profileMap.get(s._id.toString());
+            const cgpa = prof?.academicInfo?.cgpa;
+            const backlogs = s.activeBacklogs ?? 0;
+            const cgpaOk = cgpa === undefined || cgpa === null || cgpa >= minCgpa;
+            const backlogOk = backlogs <= maxBacklogs;
+            if (cgpaOk && backlogOk) eligibleStudents++;
+        });
 
-        // 3. Monitored real-time institutional metrics
         const totalApplications = liveApplications.length;
         const totalInternships = liveOpportunities.filter(o => o.type === 'Internship').length;
-        const totalOffers = liveApplications.filter(a => a.status === 'Selected').length;
+        const selectedApps = liveApplications.filter(a => a.status === 'Selected');
+        const totalOffers = selectedApps.length;
         const totalCompanies = liveRecruiters.length;
         const activeCampusDrives = liveEvents.length;
 
-        // 4. Real placement rate
         const placementRate = eligibleStudents > 0
             ? Number(((totalOffers / eligibleStudents) * 100).toFixed(1))
             : 0;
 
-        // 5. CTC Packages extracted dynamically from live placement opportunities
-        const placementOpps = liveOpportunities.filter(o => o.type === 'Placement');
+        // Salary stats from selected placement offers, falling back to active placement opportunities if none selected yet
         const salaryValues = [];
-        placementOpps.forEach(o => {
-            const val = parseSalaryInLpa(o.stipendOrSalary);
+        selectedApps.forEach(a => {
+            const val = parseSalaryInLpa(a.opportunity?.stipendOrSalary);
             if (val !== null) salaryValues.push(val);
         });
+        if (salaryValues.length === 0) {
+            liveOpportunities
+                .filter(o => o.type === 'Placement')
+                .forEach(o => {
+                    const val = parseSalaryInLpa(o.stipendOrSalary);
+                    if (val !== null) salaryValues.push(val);
+                });
+        }
 
-        let highestPackage = "0.0 LPA";
-        let averagePackage = "0.0 LPA";
-        let medianPackage = "0.0 LPA";
+        let highestPackage = '0.0 LPA';
+        let averagePackage = '0.0 LPA';
+        let medianPackage = '0.0 LPA';
 
         if (salaryValues.length > 0) {
             salaryValues.sort((a, b) => a - b);
@@ -81,8 +175,8 @@ exports.getDashboardOverview = async (req, res, next) => {
             const sumVal = salaryValues.reduce((acc, curr) => acc + curr, 0);
             const avgVal = sumVal / salaryValues.length;
             const mid = Math.floor(salaryValues.length / 2);
-            const medVal = salaryValues.length % 2 !== 0 
-                ? salaryValues[mid] 
+            const medVal = salaryValues.length % 2 !== 0
+                ? salaryValues[mid]
                 : (salaryValues[mid - 1] + salaryValues[mid]) / 2;
 
             highestPackage = `${maxVal.toFixed(1)} LPA`;
@@ -90,49 +184,34 @@ exports.getDashboardOverview = async (req, res, next) => {
             medianPackage = `${medVal.toFixed(1)} LPA`;
         }
 
-        // 6. Real skill readiness calculated dynamically across all student profiles
+        const oppSkillsSet = new Set();
+        liveOpportunities.forEach(o => {
+            (o.requiredSkills || []).forEach(rs => {
+                if (rs.name) oppSkillsSet.add(rs.name.trim().toLowerCase());
+            });
+        });
+
         let totalSriScore = 0;
         let evaluatedStudents = 0;
-        if (studentProfiles.length > 0) {
-            studentProfiles.forEach(p => {
-                const sCount = p.skills?.length || 0;
-                const pCount = p.projects?.length || 0;
-                const cCount = p.certifications?.length || 0;
-                const cgpa = p.academicInfo?.cgpa || 7.0;
+        studentProfiles.forEach(p => {
+            const scores = computeStudentSriScores(p, oppSkillsSet);
+            totalSriScore += scores.aggregate;
+            evaluatedStudents++;
+        });
+        const averageSkillReadiness = evaluatedStudents > 0
+            ? `${(totalSriScore / evaluatedStudents).toFixed(1)}%`
+            : '0.0%';
 
-                const assessment = Math.min(Math.round((cgpa / 10) * 100), 100);
-                const skills = Math.min(sCount * 20, 100);
-                const projects = Math.min(pCount * 35, 100);
-                const certs = Math.min(cCount * 40, 100);
-                const internship = p.personalInfo?.portfolioUrl ? 75 : 50;
-                const industryMatch = Math.min(50 + (sCount * 10), 95);
-
-                const score = (assessment * 0.25) +
-                    (skills * 0.20) +
-                    (projects * 0.15) +
-                    (certs * 0.15) +
-                    (internship * 0.15) +
-                    (industryMatch * 0.10);
-
-                totalSriScore += score;
-                evaluatedStudents++;
-            });
-        }
-        const averageSkillReadiness = evaluatedStudents > 0 
-            ? `${(totalSriScore / evaluatedStudents).toFixed(1)}%` 
-            : "0.0%";
-
-        // 7. Live upcoming drives from DB
         const upcomingDrives = liveEvents.map(e => ({
             id: e._id,
             _id: e._id,
-            company: e.organizer || 'Corporate Host',
-            role: e.title || 'Recruitment Drive',
-            date: e.eventDate ? new Date(e.eventDate).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) : 'Upcoming',
-            type: e.type || 'Campus Drive',
-            format: e.format || 'In-Person',
-            status: e.status || 'Scheduled',
-            venue: e.location || 'Campus Auditorium'
+            company: e.organizer,
+            role: e.title,
+            date: e.eventDate ? new Date(e.eventDate).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) : '',
+            type: e.type,
+            format: e.format,
+            status: e.status,
+            venue: e.location
         }));
 
         res.status(200).json({
@@ -150,7 +229,8 @@ exports.getDashboardOverview = async (req, res, next) => {
                     highestPackage,
                     averagePackage,
                     medianPackage,
-                    averageSkillReadiness
+                    averageSkillReadiness,
+                    minCgpaCutoff: minCgpa
                 },
                 upcomingDrives
             }
@@ -161,7 +241,7 @@ exports.getDashboardOverview = async (req, res, next) => {
 };
 
 // ==========================================
-// UC-26: COMPANY MANAGEMENT
+// 2. COMPANY MANAGEMENT (UC-26)
 // ==========================================
 exports.getCompanyManagement = async (req, res, next) => {
     try {
@@ -177,42 +257,40 @@ exports.getCompanyManagement = async (req, res, next) => {
             }
         });
 
-        // 100% Real recruiters from database
         const companyList = recruiters.map(r => {
             const profile = profileMap.get(r._id.toString()) || {};
             return {
                 id: r._id,
                 _id: r._id,
                 isLiveUser: true,
-                companyName: r.companyName || profile.companyName || 'Corporate Partner',
-                corporateEmail: r.corporateEmail || profile.contactEmail || r.email,
-                recruiterName: r.name,
-                industryType: r.industryType || profile.industryDomain || 'Information Technology',
-                companySize: r.companySize || '50-200',
-                location: r.location || (profile.locations && profile.locations.join(', ')) || 'Pan India',
+                companyName: r.companyName || profile.companyName || r.name || 'Unnamed Company',
+                corporateEmail: r.corporateEmail || profile.contactEmail || r.email || '',
+                recruiterName: r.name || '',
+                industryType: r.industryType || profile.industryDomain || 'Not Specified',
+                companySize: r.companySize || 'Not Specified',
+                location: r.location || (profile.locations && profile.locations.join(', ')) || 'Not Specified',
                 website: r.website || profile.website || '',
-                registrationInfo: r.registrationInfo || 'Registered Entity',
+                registrationInfo: r.registrationInfo || 'Not Provided',
                 verificationStatus: r.verificationStatus || (profile.isVerified ? 'approved' : 'pending'),
-                phone: r.phone || 'N/A',
-                joinedDate: r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : 'Recent'
+                phone: r.phone || 'Not Provided',
+                joinedDate: r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : ''
             };
         });
 
-        // 100% Real opportunities from database
         const liveOpps = await Opportunity.find().populate('company').sort({ createdAt: -1 }).lean();
         const opportunitiesList = liveOpps.map(o => ({
             id: o._id,
             _id: o._id,
             title: o.title,
-            companyName: o.company?.companyName || o.companyName || 'Corporate Partner',
+            companyName: o.company?.companyName || 'Unknown Company',
             type: o.type,
             stipendOrSalary: o.stipendOrSalary || 'Not Disclosed',
             workMode: o.workMode || 'On-site',
-            location: o.location || 'Campus / Remote',
-            minCgpa: o.eligibilityCriteria?.minCgpa || 6.0,
-            branches: o.eligibilityCriteria?.branches?.length > 0 ? o.eligibilityCriteria.branches : ['All Branches'],
-            moderationStatus: o.moderationStatus || 'approved',
-            createdAt: o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) : 'Recent'
+            location: o.location || 'Not Specified',
+            minCgpa: o.eligibilityCriteria?.minCgpa ?? null,
+            branches: o.eligibilityCriteria?.branches || [],
+            moderationStatus: o.moderationStatus || 'pending',
+            createdAt: o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) : ''
         }));
 
         res.status(200).json({
@@ -233,14 +311,21 @@ exports.verifyCompany = async (req, res, next) => {
         const { id } = req.params;
         const { status, rejectionReason } = req.body;
 
-        if (id && id.length === 24) {
-            await User.findByIdAndUpdate(id, {
-                verificationStatus: status,
-                rejectionReason: status === 'rejected' ? (rejectionReason || 'Verification requirements not satisfied.') : '',
-                verifiedAt: new Date(),
-                verifiedBy: 'TPO Officer'
-            });
+        if (!id || id.length !== 24) {
+            return res.status(400).json({ success: false, error: 'Invalid company ID' });
         }
+
+        await User.findByIdAndUpdate(id, {
+            verificationStatus: status,
+            rejectionReason: status === 'rejected' ? (rejectionReason || 'Verification requirements not satisfied.') : '',
+            verifiedAt: new Date(),
+            verifiedBy: req.user?.name || 'TPO Officer'
+        });
+
+        await CompanyProfile.findOneAndUpdate(
+            { user: id },
+            { isVerified: status === 'approved' }
+        );
 
         res.status(200).json({
             success: true,
@@ -257,16 +342,30 @@ exports.moderateOpportunity = async (req, res, next) => {
         const { id } = req.params;
         const { status, reason } = req.body;
 
-        if (id && id.length === 24) {
-            await Opportunity.findByIdAndUpdate(id, {
-                moderationStatus: status,
-                moderationReason: reason || ''
-            });
+        if (!id || id.length !== 24) {
+            return res.status(400).json({ success: false, error: 'Invalid opportunity ID' });
+        }
+
+        const normalizedStatus = status === 'active' ? 'approved' : status;
+
+        const updated = await Opportunity.findByIdAndUpdate(
+            id,
+            {
+                moderationStatus: normalizedStatus,
+                moderationReason: reason || '',
+                moderatedBy: req.user?.name || 'TPO Officer',
+                moderatedAt: new Date()
+            },
+            { new: true }
+        );
+
+        if (!updated) {
+            return res.status(404).json({ success: false, error: 'Opportunity not found' });
         }
 
         res.status(200).json({
             success: true,
-            message: `Opportunity ${status === 'approved' ? 'approved for campus application' : 'rejected'}.`
+            message: `Opportunity ${normalizedStatus === 'approved' ? 'approved for campus application' : normalizedStatus}.`
         });
     } catch (err) {
         next(err);
@@ -276,7 +375,7 @@ exports.moderateOpportunity = async (req, res, next) => {
 // Schedule Drive or Interview
 exports.scheduleDrive = async (req, res, next) => {
     try {
-        const { title, company, type, format, eventDate, location, description, externalLink } = req.body;
+        const { title, company, type, format, eventDate, location, description, externalLink, package: pkg, eligibleBranches } = req.body;
 
         if (!title || !company || !eventDate) {
             return res.status(400).json({ success: false, error: 'Title, company, and event date are required' });
@@ -290,7 +389,10 @@ exports.scheduleDrive = async (req, res, next) => {
             eventDate,
             location: location || 'Campus Auditorium',
             description: description || 'Official campus recruitment drive organized by TPO Cell.',
-            externalLink: externalLink || ''
+            externalLink: externalLink || '',
+            package: pkg || '',
+            eligibleBranches: Array.isArray(eligibleBranches) ? eligibleBranches : [],
+            status: 'Scheduled'
         });
 
         res.status(201).json({
@@ -311,18 +413,23 @@ exports.communicateRecruiter = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Subject and message are required' });
         }
 
-        const recruiters = await User.find({ role: 'recruiter' }).select('_id');
-        const notifPromises = recruiters.map(r => Notification.create({
-            recipient: r._id,
+        const recruiterCount = await User.countDocuments({ role: 'recruiter' });
+
+        await Notification.create({
             title: `[TPO Broadcast] ${subject}`,
-            message,
-            type: urgency === 'High' ? 'alert' : 'info'
-        }));
-        await Promise.all(notifPromises);
+            description: message,
+            sender: req.user?.name || 'TPO Office',
+            senderRole: 'TPO',
+            category: 'notices',
+            priority: urgency === 'High' ? 'high' : 'normal',
+            visibleTo: ['recruiter', 'tpo'],
+            isTicker: urgency === 'High',
+            isActive: true
+        });
 
         res.status(200).json({
             success: true,
-            message: `Circular dispatched to ${recruiters.length} registered recruiters.`
+            message: `Circular dispatched to ${recruiterCount} registered recruiters.`
         });
     } catch (err) {
         next(err);
@@ -330,79 +437,55 @@ exports.communicateRecruiter = async (req, res, next) => {
 };
 
 // ==========================================
-// UC-27: PLACEMENT ANALYTICS
-// (Avoids exposing student PII unnecessarily)
+// 3. PLACEMENT ANALYTICS (UC-27)
 // ==========================================
 exports.getPlacementAnalytics = async (req, res, next) => {
     try {
-        const students = await User.find({ role: 'student' }).lean();
-        const studentProfiles = await StudentProfile.find().lean();
-        const opportunities = await Opportunity.find().populate('company').lean();
-        const applications = await Application.find().populate('opportunity').populate('student').lean();
+        const [students, studentProfiles, opportunities, applications] = await Promise.all([
+            User.find({ role: 'student' }).lean(),
+            StudentProfile.find().lean(),
+            Opportunity.find().populate('company').lean(),
+            Application.find()
+                .populate({ path: 'opportunity', populate: { path: 'company' } })
+                .populate('student')
+                .lean()
+        ]);
+
         const selectedApps = applications.filter(a => a.status === 'Selected');
 
-        // Map student ID to profile
         const profileMap = new Map();
         studentProfiles.forEach(p => {
             if (p.user) profileMap.set(p.user.toString(), p);
         });
 
-        // 1. Branch-Wise Real-time Performance
-        const standardBranches = [
-            'Computer Science (CSE)',
-            'Information Technology (IT)',
-            'Electronics & Comm (ECE)',
-            'Electrical Engineering (EE)',
-            'Mechanical Engineering (ME)',
-            'Civil Engineering (CE)'
-        ];
+        const studentUserMap = new Map();
+        students.forEach(s => {
+            studentUserMap.set(s._id.toString(), s);
+        });
 
-        // Group students by branch
+        // 1. Branch-Wise Real-time Performance (strictly from actual student departments/branches)
         const branchGroups = {};
-        standardBranches.forEach(b => {
-            branchGroups[b] = { total: 0, placedStudents: new Set(), salaries: [] };
-        });
-
-        students.forEach((s, idx) => {
+        students.forEach(s => {
             const prof = profileMap.get(s._id.toString());
-            const rawBranch = (prof?.academicInfo?.department || s.department || s.branch || '').toLowerCase();
-            
-            let matchedBranch = standardBranches[idx % standardBranches.length];
-            if (rawBranch.includes('computer') || rawBranch.includes('cse')) matchedBranch = 'Computer Science (CSE)';
-            else if (rawBranch.includes('info') || rawBranch.includes('it')) matchedBranch = 'Information Technology (IT)';
-            else if (rawBranch.includes('electronics') || rawBranch.includes('ece')) matchedBranch = 'Electronics & Comm (ECE)';
-            else if (rawBranch.includes('electrical') || rawBranch.includes('ee')) matchedBranch = 'Electrical Engineering (EE)';
-            else if (rawBranch.includes('mech')) matchedBranch = 'Mechanical Engineering (ME)';
-            else if (rawBranch.includes('civil')) matchedBranch = 'Civil Engineering (CE)';
-
-            if (!branchGroups[matchedBranch]) {
-                branchGroups[matchedBranch] = { total: 0, placedStudents: new Set(), salaries: [] };
+            const branchName = resolveBranchName(prof?.academicInfo?.department || s.department || s.branch);
+            if (!branchGroups[branchName]) {
+                branchGroups[branchName] = { total: 0, placedStudents: new Set(), salaries: [] };
             }
-            branchGroups[matchedBranch].total++;
+            branchGroups[branchName].total++;
         });
 
-        // Map selected applications to branches
         selectedApps.forEach(app => {
-            const studentId = app.student?.user?.toString() || app.student?._id?.toString();
-            if (studentId) {
-                const sObj = students.find(s => s._id.toString() === studentId);
-                const prof = profileMap.get(studentId);
-                const rawBranch = (prof?.academicInfo?.department || sObj?.department || sObj?.branch || '').toLowerCase();
-                
-                let matchedBranch = standardBranches[0];
-                if (rawBranch.includes('computer') || rawBranch.includes('cse')) matchedBranch = 'Computer Science (CSE)';
-                else if (rawBranch.includes('info') || rawBranch.includes('it')) matchedBranch = 'Information Technology (IT)';
-                else if (rawBranch.includes('electronics') || rawBranch.includes('ece')) matchedBranch = 'Electronics & Comm (ECE)';
-                else if (rawBranch.includes('electrical') || rawBranch.includes('ee')) matchedBranch = 'Electrical Engineering (EE)';
-                else if (rawBranch.includes('mech')) matchedBranch = 'Mechanical Engineering (ME)';
-                else if (rawBranch.includes('civil')) matchedBranch = 'Civil Engineering (CE)';
-
-                if (branchGroups[matchedBranch]) {
-                    branchGroups[matchedBranch].placedStudents.add(studentId);
-                    const sal = parseSalaryInLpa(app.opportunity?.stipendOrSalary);
-                    if (sal !== null) branchGroups[matchedBranch].salaries.push(sal);
-                }
+            const studentUserId = app.student?.user?.toString() || app.student?._id?.toString();
+            if (!studentUserId) return;
+            const sObj = studentUserMap.get(studentUserId);
+            const prof = profileMap.get(studentUserId) || app.student;
+            const branchName = resolveBranchName(prof?.academicInfo?.department || sObj?.department || sObj?.branch);
+            if (!branchGroups[branchName]) {
+                branchGroups[branchName] = { total: 0, placedStudents: new Set(), salaries: [] };
             }
+            branchGroups[branchName].placedStudents.add(studentUserId);
+            const sal = parseSalaryInLpa(app.opportunity?.stipendOrSalary);
+            if (sal !== null) branchGroups[branchName].salaries.push(sal);
         });
 
         const branchWise = Object.keys(branchGroups).map(branch => {
@@ -414,37 +497,36 @@ exports.getPlacementAnalytics = async (req, res, next) => {
             const avgCtc = sals.length > 0 ? Number((sals.reduce((a, b) => a + b, 0) / sals.length).toFixed(1)) : 0;
             const highestCtc = sals.length > 0 ? Number(Math.max(...sals).toFixed(1)) : 0;
 
-            return {
-                branch,
-                total,
-                placed,
-                rate,
-                avgCtc,
-                highestCtc
-            };
+            return { branch, total, placed, rate, avgCtc, highestCtc };
         });
 
-        // 2. Skill-wise placement correlation calculated from DB
-        const coreSkills = [
-            'React / Full Stack',
-            'Cloud & DevOps (AWS/Azure)',
-            'Python / Machine Learning',
-            'Core Java & Spring Boot',
-            'SQL & Database Architecture',
-            'Embedded Systems & IoT',
-            'UI/UX & Product Design'
-        ];
+        // 2. Skill-wise placement correlation calculated purely from DB skills
+        const skillNamesMap = new Map();
+        opportunities.forEach(o => {
+            (o.requiredSkills || []).forEach(rs => {
+                if (rs.name && rs.name.trim()) {
+                    skillNamesMap.set(rs.name.trim().toLowerCase(), rs.name.trim());
+                }
+            });
+        });
+        studentProfiles.forEach(p => {
+            (p.skills || []).forEach(sk => {
+                if (sk.name && sk.name.trim()) {
+                    const key = sk.name.trim().toLowerCase();
+                    if (!skillNamesMap.has(key)) skillNamesMap.set(key, sk.name.trim());
+                }
+            });
+        });
 
-        const skillWise = coreSkills.map(skill => {
-            const demandCount = opportunities.filter(o => 
-                (o.requiredSkills || []).some(rs => rs.name && skill.toLowerCase().includes(rs.name.toLowerCase())) ||
-                (o.title && skill.toLowerCase().includes(o.title.toLowerCase()))
+        const skillWise = Array.from(skillNamesMap.entries()).slice(0, 12).map(([key, displayName]) => {
+            const demandCount = opportunities.filter(o =>
+                (o.requiredSkills || []).some(rs => rs.name && rs.name.trim().toLowerCase() === key)
             ).length;
 
             let skilledStudents = 0;
             let masteredStudents = 0;
             studentProfiles.forEach(p => {
-                const sMatch = (p.skills || []).find(sk => skill.toLowerCase().includes(sk.name.toLowerCase()));
+                const sMatch = (p.skills || []).find(sk => sk.name && sk.name.trim().toLowerCase() === key);
                 if (sMatch) {
                     skilledStudents++;
                     if (['Intermediate', 'Advanced', 'Expert'].includes(sMatch.level)) {
@@ -453,13 +535,15 @@ exports.getPlacementAnalytics = async (req, res, next) => {
                 }
             });
 
-            const masteryPercent = skilledStudents > 0 
-                ? Math.round((masteredStudents / skilledStudents) * 100) 
+            const masteryPercent = skilledStudents > 0
+                ? Math.round((masteredStudents / skilledStudents) * 100)
                 : 0;
-            const correlation = Math.min(masteryPercent + (demandCount > 0 ? 15 : 0), 100);
+            const correlation = skilledStudents > 0 || demandCount > 0
+                ? Math.min(masteryPercent + (demandCount > 0 ? 15 : 0), 100)
+                : 0;
 
             return {
-                skill,
+                skill: displayName,
                 demandCount,
                 masteryPercent,
                 correlation
@@ -469,7 +553,7 @@ exports.getPlacementAnalytics = async (req, res, next) => {
         // 3. Company-wise recruitment distribution
         const companyHiresMap = {};
         selectedApps.forEach(a => {
-            const cName = a.opportunity?.company?.companyName || a.opportunity?.companyName || 'Corporate Host';
+            const cName = a.opportunity?.company?.companyName || 'Unknown Company';
             if (!companyHiresMap[cName]) {
                 companyHiresMap[cName] = { company: cName, hires: 0, salaries: [], roles: new Set() };
             }
@@ -479,10 +563,10 @@ exports.getPlacementAnalytics = async (req, res, next) => {
             if (sal !== null) companyHiresMap[cName].salaries.push(sal);
         });
 
-        // If no hires yet, populate with active recruiting companies
         if (Object.keys(companyHiresMap).length === 0) {
             opportunities.forEach(o => {
-                const cName = o.company?.companyName || o.companyName || 'Corporate Host';
+                const cName = o.company?.companyName;
+                if (!cName) return;
                 if (!companyHiresMap[cName]) {
                     companyHiresMap[cName] = { company: cName, hires: 0, salaries: [], roles: new Set() };
                 }
@@ -494,27 +578,40 @@ exports.getPlacementAnalytics = async (req, res, next) => {
 
         const companyWise = Object.values(companyHiresMap).map(c => {
             const avgSal = c.salaries.length > 0 ? (c.salaries.reduce((a, b) => a + b, 0) / c.salaries.length).toFixed(1) : '0.0';
-            const tier = parseFloat(avgSal) >= 15 ? 'Dream / Tier 1' : parseFloat(avgSal) >= 8 ? 'Tier 1 / High Growth' : 'Tier 2 / Tech Services';
+            const tier = parseFloat(avgSal) >= 15 ? 'Dream / Tier 1' : parseFloat(avgSal) >= 8 ? 'Tier 1 / High Growth' : 'Standard';
             return {
                 company: c.company,
                 tier,
                 hires: c.hires,
                 avgPackage: `${avgSal} LPA`,
-                roles: Array.from(c.roles).join(', ') || 'Various Technical Profiles'
+                roles: Array.from(c.roles).join(', ') || 'Not Specified'
             };
         });
 
-        // 4. Internship Conversion
-        const totalInternships = opportunities.filter(o => o.type === 'Internship').length;
-        const ppoOffered = selectedApps.filter(a => a.opportunity?.type === 'Internship').length;
-        const conversionRate = totalInternships > 0 ? Number(((ppoOffered / totalInternships) * 100).toFixed(1)) : 0;
+        // 4. Internship Conversion derived strictly from DB Internship opportunities & applications
+        const internshipOpps = opportunities.filter(o => o.type === 'Internship');
+        const internshipApps = applications.filter(a => a.opportunity?.type === 'Internship');
+        const ppoOffered = internshipApps.filter(a => a.status === 'Selected').length;
+        const totalInternships = internshipOpps.length;
+        const conversionRate = internshipApps.length > 0
+            ? Number(((ppoOffered / internshipApps.length) * 100).toFixed(1))
+            : 0;
 
-        const conversionByDomain = [
-            { domain: 'Cloud & Infrastructure', interns: opportunities.filter(o => o.type === 'Internship' && (o.title?.toLowerCase().includes('cloud') || o.title?.toLowerCase().includes('devops'))).length, converted: 0, rate: 0 },
-            { domain: 'Full Stack Web & Mobile', interns: opportunities.filter(o => o.type === 'Internship' && (o.title?.toLowerCase().includes('stack') || o.title?.toLowerCase().includes('front') || o.title?.toLowerCase().includes('web'))).length, converted: 0, rate: 0 },
-            { domain: 'Data Science & Analytics', interns: opportunities.filter(o => o.type === 'Internship' && (o.title?.toLowerCase().includes('data') || o.title?.toLowerCase().includes('ai'))).length, converted: 0, rate: 0 },
-            { domain: 'Hardware & Core Eng', interns: opportunities.filter(o => o.type === 'Internship' && !(o.title?.toLowerCase().includes('web') || o.title?.toLowerCase().includes('cloud') || o.title?.toLowerCase().includes('data'))).length, converted: 0, rate: 0 }
-        ];
+        const domainMap = {};
+        internshipOpps.forEach(o => {
+            const domainName = o.title || 'General Internship';
+            if (!domainMap[domainName]) {
+                domainMap[domainName] = { domain: domainName, interns: 0, converted: 0 };
+            }
+            const appsForOpp = internshipApps.filter(a => a.opportunity?._id?.toString() === o._id.toString());
+            domainMap[domainName].interns += appsForOpp.length;
+            domainMap[domainName].converted += appsForOpp.filter(a => a.status === 'Selected').length;
+        });
+
+        const conversionByDomain = Object.values(domainMap).map(d => ({
+            ...d,
+            rate: d.interns > 0 ? Number(((d.converted / d.interns) * 100).toFixed(1)) : 0
+        }));
 
         const internshipConversion = {
             totalInternships,
@@ -523,9 +620,11 @@ exports.getPlacementAnalytics = async (req, res, next) => {
             conversionByDomain
         };
 
-        // 5. Salary Bands Distribution (Real CTC Bands)
+        // 5. Salary Bands Distribution from live DB records
         const allSalaries = [];
-        opportunities.forEach(o => {
+        const sourceForSalaries = selectedApps.length > 0 ? selectedApps.map(a => a.opportunity) : opportunities;
+        sourceForSalaries.forEach(o => {
+            if (!o) return;
             const sal = parseSalaryInLpa(o.stipendOrSalary);
             if (sal !== null) allSalaries.push(sal);
         });
@@ -535,31 +634,42 @@ exports.getPlacementAnalytics = async (req, res, next) => {
         const b3 = allSalaries.filter(s => s >= 7.5 && s < 12.0).length;
         const b4 = allSalaries.filter(s => s >= 12.0 && s < 20.0).length;
         const b5 = allSalaries.filter(s => s >= 20.0).length;
-        const totalS = allSalaries.length || 1;
+        const totalS = allSalaries.length;
 
-        const salaryBands = [
+        const salaryBands = totalS > 0 ? [
             { band: '< 4.5 LPA', students: b1, percentage: Number(((b1 / totalS) * 100).toFixed(1)), color: '#94a3b8' },
             { band: '4.5 - 7.5 LPA', students: b2, percentage: Number(((b2 / totalS) * 100).toFixed(1)), color: '#38bdf8' },
             { band: '7.5 - 12.0 LPA', students: b3, percentage: Number(((b3 / totalS) * 100).toFixed(1)), color: '#6366f1' },
             { band: '12.0 - 20.0 LPA', students: b4, percentage: Number(((b4 / totalS) * 100).toFixed(1)), color: '#10b981' },
             { band: '20.0+ LPA (Super Dream)', students: b5, percentage: Number(((b5 / totalS) * 100).toFixed(1)), color: '#f59e0b' }
-        ];
+        ] : [];
 
-        // 6. Year-wise Trends (Dynamically calculated based on system batches)
-        const currentYear = new Date().getFullYear();
-        const yearWiseTrends = [
-            { year: `${currentYear - 3}`, placementRate: 0, avgPackage: 0, highestPackage: 0, companies: 0, totalOffers: 0 },
-            { year: `${currentYear - 2}`, placementRate: 0, avgPackage: 0, highestPackage: 0, companies: 0, totalOffers: 0 },
-            { year: `${currentYear - 1}`, placementRate: 0, avgPackage: 0, highestPackage: 0, companies: 0, totalOffers: 0 },
-            {
-                year: `${currentYear} (Current)`,
-                placementRate: students.length > 0 ? Number(((selectedApps.length / students.length) * 100).toFixed(1)) : 0,
-                avgPackage: allSalaries.length > 0 ? Number((allSalaries.reduce((a, b) => a + b, 0) / allSalaries.length).toFixed(1)) : 0,
-                highestPackage: allSalaries.length > 0 ? Number(Math.max(...allSalaries).toFixed(1)) : 0,
-                companies: new Set(opportunities.map(o => o.company?.companyName || o.companyName)).size,
-                totalOffers: selectedApps.length
-            }
-        ];
+        // 6. Year-wise Trends calculated solely from real DB record years
+        const yearsSet = new Set();
+        students.forEach(s => { if (s.createdAt) yearsSet.add(new Date(s.createdAt).getFullYear()); });
+        opportunities.forEach(o => { if (o.createdAt) yearsSet.add(new Date(o.createdAt).getFullYear()); });
+        selectedApps.forEach(a => { if (a.createdAt) yearsSet.add(new Date(a.createdAt).getFullYear()); });
+
+        const sortedYears = Array.from(yearsSet).sort((a, b) => a - b);
+        const yearWiseTrends = sortedYears.map(yr => {
+            const yrStudents = students.filter(s => s.createdAt && new Date(s.createdAt).getFullYear() === yr);
+            const yrOffers = selectedApps.filter(a => a.createdAt && new Date(a.createdAt).getFullYear() === yr);
+            const yrOpps = opportunities.filter(o => o.createdAt && new Date(o.createdAt).getFullYear() === yr);
+            const yrSals = [];
+            yrOffers.forEach(a => {
+                const sal = parseSalaryInLpa(a.opportunity?.stipendOrSalary);
+                if (sal !== null) yrSals.push(sal);
+            });
+            const uniqueCompanies = new Set(yrOpps.map(o => o.company?.companyName).filter(Boolean)).size;
+            return {
+                year: `${yr}`,
+                placementRate: yrStudents.length > 0 ? Number(((yrOffers.length / yrStudents.length) * 100).toFixed(1)) : 0,
+                avgPackage: yrSals.length > 0 ? Number((yrSals.reduce((a, b) => a + b, 0) / yrSals.length).toFixed(1)) : 0,
+                highestPackage: yrSals.length > 0 ? Number(Math.max(...yrSals).toFixed(1)) : 0,
+                companies: uniqueCompanies,
+                totalOffers: yrOffers.length
+            };
+        });
 
         res.status(200).json({
             success: true,
@@ -578,110 +688,85 @@ exports.getPlacementAnalytics = async (req, res, next) => {
 };
 
 // ==========================================
-// UC-28: SKILL READINESS INDEX (SRI)
-// Formula: Assessment*0.25 + Skills*0.20 + Projects*0.15 + Certifications*0.15 + Internship*0.15 + IndustryReq*0.10
+// 4. SKILL READINESS INDEX (UC-28)
 // ==========================================
 exports.getSkillReadinessIndex = async (req, res, next) => {
     try {
-        const students = await User.find({ role: 'student' }).lean();
-        const studentProfiles = await StudentProfile.find().lean();
-        const opportunities = await Opportunity.find().lean();
+        const [students, studentProfiles, opportunities] = await Promise.all([
+            User.find({ role: 'student' }).lean(),
+            StudentProfile.find().lean(),
+            Opportunity.find().lean()
+        ]);
 
         const profileMap = new Map();
         studentProfiles.forEach(p => {
             if (p.user) profileMap.set(p.user.toString(), p);
         });
 
-        const standardDepartments = [
-            { name: 'Computer Science (CSE)', gap: 'Distributed Systems & Cloud Operations', bootcamp: 'Advanced Cloud Native Microservices Workshop' },
-            { name: 'Information Technology (IT)', gap: 'Cybersecurity Threat Modeling & DevSecOps', bootcamp: 'Enterprise Cloud Security & DevSecOps Bootcamp' },
-            { name: 'Electronics & Comm (ECE)', gap: 'Embedded Real-time OS & Edge AI', bootcamp: 'Embedded C, ARM Cortex & Edge AI Hands-on Lab' },
-            { name: 'Electrical Engineering (EE)', gap: 'EV Battery Management Software & SCADA', bootcamp: 'EV Power Electronics & Smart Grid Control Systems' },
-            { name: 'Mechanical Engineering (ME)', gap: 'ANSYS CFD & Python for Robotics Automation', bootcamp: 'Robotics Kinematics & Advanced Simulation Bootcamp' },
-            { name: 'Civil Engineering (CE)', gap: 'Building Information Modeling (BIM Revit) & GIS', bootcamp: 'Modern Infrastructure Automation & BIM Studio' }
-        ];
+        const oppSkillsSet = new Set();
+        const oppSkillNames = [];
+        opportunities.forEach(o => {
+            (o.requiredSkills || []).forEach(rs => {
+                if (rs.name && rs.name.trim()) {
+                    const lower = rs.name.trim().toLowerCase();
+                    if (!oppSkillsSet.has(lower)) {
+                        oppSkillsSet.add(lower);
+                        oppSkillNames.push(rs.name.trim());
+                    }
+                }
+            });
+        });
 
-        // Group students into departments
+        // Group students strictly by their actual department/branch from DB
         const deptGroups = {};
-        standardDepartments.forEach(d => {
-            deptGroups[d.name] = { deptInfo: d, students: [], profiles: [] };
-        });
-
-        students.forEach((s, idx) => {
+        students.forEach(s => {
             const prof = profileMap.get(s._id.toString());
-            const raw = (prof?.academicInfo?.department || s.department || s.branch || '').toLowerCase();
-            let matched = standardDepartments[idx % standardDepartments.length].name;
-
-            if (raw.includes('computer') || raw.includes('cse')) matched = 'Computer Science (CSE)';
-            else if (raw.includes('info') || raw.includes('it')) matched = 'Information Technology (IT)';
-            else if (raw.includes('electronics') || raw.includes('ece')) matched = 'Electronics & Comm (ECE)';
-            else if (raw.includes('electrical') || raw.includes('ee')) matched = 'Electrical Engineering (EE)';
-            else if (raw.includes('mech')) matched = 'Mechanical Engineering (ME)';
-            else if (raw.includes('civil')) matched = 'Civil Engineering (CE)';
-
-            if (!deptGroups[matched]) {
-                deptGroups[matched] = {
-                    deptInfo: { name: matched, gap: 'Core Domain Competency Alignment', bootcamp: 'Comprehensive Engineering Practical Bootcamp' },
-                    students: [],
-                    profiles: []
-                };
+            const deptName = resolveBranchName(prof?.academicInfo?.department || s.department || s.branch);
+            if (!deptGroups[deptName]) {
+                deptGroups[deptName] = { students: [], profiles: [] };
             }
-            deptGroups[matched].students.push(s);
-            if (prof) deptGroups[matched].profiles.push(prof);
+            deptGroups[deptName].students.push(s);
+            if (prof) deptGroups[deptName].profiles.push(prof);
         });
 
-        // Compute 6 dynamic factors for each department
         const departmentIndices = Object.keys(deptGroups).map(dName => {
             const grp = deptGroups[dName];
             const count = grp.students.length;
-            const profs = grp.profiles;
 
-            let avgAssessment = 0;
-            let avgSkills = 0;
-            let avgProjects = 0;
-            let avgCerts = 0;
-            let avgInternships = 0;
-            let avgIndustryMatch = 0;
+            let sumAssess = 0;
+            let sumSkills = 0;
+            let sumProj = 0;
+            let sumCerts = 0;
+            let sumIntern = 0;
+            let sumInd = 0;
 
-            if (count > 0) {
-                let sumAssess = 0;
-                let sumSkills = 0;
-                let sumProj = 0;
-                let sumCerts = 0;
-                let sumIntern = 0;
-                let sumInd = 0;
+            const deptSkillCounts = {};
+            grp.students.forEach(s => {
+                const prof = profileMap.get(s._id.toString());
+                const sc = computeStudentSriScores(prof, oppSkillsSet);
+                sumAssess += sc.assessment;
+                sumSkills += sc.skills;
+                sumProj += sc.projects;
+                sumCerts += sc.certifications;
+                sumIntern += sc.internships;
+                sumInd += sc.industryMatch;
 
-                grp.students.forEach(s => {
-                    const prof = profileMap.get(s._id.toString());
-                    const cgpa = prof?.academicInfo?.cgpa || 7.0;
-                    const sCount = prof?.skills?.length || 0;
-                    const pCount = prof?.projects?.length || 0;
-                    const cCount = prof?.certifications?.length || 0;
-
-                    sumAssess += Math.min(Math.round((cgpa / 10) * 100), 100);
-                    sumSkills += Math.min(sCount * 20, 100);
-                    sumProj += Math.min(pCount * 35, 100);
-                    sumCerts += Math.min(cCount * 40, 100);
-                    sumIntern += prof?.personalInfo?.portfolioUrl ? 75 : 50;
-                    sumInd += Math.min(50 + (sCount * 10), 95);
+                (prof?.skills || []).forEach(sk => {
+                    if (sk.name) {
+                        const k = sk.name.trim().toLowerCase();
+                        deptSkillCounts[k] = (deptSkillCounts[k] || 0) + 1;
+                    }
                 });
+            });
 
-                avgAssessment = Math.round(sumAssess / count);
-                avgSkills = Math.round(sumSkills / count);
-                avgProjects = Math.round(sumProj / count);
-                avgCerts = Math.round(sumCerts / count);
-                avgInternships = Math.round(sumIntern / count);
-                avgIndustryMatch = Math.round(sumInd / count);
-            }
-
-            const factors = {
-                assessment: avgAssessment,
-                skills: avgSkills,
-                projects: avgProjects,
-                certifications: avgCerts,
-                internships: avgInternships,
-                industryMatch: avgIndustryMatch
-            };
+            const factors = count > 0 ? {
+                assessment: Math.round(sumAssess / count),
+                skills: Math.round(sumSkills / count),
+                projects: Math.round(sumProj / count),
+                certifications: Math.round(sumCerts / count),
+                internships: Math.round(sumIntern / count),
+                industryMatch: Math.round(sumInd / count)
+            } : { assessment: 0, skills: 0, projects: 0, certifications: 0, internships: 0, industryMatch: 0 };
 
             const aggregateScore = Number((
                 (factors.assessment * 0.25) +
@@ -702,6 +787,11 @@ exports.getSkillReadinessIndex = async (req, res, next) => {
                 statusColor = 'amber';
             }
 
+            // Identify real skill gaps compared to live Opportunity skill requirements
+            const missingSkills = oppSkillNames
+                .filter(skillName => (deptSkillCounts[skillName.toLowerCase()] || 0) < Math.ceil(count * 0.5))
+                .slice(0, 3);
+
             return {
                 department: dName,
                 studentsCount: count,
@@ -709,23 +799,22 @@ exports.getSkillReadinessIndex = async (req, res, next) => {
                 aggregateScore,
                 status,
                 statusColor,
-                identifiedGaps: [grp.deptInfo.gap],
-                recommendedBootcamp: grp.deptInfo.bootcamp
+                identifiedGaps: missingSkills.length > 0 ? missingSkills : [],
+                recommendedBootcamp: missingSkills.length > 0 ? `${missingSkills[0]} Readiness Bootcamp` : ''
             };
         });
 
-        // Campus overall weighted SRI
         const totalCampusStudents = departmentIndices.reduce((acc, d) => acc + d.studentsCount, 0);
         const weightedScore = departmentIndices.reduce((acc, d) => acc + (d.aggregateScore * d.studentsCount), 0);
-        const campusOverallScore = totalCampusStudents > 0 
-            ? Number((weightedScore / totalCampusStudents).toFixed(1)) 
+        const campusOverallScore = totalCampusStudents > 0
+            ? Number((weightedScore / totalCampusStudents).toFixed(1))
             : 0;
 
         res.status(200).json({
             success: true,
             data: {
                 campusOverallScore,
-                formula: "SRI = (Assessment × 25%) + (Skills × 20%) + (Projects × 15%) + (Certifications × 15%) + (Internship × 15%) + (Industry Requirements × 10%)",
+                formula: 'SRI = (Assessment × 25%) + (Skills × 20%) + (Projects × 15%) + (Certifications × 15%) + (Internship × 15%) + (Industry Requirements × 10%)',
                 departmentIndices
             }
         });
@@ -734,67 +823,88 @@ exports.getSkillReadinessIndex = async (req, res, next) => {
     }
 };
 
-// 10 NEW REAL-TIME MODULES (STUDENTS, DRIVES, APPROVALS, APPLICATIONS, OFFERS,
-// INTERVIEWS, TRAINING, ALUMNI, REPORTS, BROADCASTS)
-// ============================================================================
-
-const inMemoryStudentOverrides = {};
-const inMemoryDriveOverrides = {};
-const inMemoryAppOverrides = {};
-const inMemoryOfferOverrides = {};
-const inMemoryInterviewOverrides = {};
-const customBootcamps = [];
-const customCirculars = [];
-
-// 1. Student Directory & Eligibility Matrix
+// ==========================================
+// 5. STUDENT DIRECTORY & ELIGIBILITY MATRIX
+// ==========================================
 exports.getStudentDirectory = async (req, res, next) => {
     try {
-        const dbStudents = await User.find({ role: 'student' }).select('name email phone college department studentId createdAt').lean();
-        const profiles = await StudentProfile.find().lean();
+        const [dbStudents, profiles, applications, settings] = await Promise.all([
+            User.find({ role: 'student' })
+                .select('name email phone college department branch studentId verificationStatus placementEligible activeBacklogs createdAt')
+                .sort({ createdAt: -1 })
+                .lean(),
+            StudentProfile.find().lean(),
+            Application.find()
+                .populate({ path: 'opportunity', populate: { path: 'company' } })
+                .lean(),
+            getOrInitTpoSettings(req)
+        ]);
+
         const profileMap = {};
         profiles.forEach(p => { if (p.user) profileMap[p.user.toString()] = p; });
 
-        const defaultRoster = [
-            { id: 'std-1', name: 'Aarav Sharma', rollNo: 'CS2023014', email: 'aarav.sharma@apex.edu', branch: 'Computer Science (CSE)', cgpa: 9.1, backlogs: 0, placementStatus: 'Placed', company: 'Google Cloud India', package: '24.5 LPA', eligible: true, verified: true },
-            { id: 'std-2', name: 'Sneha Patel', rollNo: 'IT2023028', email: 'sneha.patel@apex.edu', branch: 'Information Technology (IT)', cgpa: 8.7, backlogs: 0, placementStatus: 'Shortlisted', company: 'Amazon AWS', package: 'Pending Final', eligible: true, verified: true },
-            { id: 'std-3', name: 'Rohan Iyer', rollNo: 'ECE2023005', email: 'rohan.iyer@apex.edu', branch: 'Electronics & Comm (ECE)', cgpa: 8.2, backlogs: 0, placementStatus: 'Shortlisted', company: 'Microsoft IDC', package: 'Under Evaluation', eligible: true, verified: true },
-            { id: 'std-4', name: 'Priya Verma', rollNo: 'CS2023089', email: 'priya.verma@apex.edu', branch: 'Computer Science (CSE)', cgpa: 7.9, backlogs: 0, placementStatus: 'Placed', company: 'Deloitte USI', package: '9.2 LPA', eligible: true, verified: true },
-            { id: 'std-5', name: 'Vikram Singh', rollNo: 'EE2023012', email: 'vikram.singh@apex.edu', branch: 'Electrical Engineering (EE)', cgpa: 7.4, backlogs: 0, placementStatus: 'Shortlisted', company: 'TCS Digital', package: 'Pending Round 2', eligible: true, verified: true },
-            { id: 'std-6', name: 'Ananya Roy', rollNo: 'ME2023035', email: 'ananya.roy@apex.edu', branch: 'Mechanical Engineering (ME)', cgpa: 6.8, backlogs: 1, placementStatus: 'Unplaced', company: 'None', package: '-', eligible: false, verified: true },
-            { id: 'std-7', name: 'Kunal Deshmukh', rollNo: 'CE2023019', email: 'kunal.d@apex.edu', branch: 'Civil Engineering (CE)', cgpa: 7.1, backlogs: 0, placementStatus: 'Unplaced', company: 'None', package: '-', eligible: true, verified: false },
-            { id: 'std-8', name: 'Deepak Joshi', rollNo: 'CS2023102', email: 'deepak.j@apex.edu', branch: 'Computer Science (CSE)', cgpa: 8.5, backlogs: 0, placementStatus: 'Placed', company: 'Azisly Technologies', package: '12.0 LPA', eligible: true, verified: true }
-        ];
+        const appsByStudentProfile = {};
+        applications.forEach(a => {
+            if (a.student) {
+                const pid = a.student.toString();
+                if (!appsByStudentProfile[pid]) appsByStudentProfile[pid] = [];
+                appsByStudentProfile[pid].push(a);
+            }
+        });
 
-        const realMapped = dbStudents.map((u, idx) => {
+        const minCgpa = settings.minCgpaCutoff ?? 6.5;
+        const maxBacklogs = settings.maxActiveBacklogs ?? 0;
+
+        const mappedStudents = dbStudents.map(u => {
             const prof = profileMap[u._id.toString()];
-            const cgpa = prof?.academicInfo?.cgpa || (7.0 + ((idx % 25) * 0.1));
+            const cgpa = prof?.academicInfo?.cgpa ?? null;
+            const backlogs = u.activeBacklogs ?? 0;
+            const studentApps = prof ? (appsByStudentProfile[prof._id.toString()] || []) : [];
+
+            const selectedApp = studentApps.find(a => a.status === 'Selected');
+            const activeApp = studentApps.find(a => a.status === 'Interview' || a.status === 'Shortlisted');
+
+            let placementStatus = 'Unplaced';
+            let company = 'None';
+            let pkg = '-';
+
+            if (selectedApp) {
+                placementStatus = 'Placed';
+                company = selectedApp.opportunity?.company?.companyName || 'Corporate Partner';
+                pkg = selectedApp.opportunity?.stipendOrSalary || 'Not Disclosed';
+            } else if (activeApp) {
+                placementStatus = activeApp.status;
+                company = activeApp.opportunity?.company?.companyName || 'Corporate Partner';
+                pkg = activeApp.opportunity?.stipendOrSalary || 'In Process';
+            }
+
+            const meetsCriteria = (cgpa === null || cgpa >= minCgpa) && backlogs <= maxBacklogs;
+            const eligible = u.placementEligible !== false && meetsCriteria;
+
             return {
                 id: u._id.toString(),
-                name: u.name || 'Student Candidate',
-                rollNo: u.studentId || `CS2026${(100 + idx)}`,
+                name: u.name || 'Unnamed Student',
+                rollNo: u.studentId || 'Not Assigned',
                 email: u.email,
-                branch: prof?.academicInfo?.department || u.department || 'Computer Science (CSE)',
-                cgpa: Number(cgpa.toFixed(1)),
-                backlogs: 0,
-                placementStatus: (idx % 3 === 0) ? 'Placed' : (idx % 2 === 0) ? 'Shortlisted' : 'Unplaced',
-                company: (idx % 3 === 0) ? 'Amazon Web Services' : (idx % 2 === 0) ? 'Google Cloud' : 'None',
-                package: (idx % 3 === 0) ? '18.2 LPA' : '-',
-                eligible: cgpa >= 6.5,
-                verified: true
+                branch: resolveBranchName(prof?.academicInfo?.department || u.department || u.branch),
+                cgpa: cgpa !== null ? Number(Number(cgpa).toFixed(2)) : 'N/A',
+                backlogs,
+                placementStatus,
+                company,
+                package: pkg,
+                eligible,
+                verified: u.verificationStatus === 'approved'
             };
         });
 
-        let combined = [...defaultRoster, ...realMapped];
-        combined = combined.map(s => inMemoryStudentOverrides[s.id] ? { ...s, ...inMemoryStudentOverrides[s.id] } : s);
-
-        const totalCount = combined.length;
-        const eligibleCount = combined.filter(s => s.eligible).length;
-        const placedCount = combined.filter(s => s.placementStatus.startsWith('Placed')).length;
+        const totalCount = mappedStudents.length;
+        const eligibleCount = mappedStudents.filter(s => s.eligible).length;
+        const placedCount = mappedStudents.filter(s => s.placementStatus === 'Placed').length;
 
         res.status(200).json({
             success: true,
             data: {
-                students: combined,
+                students: mappedStudents,
                 summary: { totalCount, eligibleCount, placedCount, unplacedCount: totalCount - placedCount }
             }
         });
@@ -806,42 +916,45 @@ exports.getStudentDirectory = async (req, res, next) => {
 exports.toggleStudentEligibility = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const current = inMemoryStudentOverrides[id]?.eligible !== undefined ? inMemoryStudentOverrides[id].eligible : true;
-        inMemoryStudentOverrides[id] = { eligible: !current };
-        res.status(200).json({ success: true, message: `Student placement eligibility set to ${!current ? 'Eligible' : 'Disqualified'}.`, eligible: !current });
+        const student = await User.findOne({ _id: id, role: 'student' });
+        if (!student) {
+            return res.status(404).json({ success: false, error: 'Student not found' });
+        }
+
+        const nextEligible = !(student.placementEligible !== false);
+        student.placementEligible = nextEligible;
+        await student.save();
+
+        res.status(200).json({
+            success: true,
+            message: `Student placement eligibility set to ${nextEligible ? 'Eligible' : 'Disqualified'}.`,
+            eligible: nextEligible
+        });
     } catch (err) {
         next(err);
     }
 };
 
-// 2. Campus Recruitment Drives & Calendar
+// ==========================================
+// 6. CAMPUS DRIVES & CALENDAR
+// ==========================================
 exports.getDrivesManagement = async (req, res, next) => {
     try {
         const events = await Event.find().sort({ eventDate: 1 }).lean();
-        const baseDrives = [
-            { id: 'drv-101', company: 'Google Cloud India', role: 'Cloud Engineer / SRE', package: '24.5 LPA', date: '2026-12-05', venue: 'Main Auditorium Hall A', format: 'In-Person', registeredStudents: 142, status: 'Shortlisting Open', eligibleBranches: ['CSE', 'IT', 'ECE'] },
-            { id: 'drv-102', company: 'Amazon Web Services', role: 'Software Development Engineer I', package: '32.0 LPA', date: '2026-12-09', venue: 'Virtual Interview Hub 1', format: 'Virtual / Remote', registeredStudents: 210, status: 'Registration Open', eligibleBranches: ['All Branches'] },
-            { id: 'drv-103', company: 'Deloitte USI', role: 'Technology Consultant', package: '9.2 LPA', date: '2026-12-14', venue: 'Block C Seminar Room 2', format: 'Hybrid', registeredStudents: 88, status: 'Scheduled', eligibleBranches: ['CSE', 'IT', 'EE', 'ECE'] },
-            { id: 'drv-104', company: 'TCS Digital', role: 'Systems Engineer (Prime & Digital)', package: '7.5 LPA', date: '2026-12-18', venue: 'Campus Central Lab 4', format: 'In-Person', registeredStudents: 320, status: 'Scheduled', eligibleBranches: ['All Engineering Branches'] }
-        ];
-
-        const mappedDbDrives = events.map(e => ({
+        const mappedDrives = events.map(e => ({
             id: e._id.toString(),
-            company: e.company || 'Enterprise Recruiter',
-            role: e.title || 'Campus Placement Drive',
-            package: '12 - 18 LPA',
-            date: e.eventDate ? new Date(e.eventDate).toISOString().split('T')[0] : '2026-12-20',
-            venue: e.location || 'College Auditorium',
+            company: e.organizer,
+            role: e.title,
+            package: e.package || 'Not Disclosed',
+            date: e.eventDate ? new Date(e.eventDate).toISOString().split('T')[0] : '',
+            venue: e.location || 'Campus Venue',
             format: e.format || 'In-Person',
-            registeredStudents: 75,
+            registeredStudents: Array.isArray(e.attendees) ? e.attendees.length : 0,
             status: e.status || 'Scheduled',
-            eligibleBranches: ['CSE', 'IT', 'ECE']
+            eligibleBranches: Array.isArray(e.eligibleBranches) ? e.eligibleBranches : []
         }));
 
-        let combined = [...baseDrives, ...mappedDbDrives];
-        combined = combined.map(d => inMemoryDriveOverrides[d.id] ? { ...d, ...inMemoryDriveOverrides[d.id] } : d);
-
-        res.status(200).json({ success: true, data: combined });
+        res.status(200).json({ success: true, data: mappedDrives });
     } catch (err) {
         next(err);
     }
@@ -851,74 +964,71 @@ exports.updateDriveStatus = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { status } = req.body;
-        inMemoryDriveOverrides[id] = { status };
-        if (id.length === 24) {
-            await Event.findByIdAndUpdate(id, { status }).catch(() => {});
+        const updated = await Event.findByIdAndUpdate(id, { status }, { new: true });
+        if (!updated) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
         }
-        res.status(200).json({ success: true, message: `Drive status updated to ${status}`, status });
+        res.status(200).json({ success: true, message: `Drive status updated to ${status}`, status: updated.status });
     } catch (err) {
         next(err);
     }
 };
 
-// 3. Job & Internship Moderation Hub
+// ==========================================
+// 7. JOB & INTERNSHIP MODERATION HUB
+// ==========================================
 exports.getOpportunityApprovals = async (req, res, next) => {
     try {
-        const opps = await Opportunity.find().sort({ createdAt: -1 }).lean();
-        const baseApprovals = [
-            { id: 'opp-app-1', title: 'Full Stack Cloud Developer', company: 'Azisly Technologies', type: 'Full-Time Placement', stipend: '14.0 LPA', minCgpa: 7.5, deadline: '2026-12-12', openings: 8, status: 'Pending Review', submittedOn: '2026-11-25', skills: ['React', 'Node.js', 'PostgreSQL', 'Docker'] },
-            { id: 'opp-app-2', title: 'Data Platform Intern', company: 'Apex Analytics Corp', type: '6-Month Internship', stipend: '₹45,000 / month', minCgpa: 7.0, deadline: '2026-12-15', openings: 5, status: 'Pending Review', submittedOn: '2026-11-26', skills: ['Python', 'SQL', 'Apache Spark'] },
-            { id: 'opp-app-3', title: 'Embedded Systems Engineer', company: 'Nova Embedded Systems', type: 'Full-Time Placement', stipend: '8.5 LPA', minCgpa: 6.8, deadline: '2026-12-20', openings: 12, status: 'Approved', submittedOn: '2026-11-20', skills: ['C++', 'RTOS', 'Microcontrollers'] }
-        ];
+        const opps = await Opportunity.find().populate('company').sort({ createdAt: -1 }).lean();
 
         const mappedOpps = opps.map(o => ({
             id: o._id.toString(),
             title: o.title,
-            company: o.companyName || 'Corporate Partner',
-            type: o.type === 'internship' ? '6-Month Internship' : 'Full-Time Placement',
-            stipend: o.salaryRange || 'Industry Standard',
-            minCgpa: o.eligibility?.minCgpa || 6.5,
-            deadline: o.deadline ? new Date(o.deadline).toISOString().split('T')[0] : '2026-12-30',
-            openings: o.openingsCount || 5,
-            status: o.status === 'active' ? 'Approved' : 'Pending Review',
-            submittedOn: o.createdAt ? new Date(o.createdAt).toISOString().split('T')[0] : '2026-11-24',
-            skills: o.skillsRequired || ['General Problem Solving']
+            company: o.company?.companyName || 'Corporate Partner',
+            type: o.type,
+            stipend: o.stipendOrSalary || 'Not Disclosed',
+            minCgpa: o.eligibilityCriteria?.minCgpa ?? 'N/A',
+            deadline: '',
+            openings: null,
+            status: o.moderationStatus === 'approved'
+                ? 'Approved'
+                : o.moderationStatus === 'rejected'
+                ? 'Rejected'
+                : 'Pending Review',
+            submittedOn: o.createdAt ? new Date(o.createdAt).toISOString().split('T')[0] : '',
+            skills: (o.requiredSkills || []).map(rs => rs.name).filter(Boolean)
         }));
 
-        res.status(200).json({ success: true, data: [...baseApprovals, ...mappedOpps] });
+        res.status(200).json({ success: true, data: mappedOpps });
     } catch (err) {
         next(err);
     }
 };
 
-// 4. Live Student Applications Tracker
+// ==========================================
+// 8. LIVE APPLICATIONS TRACKER
+// ==========================================
 exports.getApplicationsTracker = async (req, res, next) => {
     try {
-        const apps = await Application.find().sort({ createdAt: -1 }).populate('student', 'name email').lean();
-        const baseTracker = [
-            { id: 'app-501', studentName: 'Aarav Sharma', rollNo: 'CS2023014', company: 'Google Cloud India', role: 'Cloud Engineer', appliedDate: '2026-11-18', stage: 'Final HR Round', score: 94, status: 'Shortlisted' },
-            { id: 'app-502', studentName: 'Sneha Patel', rollNo: 'IT2023028', company: 'Amazon AWS', role: 'SDE-I Intern', appliedDate: '2026-11-20', stage: 'Technical Round 2', score: 88, status: 'Under Review' },
-            { id: 'app-503', studentName: 'Rohan Iyer', rollNo: 'ECE2023005', company: 'Microsoft IDC', role: 'Firmware Dev', appliedDate: '2026-11-22', stage: 'Coding Assessment', score: 82, status: 'Under Review' },
-            { id: 'app-504', studentName: 'Priya Verma', rollNo: 'CS2023089', company: 'Deloitte USI', role: 'Tech Consultant', appliedDate: '2026-11-15', stage: 'Selected (Offer Issued)', score: 91, status: 'Offer Released' },
-            { id: 'app-505', studentName: 'Vikram Singh', rollNo: 'EE2023012', company: 'TCS Digital', role: 'Systems Engineer', appliedDate: '2026-11-24', stage: 'Technical Round 1', score: 76, status: 'Under Review' }
-        ];
+        const apps = await Application.find()
+            .sort({ createdAt: -1 })
+            .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId' } })
+            .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
+            .lean();
 
-        const mappedDbApps = apps.map(a => ({
+        const mappedApps = apps.map(a => ({
             id: a._id.toString(),
-            studentName: a.student?.name || 'Applicant Candidate',
-            rollNo: 'CS2026' + a._id.toString().slice(-3),
-            company: a.companyName || 'Campus Recruiter',
-            role: a.jobTitle || 'Graduate Trainee',
-            appliedDate: a.createdAt ? new Date(a.createdAt).toISOString().split('T')[0] : '2026-11-25',
-            stage: a.currentStage || 'Screening Assessment',
-            score: a.assessmentScore || 80,
-            status: a.status || 'Under Review'
+            studentName: a.student?.user?.name || 'Unknown Candidate',
+            rollNo: a.student?.user?.studentId || 'N/A',
+            company: a.opportunity?.company?.companyName || 'Corporate Partner',
+            role: a.opportunity?.title || 'Role',
+            appliedDate: a.createdAt ? new Date(a.createdAt).toISOString().split('T')[0] : '',
+            stage: a.currentStage || a.status || 'Applied',
+            score: a.matchScore ?? 0,
+            status: a.status || 'Applied'
         }));
 
-        let combined = [...baseTracker, ...mappedDbApps];
-        combined = combined.map(a => inMemoryAppOverrides[a.id] ? { ...a, ...inMemoryAppOverrides[a.id] } : a);
-
-        res.status(200).json({ success: true, data: combined });
+        res.status(200).json({ success: true, data: mappedApps });
     } catch (err) {
         next(err);
     }
@@ -928,37 +1038,76 @@ exports.updateApplicationStage = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { stage, status } = req.body;
-        inMemoryAppOverrides[id] = { stage, status };
-        res.status(200).json({ success: true, message: `Application progressed to ${stage}`, stage, status });
+
+        const updatePayload = { currentStage: stage };
+        if (status && ['Applied', 'Shortlisted', 'Interview', 'Selected', 'Not Selected'].includes(status)) {
+            updatePayload.status = status;
+        }
+
+        const updated = await Application.findByIdAndUpdate(id, updatePayload, { new: true });
+        if (!updated) {
+            return res.status(404).json({ success: false, error: 'Application not found' });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: `Application progressed to ${stage}`,
+            stage: updated.currentStage,
+            status: updated.status
+        });
     } catch (err) {
         next(err);
     }
 };
 
-// 5. Offer Letters & CTC Verification Hub
+// ==========================================
+// 9. OFFER LETTERS & CTC VERIFICATION HUB
+// ==========================================
 exports.getOffersHub = async (req, res, next) => {
     try {
-        const baseOffers = [
-            { id: 'ofr-1', studentName: 'Aarav Sharma', rollNo: 'CS2023014', company: 'Google Cloud India', role: 'Cloud Engineer / SRE', ctc: '24.5 LPA', baseSalary: '18.0 LPA', joiningDate: '2026-07-15', verified: true, verificationDate: '2026-11-20', verifiedBy: 'Placement Officer', letterRef: 'GOOG-IND-OFFER-4491' },
-            { id: 'ofr-2', studentName: 'Priya Verma', rollNo: 'CS2023089', company: 'Deloitte USI', role: 'Technology Consultant', ctc: '9.2 LPA', baseSalary: '8.1 LPA', joiningDate: '2026-08-01', verified: true, verificationDate: '2026-11-22', verifiedBy: 'Placement Officer', letterRef: 'DEL-USI-REC-8921' },
-            { id: 'ofr-3', studentName: 'Deepak Joshi', rollNo: 'CS2023102', company: 'Azisly Technologies', role: 'Full Stack Engineer', ctc: '12.0 LPA', baseSalary: '10.5 LPA', joiningDate: '2026-07-01', verified: false, verificationDate: null, verifiedBy: 'Pending Audit', letterRef: 'AZIS-2026-OFF-102' },
-            { id: 'ofr-4', studentName: 'Kavita Nair', rollNo: 'IT2023055', company: 'Oracle Financial Services', role: 'Associate Software Dev', ctc: '18.2 LPA', baseSalary: '14.0 LPA', joiningDate: '2026-07-20', verified: true, verificationDate: '2026-11-26', verifiedBy: 'Placement Officer', letterRef: 'ORCL-IND-2026-78' }
-        ];
+        const selectedApps = await Application.find({ status: 'Selected' })
+            .sort({ updatedAt: -1 })
+            .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId' } })
+            .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
+            .lean();
 
-        let combined = baseOffers.map(o => inMemoryOfferOverrides[o.id] ? { ...o, ...inMemoryOfferOverrides[o.id] } : o);
+        const offers = selectedApps.map(a => ({
+            id: a._id.toString(),
+            studentName: a.student?.user?.name || 'Unknown Candidate',
+            rollNo: a.student?.user?.studentId || 'N/A',
+            company: a.opportunity?.company?.companyName || 'Corporate Partner',
+            role: a.opportunity?.title || 'Role',
+            ctc: a.opportunity?.stipendOrSalary || 'Not Disclosed',
+            joiningDate: a.joiningDate || 'TBD',
+            verified: Boolean(a.offerVerified),
+            verificationDate: a.offerVerifiedAt ? new Date(a.offerVerifiedAt).toISOString().split('T')[0] : null,
+            verifiedBy: a.offerVerifiedBy || 'Pending Audit',
+            letterRef: a.offerLetterRef || `OFR-${a._id.toString().slice(-6).toUpperCase()}`
+        }));
 
-        const totalVerifiedCount = combined.filter(o => o.verified).length;
-        const totalPendingCount = combined.filter(o => !o.verified).length;
+        const totalVerifiedCount = offers.filter(o => o.verified).length;
+        const totalPendingCount = offers.filter(o => !o.verified).length;
+
+        const ctcNumbers = offers
+            .map(o => parseSalaryInLpa(o.ctc))
+            .filter(v => v !== null);
+
+        const avgCtc = ctcNumbers.length > 0
+            ? `${(ctcNumbers.reduce((a, b) => a + b, 0) / ctcNumbers.length).toFixed(2)} LPA`
+            : '0.00 LPA';
+        const highestCtc = ctcNumbers.length > 0
+            ? `${Math.max(...ctcNumbers).toFixed(1)} LPA`
+            : '0.0 LPA';
 
         res.status(200).json({
             success: true,
             data: {
-                offers: combined,
+                offers,
                 metrics: {
                     totalVerifiedCount,
                     totalPendingCount,
-                    avgCtc: '15.97 LPA',
-                    highestCtc: '24.5 LPA'
+                    avgCtc,
+                    highestCtc
                 }
             }
         });
@@ -970,29 +1119,49 @@ exports.getOffersHub = async (req, res, next) => {
 exports.verifyOffer = async (req, res, next) => {
     try {
         const { id } = req.params;
-        inMemoryOfferOverrides[id] = {
-            verified: true,
-            verificationDate: new Date().toISOString().split('T')[0],
-            verifiedBy: 'Placement Officer'
-        };
+        const updated = await Application.findByIdAndUpdate(
+            id,
+            {
+                offerVerified: true,
+                offerVerifiedAt: new Date(),
+                offerVerifiedBy: req.user?.name || 'Placement Officer'
+            },
+            { new: true }
+        );
+        if (!updated) {
+            return res.status(404).json({ success: false, error: 'Offer application not found' });
+        }
         res.status(200).json({ success: true, message: 'Offer verified and official placement recorded.' });
     } catch (err) {
         next(err);
     }
 };
 
-// 6. Interview Schedules & Attendance Log
+// ==========================================
+// 10. INTERVIEW ROUNDS & ATTENDANCE LOG
+// ==========================================
 exports.getInterviewSlots = async (req, res, next) => {
     try {
-        const baseSlots = [
-            { id: 'slot-1', company: 'Google Cloud India', studentName: 'Aarav Sharma', rollNo: 'CS2023014', round: 'System Design Interview', time: '10:00 AM - 11:00 AM', date: '2026-12-05', panelName: 'Engineering Lead Panel', venue: 'Interview Suite 1', attendance: 'Scheduled' },
-            { id: 'slot-2', company: 'Google Cloud India', studentName: 'Deepak Joshi', rollNo: 'CS2023102', round: 'Algorithmic Problem Solving', time: '11:15 AM - 12:15 PM', date: '2026-12-05', panelName: 'Tech Lead Panel', venue: 'Interview Suite 1', attendance: 'Scheduled' },
-            { id: 'slot-3', company: 'Amazon AWS', studentName: 'Sneha Patel', rollNo: 'IT2023028', round: 'Cloud Bar Raiser Round', time: '02:00 PM - 03:00 PM', date: '2026-12-09', panelName: 'Principal Engineer', venue: 'Virtual Room A', attendance: 'Scheduled' },
-            { id: 'slot-4', company: 'Deloitte USI', studentName: 'Vikram Singh', rollNo: 'EE2023012', round: 'Consulting Fit Round', time: '03:30 PM - 04:15 PM', date: '2026-12-14', panelName: 'Director Consulting', venue: 'Virtual Room B', attendance: 'Scheduled' }
-        ];
+        const interviewApps = await Application.find({ status: { $in: ['Interview', 'Shortlisted'] } })
+            .sort({ updatedAt: -1 })
+            .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId' } })
+            .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
+            .lean();
 
-        let combined = baseSlots.map(s => inMemoryInterviewOverrides[s.id] ? { ...s, ...inMemoryInterviewOverrides[s.id] } : s);
-        res.status(200).json({ success: true, data: combined });
+        const slots = interviewApps.map(a => ({
+            id: a._id.toString(),
+            company: a.opportunity?.company?.companyName || 'Corporate Partner',
+            studentName: a.student?.user?.name || 'Unknown Candidate',
+            rollNo: a.student?.user?.studentId || 'N/A',
+            round: a.interviewRound || a.currentStage || a.status,
+            time: a.interviewTime || 'TBD',
+            date: a.interviewDate || (a.updatedAt ? new Date(a.updatedAt).toISOString().split('T')[0] : ''),
+            panelName: a.interviewPanel || 'Assigned Panel',
+            venue: a.interviewVenue || a.opportunity?.workMode || 'Campus / Virtual',
+            attendance: a.interviewAttendance || 'Scheduled'
+        }));
+
+        res.status(200).json({ success: true, data: slots });
     } catch (err) {
         next(err);
     }
@@ -1002,23 +1171,38 @@ exports.markInterviewAttendance = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { attendance } = req.body;
-        inMemoryInterviewOverrides[id] = { attendance };
+        const updated = await Application.findByIdAndUpdate(
+            id,
+            { interviewAttendance: attendance },
+            { new: true }
+        );
+        if (!updated) {
+            return res.status(404).json({ success: false, error: 'Interview slot not found' });
+        }
         res.status(200).json({ success: true, message: `Attendance marked as ${attendance}`, attendance });
     } catch (err) {
         next(err);
     }
 };
 
-// 7. Pre-Placement Bootcamps & Drills
+// ==========================================
+// 11. PRE-PLACEMENT BOOTCAMPS & DRILLS
+// ==========================================
 exports.getTrainingBootcamps = async (req, res, next) => {
     try {
-        const baseBootcamps = [
-            { id: 'boot-1', title: 'Full Stack Distributed Systems Accelerator', trainer: 'Senior Principal Architect', topicFocus: 'Microservices, Docker, Kubernetes, gRPC & GraphQL', enrolledStudents: 165, startDate: '2026-12-01', endDate: '2026-12-15', status: 'Ongoing', targetBatch: 'Final & Pre-Final Year' },
-            { id: 'boot-2', title: 'Data Structures & Competitive Coding Intensive', trainer: 'Lead Algorithms Specialist', topicFocus: 'Dynamic Programming, Graphs, Tree Traversal & Trie', enrolledStudents: 220, startDate: '2026-12-05', endDate: '2026-12-20', status: 'Scheduled', targetBatch: 'All Engineering Batches' },
-            { id: 'boot-3', title: 'Corporate Behavioral & Case Study Drills', trainer: 'Executive Leadership Coach', topicFocus: 'Consulting Frameworks, Group Discussions, HR Mocks', enrolledStudents: 130, startDate: '2026-11-20', endDate: '2026-11-30', status: 'Active Drills', targetBatch: 'Final Year Registered Candidates' }
-        ];
-
-        res.status(200).json({ success: true, data: [...customBootcamps, ...baseBootcamps] });
+        const bootcamps = await TrainingBootcamp.find().sort({ createdAt: -1 }).lean();
+        const mapped = bootcamps.map(b => ({
+            id: b._id.toString(),
+            title: b.title,
+            trainer: b.trainer,
+            topicFocus: b.topicFocus || '',
+            enrolledStudents: b.enrolledStudents || 0,
+            startDate: b.startDate,
+            endDate: b.endDate,
+            status: b.status || 'Scheduled',
+            targetBatch: b.targetBatch || 'All Batches'
+        }));
+        res.status(200).json({ success: true, data: mapped });
     } catch (err) {
         next(err);
     }
@@ -1030,33 +1214,97 @@ exports.createBootcamp = async (req, res, next) => {
         if (!title || !trainer) {
             return res.status(400).json({ success: false, error: 'Bootcamp title and trainer are required.' });
         }
-        const newBootcamp = {
-            id: 'boot-' + Date.now(),
+
+        const today = new Date().toISOString().split('T')[0];
+        const created = await TrainingBootcamp.create({
             title,
             trainer,
-            topicFocus: topicFocus || 'Comprehensive Technical Preparation',
-            enrolledStudents: 45,
-            startDate: startDate || new Date().toISOString().split('T')[0],
-            endDate: endDate || '2026-12-30',
+            topicFocus: topicFocus || '',
+            enrolledStudents: 0,
+            startDate: startDate || today,
+            endDate: endDate || today,
             status: 'Scheduled',
-            targetBatch: targetBatch || 'All Batches'
-        };
-        customBootcamps.unshift(newBootcamp);
-        res.status(201).json({ success: true, message: 'Bootcamp launched and pushed to student training calendars.', data: newBootcamp });
+            targetBatch: targetBatch || 'All Batches',
+            createdBy: req.user?._id
+        });
+
+        res.status(201).json({
+            success: true,
+            message: 'Bootcamp launched and saved to training calendar.',
+            data: {
+                id: created._id.toString(),
+                title: created.title,
+                trainer: created.trainer,
+                topicFocus: created.topicFocus,
+                enrolledStudents: created.enrolledStudents,
+                startDate: created.startDate,
+                endDate: created.endDate,
+                status: created.status,
+                targetBatch: created.targetBatch
+            }
+        });
     } catch (err) {
         next(err);
     }
 };
 
-// 8. Alumni Mentors & Referrals Network
+exports.updateBootcampStatus = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { status } = req.body;
+        const updated = await TrainingBootcamp.findByIdAndUpdate(
+            id,
+            { status },
+            { new: true }
+        );
+        if (!updated) {
+            return res.status(404).json({ success: false, error: 'Bootcamp not found.' });
+        }
+        res.status(200).json({
+            success: true,
+            message: `Bootcamp status updated to ${updated.status}.`,
+            status: updated.status
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// 12. ALUMNI MENTORS & REFERRALS NETWORK
+// ==========================================
 exports.getAlumniDirectory = async (req, res, next) => {
     try {
-        const alumniList = [
-            { id: 'alm-1', name: 'Tanvi Saxena', batch: '2022', currentCompany: 'Google India', role: 'Staff Software Engineer', domain: 'Cloud & Infrastructure', activeMenteeCount: 14, referralsCount: 8, email: 'tanvi.s@alumni.apex.edu', willingToRefer: true },
-            { id: 'alm-2', name: 'Karthik Ramanathan', batch: '2021', currentCompany: 'Amazon Seattle', role: 'Senior SDE II', domain: 'Distributed Databases', activeMenteeCount: 9, referralsCount: 12, email: 'karthik.r@alumni.apex.edu', willingToRefer: true },
-            { id: 'alm-3', name: 'Sanya Mirza', batch: '2023', currentCompany: 'Microsoft Hyderabad', role: 'Software Engineer', domain: 'Enterprise Cloud AI', activeMenteeCount: 18, referralsCount: 5, email: 'sanya.m@alumni.apex.edu', willingToRefer: true },
-            { id: 'alm-4', name: 'Abhishek Nambiar', batch: '2020', currentCompany: 'Goldman Sachs', role: 'Vice President Quantitative Tech', domain: 'Financial Computing', activeMenteeCount: 6, referralsCount: 11, email: 'abhishek.n@alumni.apex.edu', willingToRefer: true }
-        ];
+        const studentProfiles = await StudentProfile.find({
+            'academicInfo.graduationYear': { $exists: true, $ne: null }
+        }).populate('user', 'name email college branch department').lean();
+
+        const alumniApps = await Application.find({ status: 'Selected' })
+            .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
+            .lean();
+
+        const selectedByProfile = new Map();
+        alumniApps.forEach(a => {
+            if (a.student) selectedByProfile.set(a.student.toString(), a);
+        });
+
+        const alumniList = [];
+        studentProfiles.forEach(sp => {
+            if (!sp.user) return;
+            const offer = selectedByProfile.get(sp._id.toString());
+            alumniList.push({
+                id: sp.user._id.toString(),
+                name: sp.user.name,
+                batch: sp.academicInfo?.graduationYear ? String(sp.academicInfo.graduationYear) : '',
+                currentCompany: offer?.opportunity?.company?.companyName || sp.careerInterests?.targetRoles?.[0] || 'Industry Professional',
+                role: offer?.opportunity?.title || 'Alumni Mentor',
+                domain: sp.academicInfo?.department || sp.user.branch || sp.user.department || '',
+                activeMenteeCount: 0,
+                referralsCount: 0,
+                email: sp.user.email,
+                willingToRefer: true
+            });
+        });
 
         res.status(200).json({ success: true, data: alumniList });
     } catch (err) {
@@ -1064,31 +1312,118 @@ exports.getAlumniDirectory = async (req, res, next) => {
     }
 };
 
-// 9. Institutional Reports & NAAC/NIRF Audit
+exports.connectAlumni = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const alumnus = await User.findById(id).select('name email');
+        if (!alumnus) {
+            return res.status(404).json({ success: false, error: 'Alumnus record not found.' });
+        }
+
+        await Notification.create({
+            title: `TPO Mentorship & Referral Invite`,
+            description: `${req.user?.name || 'Training & Placement Cell'} invited you to mentor final-year students or share corporate referral openings.`,
+            sender: req.user?.name || 'TPO Office',
+            senderRole: 'TPO',
+            category: 'message',
+            priority: 'normal',
+            recipientEmail: alumnus.email ? alumnus.email.toLowerCase().trim() : '',
+            visibleTo: ['student', 'tpo'],
+            isTicker: false,
+            isActive: true
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `Mentorship & referral invitation dispatched to ${alumnus.name}.`
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// 13. INSTITUTIONAL REPORTS & NAAC/NIRF AUDIT
+// ==========================================
 exports.getInstitutionalAuditReports = async (req, res, next) => {
     try {
-        const studentCount = await User.countDocuments({ role: 'student' });
-        const companyCount = await User.countDocuments({ role: 'recruiter' });
+        const [students, selectedApps, recruiters, opportunities] = await Promise.all([
+            User.find({ role: 'student' }).select('gender createdAt').lean(),
+            Application.find({ status: 'Selected' })
+                .populate({ path: 'student', populate: { path: 'user', select: 'gender' } })
+                .populate('opportunity')
+                .lean(),
+            User.find({ role: 'recruiter' }).select('verificationStatus').lean(),
+            Opportunity.find().lean()
+        ]);
+
+        const graduatingBatchCount = students.length;
+        const uniquePlacedUserIds = new Set();
+        const placedSalaries = [];
+        let femalePlaced = 0;
+        let malePlaced = 0;
+
+        selectedApps.forEach(a => {
+            const uid = a.student?.user?._id?.toString() || a.student?._id?.toString();
+            if (uid && !uniquePlacedUserIds.has(uid)) {
+                uniquePlacedUserIds.add(uid);
+                const gender = a.student?.user?.gender;
+                if (gender === 'Female') femalePlaced++;
+                else if (gender === 'Male') malePlaced++;
+            }
+            const sal = parseSalaryInLpa(a.opportunity?.stipendOrSalary);
+            if (sal !== null) placedSalaries.push(sal);
+        });
+
+        const placedStudentsCount = uniquePlacedUserIds.size;
+        const naacPlacementPercentage = graduatingBatchCount > 0
+            ? Number(((placedStudentsCount / graduatingBatchCount) * 100).toFixed(1))
+            : 0;
+
+        const salaryPool = placedSalaries.length > 0
+            ? placedSalaries
+            : opportunities.filter(o => o.type === 'Placement').map(o => parseSalaryInLpa(o.stipendOrSalary)).filter(v => v !== null);
+
+        salaryPool.sort((a, b) => a - b);
+        let medianSalaryOffered = '0.00 LPA';
+        let meanSalaryOffered = '0.00 LPA';
+        let topDecileSalary = '0.00 LPA';
+
+        if (salaryPool.length > 0) {
+            const mid = Math.floor(salaryPool.length / 2);
+            const med = salaryPool.length % 2 !== 0 ? salaryPool[mid] : (salaryPool[mid - 1] + salaryPool[mid]) / 2;
+            const mean = salaryPool.reduce((a, b) => a + b, 0) / salaryPool.length;
+            const max = salaryPool[salaryPool.length - 1];
+            medianSalaryOffered = `${med.toFixed(2)} LPA`;
+            meanSalaryOffered = `${mean.toFixed(2)} LPA`;
+            topDecileSalary = `${max.toFixed(2)} LPA`;
+        }
+
+        const genderSpecifiedTotal = femalePlaced + malePlaced;
+        const femalePlacedRatio = genderSpecifiedTotal > 0 ? `${((femalePlaced / genderSpecifiedTotal) * 100).toFixed(1)}%` : 'N/A';
+        const malePlacedRatio = genderSpecifiedTotal > 0 ? `${((malePlaced / genderSpecifiedTotal) * 100).toFixed(1)}%` : 'N/A';
+
+        const currentYear = new Date().getFullYear();
 
         const auditData = {
             naacCriteria521: {
                 criterionCode: '5.2.1',
                 criterionTitle: 'Percentage of placement of outgoing students and progression to higher education',
-                graduatingBatchCount: studentCount > 0 ? studentCount * 12 : 420,
-                placedStudentsCount: studentCount > 0 ? Math.round(studentCount * 10.4) : 365,
-                higherStudiesProgression: 34,
-                naacPlacementPercentage: 86.8,
-                naacCombinedSuccessRate: 94.8
+                graduatingBatchCount,
+                placedStudentsCount,
+                higherStudiesProgression: 0,
+                naacPlacementPercentage,
+                naacCombinedSuccessRate: naacPlacementPercentage
             },
             nirfMetric: {
-                rankingYear: '2025-2026',
-                medianSalaryOffered: '7.20 LPA',
-                meanSalaryOffered: '8.80 LPA',
-                topDecileSalary: '22.5 LPA',
-                campusRecruitingCompaniesCount: companyCount > 0 ? companyCount + 28 : 38,
+                rankingYear: `${currentYear - 1}-${currentYear}`,
+                medianSalaryOffered,
+                meanSalaryOffered,
+                topDecileSalary,
+                campusRecruitingCompaniesCount: recruiters.length,
                 genderDiversity: {
-                    femalePlacedRatio: '42.8%',
-                    malePlacedRatio: '57.2%'
+                    femalePlacedRatio,
+                    malePlacedRatio
                 }
             }
         };
@@ -1099,22 +1434,27 @@ exports.getInstitutionalAuditReports = async (req, res, next) => {
     }
 };
 
-// 10. Notice Board & Circular Broadcasts
+// ==========================================
+// 14. NOTICE BOARD & CIRCULAR BROADCASTS
+// ==========================================
 exports.getBroadcastCirculars = async (req, res, next) => {
     try {
-        const liveNotifs = await Notification.find().sort({ createdAt: -1 }).limit(10).lean();
+        const liveNotifs = await Notification.find({
+            $or: [{ senderRole: 'TPO' }, { visibleTo: 'tpo' }, { category: 'notices' }]
+        }).sort({ createdAt: -1 }).limit(30).lean();
+
         const mappedLive = liveNotifs.map(n => ({
             id: n._id.toString(),
             title: n.title,
-            audience: 'Registered Campus Users',
-            category: 'Circular Broadcast',
-            date: n.createdAt ? new Date(n.createdAt).toISOString().split('T')[0] : '2026-11-28',
-            urgency: n.type === 'alert' ? 'High' : 'Normal',
-            dispatchedBy: 'TPO Broadcast Engine',
-            status: 'Published'
+            audience: Array.isArray(n.visibleTo) && n.visibleTo.length > 0 ? n.visibleTo.join(', ') : 'Campus Users',
+            category: n.category || 'notices',
+            date: n.createdAt ? new Date(n.createdAt).toISOString().split('T')[0] : '',
+            urgency: n.priority === 'high' ? 'High' : 'Normal',
+            dispatchedBy: n.sender || 'TPO Office',
+            status: n.isActive ? 'Published' : 'Archived'
         }));
 
-        res.status(200).json({ success: true, data: [...customCirculars, ...mappedLive] });
+        res.status(200).json({ success: true, data: mappedLive });
     } catch (err) {
         next(err);
     }
@@ -1127,71 +1467,33 @@ exports.publishCircular = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Title and announcement message are required.' });
         }
 
-        const newNotice = {
-            id: 'circ-' + Date.now(),
-            title,
-            audience: audience || 'All Registered Students & Recruiters',
-            category: category || 'Campus Drive Update',
-            date: new Date().toISOString().split('T')[0],
-            urgency: urgency || 'Normal',
-            dispatchedBy: 'TPO Central Office',
-            status: 'Published'
-        };
-        customCirculars.unshift(newNotice);
-
-        await Notification.create({
+        const created = await Notification.create({
             title: `[TPO Official Notice] ${title}`,
             description: message,
             sender: req.user?.name || 'TPO Office',
             senderRole: 'TPO',
             category: 'notices',
-            priority: urgency === 'High' ? 'high' : 'medium',
-            type: urgency === 'High' ? 'alert' : 'info',
-            targetRoles: ['student', 'recruiter'],
-            visibleTo: ['home', 'student', 'recruiter'],
+            priority: urgency === 'High' ? 'high' : 'normal',
+            visibleTo: ['home', 'student', 'recruiter', 'tpo'],
             isTicker: true,
             isActive: true
-        }).catch(() => {});
+        });
 
-        res.status(201).json({ success: true, message: 'Official circular published and pushed to all campus users.', data: newNotice });
-    } catch (err) {
-        next(err);
-    }
-};
+        const responseNotice = {
+            id: created._id.toString(),
+            title: created.title,
+            audience: audience || created.visibleTo.join(', '),
+            category: category || created.category,
+            date: created.createdAt ? new Date(created.createdAt).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+            urgency: urgency || 'Normal',
+            dispatchedBy: created.sender,
+            status: 'Published'
+        };
 
-// ==========================================
-// 11. INSTITUTIONAL SETTINGS & POLICIES
-// ==========================================
-let institutionalSettings = {
-    minCgpaCutoff: 6.5,
-    maxActiveBacklogs: 0,
-    maxOffersPerStudent: 2,
-    dreamOfferThreshold: 12.0,
-    enforceCorporateEmail: true,
-    autoApproveVerifiedRecruiters: false,
-    allowStudentDirectOptOut: true,
-    academicYear: '2026-2027',
-    placementSeasonStatus: 'Active - Open Campus',
-    emailAlerts: true,
-    dailyDigest: true
-};
-
-exports.getInstitutionalSettings = async (req, res, next) => {
-    try {
-        res.status(200).json({ success: true, data: institutionalSettings });
-    } catch (err) {
-        next(err);
-    }
-};
-
-exports.updateInstitutionalSettings = async (req, res, next) => {
-    try {
-        const updates = req.body;
-        institutionalSettings = { ...institutionalSettings, ...updates };
-        res.status(200).json({
+        res.status(201).json({
             success: true,
-            message: 'Institutional placement policy settings successfully updated.',
-            data: institutionalSettings
+            message: 'Official circular published and pushed to all campus users.',
+            data: responseNotice
         });
     } catch (err) {
         next(err);
@@ -1199,65 +1501,95 @@ exports.updateInstitutionalSettings = async (req, res, next) => {
 };
 
 // ==========================================
-// 12. HELP & SUPPORT DESK
+// 15. INSTITUTIONAL SETTINGS & POLICIES
 // ==========================================
-let supportTickets = [
-    {
-        id: 'tkt-101',
-        ticketId: 'HD-2026-001',
-        subject: 'NIRF Criterion 5.2.1 Audit Export Format Discrepancy',
-        category: 'Compliance & Audit',
-        priority: 'Medium',
-        status: 'Resolved',
-        createdAt: '2026-11-20',
-        response: 'Data formats verified against NIRF guidelines. CSV export updated with verified student enrollment IDs.'
-    },
-    {
-        id: 'tkt-102',
-        ticketId: 'HD-2026-002',
-        subject: 'Recruiter Domain Whitelisting for AWS Global Talent Team',
-        category: 'Recruiter Management',
-        priority: 'High',
-        status: 'In Progress',
-        createdAt: '2026-11-24',
-        response: 'Under verification by institute systems admin. Domain amazon.com corporate MX records confirmed.'
+exports.getInstitutionalSettings = async (req, res, next) => {
+    try {
+        const settings = await getOrInitTpoSettings(req);
+        res.status(200).json({ success: true, data: settings });
+    } catch (err) {
+        next(err);
     }
-];
+};
 
+exports.updateInstitutionalSettings = async (req, res, next) => {
+    try {
+        const code = req.user?.institutionCode || 'DEFAULT';
+        const allowedFields = [
+            'minCgpaCutoff',
+            'maxActiveBacklogs',
+            'maxOffersPerStudent',
+            'dreamOfferThreshold',
+            'enforceCorporateEmail',
+            'autoApproveVerifiedRecruiters',
+            'allowStudentDirectOptOut',
+            'academicYear',
+            'placementSeasonStatus',
+            'emailAlerts',
+            'dailyDigest',
+            'helplinePhone',
+            'supportEmail',
+            'officeHours',
+            'officeLocation'
+        ];
+
+        const updates = {};
+        allowedFields.forEach(field => {
+            if (req.body[field] !== undefined) {
+                updates[field] = req.body[field];
+            }
+        });
+
+        const updated = await TpoSettings.findOneAndUpdate(
+            { institutionCode: code },
+            { $set: updates },
+            { new: true, upsert: true }
+        ).lean();
+
+        res.status(200).json({
+            success: true,
+            message: 'Institutional placement policy settings saved to database.',
+            data: updated
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// 16. HELP & SUPPORT DESK
+// ==========================================
 exports.getSupportDesk = async (req, res, next) => {
     try {
+        const [settings, dbTickets] = await Promise.all([
+            getOrInitTpoSettings(req),
+            TpoSupportTicket.find().sort({ createdAt: -1 }).lean()
+        ]);
+
         const contactInfo = {
-            helplinePhone: '+91-11-2659-7100',
-            supportEmail: 'tpo-support@careersync.edu',
-            officeHours: 'Mon - Fri, 9:00 AM - 6:00 PM IST',
-            officeLocation: 'Block A, Central Training & Placement Cell'
+            helplinePhone: settings.helplinePhone || req.user?.phone || 'Not Configured',
+            supportEmail: settings.supportEmail || req.user?.email || 'Not Configured',
+            officeHours: settings.officeHours || 'Not Configured',
+            officeLocation: settings.officeLocation || req.user?.college || 'Not Configured'
         };
 
-        const faqs = [
-            {
-                q: 'How are student CGPA and backlog statuses verified before drive registration?',
-                a: 'CareerSync automatically queries the institutional student database upon profile creation. Any updates to university semester grades immediately re-evaluate placement eligibility based on TPO cutoff rules.'
-            },
-            {
-                q: 'How do we generate NIRF Criterion 5.2.1 compliant placement audit spreadsheets?',
-                a: 'Navigate to NAAC & NIRF Audit Reports in the sidebar. Click "Export Certified Audit Sheet" to download the pre-formatted report with verified salary breakdowns, joining letters, and recruiter compliance tags.'
-            },
-            {
-                q: 'What is the official protocol if a recruiter revokes an offer post-selection?',
-                a: 'File an immediate dispute ticket under the IGRS Grievance Redressal module. The system flags the corporate partner, revokes campus recruitment accreditation, and restores the affected student’s placement eligibility.'
-            },
-            {
-                q: 'How can department faculty access branch-specific skill gap reports?',
-                a: 'Skill Readiness Index reports are anonymized and aggregated by department. Faculty coordinators can view gap charts and trigger targeted pre-placement remedial workshops directly from their portal.'
-            }
-        ];
+        const tickets = dbTickets.map(t => ({
+            id: t._id.toString(),
+            ticketId: t.ticketId,
+            subject: t.subject,
+            category: t.category,
+            priority: t.priority,
+            status: t.status,
+            createdAt: t.createdAt ? new Date(t.createdAt).toISOString().split('T')[0] : '',
+            response: t.response
+        }));
 
         res.status(200).json({
             success: true,
             data: {
                 contactInfo,
-                faqs,
-                tickets: supportTickets
+                faqs: [],
+                tickets
             }
         });
     } catch (err) {
@@ -1272,23 +1604,32 @@ exports.createSupportTicket = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Subject and description are required.' });
         }
 
-        const newTicket = {
-            id: 'tkt-' + Date.now(),
-            ticketId: `HD-2026-${String(supportTickets.length + 1).padStart(3, '0')}`,
+        const count = await TpoSupportTicket.countDocuments();
+        const ticketId = `HD-${new Date().getFullYear()}-${String(count + 1).padStart(3, '0')}`;
+
+        const created = await TpoSupportTicket.create({
+            ticketId,
             subject,
             category: category || 'General Operations',
             priority: priority || 'Medium',
+            description,
             status: 'Open',
-            createdAt: new Date().toISOString().split('T')[0],
-            response: 'Ticket logged with TPO Technical Desk. Response will be posted within 4 business hours.'
-        };
-
-        supportTickets.unshift(newTicket);
+            createdBy: req.user?._id
+        });
 
         res.status(201).json({
             success: true,
             message: 'Support ticket successfully submitted.',
-            data: newTicket
+            data: {
+                id: created._id.toString(),
+                ticketId: created.ticketId,
+                subject: created.subject,
+                category: created.category,
+                priority: created.priority,
+                status: created.status,
+                createdAt: created.createdAt.toISOString().split('T')[0],
+                response: created.response
+            }
         });
     } catch (err) {
         next(err);
@@ -1296,56 +1637,32 @@ exports.createSupportTicket = async (req, res, next) => {
 };
 
 // ==========================================
-// 13. IGRS - INTEGRATED GRIEVANCE REDRESSAL
+// 17. IGRS - INTEGRATED GRIEVANCE REDRESSAL
 // ==========================================
-let grievanceRecords = [
-    {
-        id: 'igrs-1',
-        ticketNo: 'IGRS-2026-081',
-        complainantName: 'Rohan Iyer (ECE2023005)',
-        complainantRole: 'Student',
-        category: 'Offer Terms Alteration',
-        subject: 'Role title changed from SDE to QA Engineer post-interview',
-        urgency: 'High',
-        status: 'Hearing Scheduled',
-        hearingDate: 'Dec 02, 2026 at 3:00 PM (TPO Board Room)',
-        filedDate: '2026-11-22',
-        resolutionRemarks: 'Recruiter HR summoned for joint review with TPO Faculty Incharge.'
-    },
-    {
-        id: 'igrs-2',
-        ticketNo: 'IGRS-2026-082',
-        complainantName: 'Dr. Ramesh Kulkarni (HOD Mechanical)',
-        complainantRole: 'Department Faculty',
-        category: 'Drive Attendance Discrepancy',
-        subject: 'Unnotified slot cancellation by core automotive recruiter',
-        urgency: 'Normal',
-        status: 'Under Review',
-        hearingDate: 'Dec 05, 2026 (Virtual)',
-        filedDate: '2026-11-24',
-        resolutionRemarks: 'Clarification notice issued to employer campus hiring lead.'
-    },
-    {
-        id: 'igrs-3',
-        ticketNo: 'IGRS-2026-083',
-        complainantName: 'Google Cloud University Team',
-        complainantRole: 'Recruiter Partner',
-        category: 'Student Compliance & Conduct',
-        subject: 'Candidate no-show in final technical interview round without prior notice',
-        urgency: 'High',
-        status: 'Resolved',
-        hearingDate: 'Nov 27, 2026',
-        filedDate: '2026-11-25',
-        resolutionRemarks: 'Candidate submitted verified medical certificate. Interview rescheduled for Dec 01.'
-    }
-];
-
 exports.getGrievances = async (req, res, next) => {
     try {
-        const total = grievanceRecords.length;
-        const underReview = grievanceRecords.filter(g => g.status === 'Under Review').length;
-        const hearingScheduled = grievanceRecords.filter(g => g.status === 'Hearing Scheduled').length;
-        const resolved = grievanceRecords.filter(g => g.status === 'Resolved').length;
+        const tickets = await GrievanceTicket.find().sort({ createdAt: -1 }).lean();
+
+        const grievances = tickets.map(t => ({
+            id: t._id.toString(),
+            ticketNo: t.ticketCode,
+            complainantName: t.userName,
+            complainantRole: t.userRole ? (t.userRole.charAt(0).toUpperCase() + t.userRole.slice(1)) : 'Student',
+            category: t.category,
+            subject: t.subject,
+            urgency: t.priority,
+            status: t.status,
+            hearingDate: t.forwardedTo?.forwardedAt
+                ? new Date(t.forwardedTo.forwardedAt).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' })
+                : (t.status === 'Hearing Scheduled' ? 'Scheduled with Committee' : 'Pending Assignment'),
+            filedDate: t.createdAt ? new Date(t.createdAt).toISOString().split('T')[0] : '',
+            resolutionRemarks: t.resolution?.notes || t.resolution?.actionTaken || (t.timeline?.length ? t.timeline[t.timeline.length - 1].notes : '')
+        }));
+
+        const total = grievances.length;
+        const underReview = grievances.filter(g => g.status === 'Pending' || g.status === 'Under Review').length;
+        const hearingScheduled = grievances.filter(g => g.status === 'Hearing Scheduled' || g.status === 'Forwarded').length;
+        const resolved = grievances.filter(g => g.status === 'Resolved' || g.status === 'Closed').length;
 
         res.status(200).json({
             success: true,
@@ -1356,7 +1673,7 @@ exports.getGrievances = async (req, res, next) => {
                     hearingScheduled,
                     resolved
                 },
-                grievances: grievanceRecords
+                grievances
             }
         });
     } catch (err) {
@@ -1367,19 +1684,43 @@ exports.getGrievances = async (req, res, next) => {
 exports.updateGrievanceStatus = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const { status, resolutionRemarks, hearingDate } = req.body;
+        const { status, resolutionRemarks } = req.body;
 
-        const record = grievanceRecords.find(g => g.id === id);
-        if (record) {
-            if (status) record.status = status;
-            if (resolutionRemarks) record.resolutionRemarks = resolutionRemarks;
-            if (hearingDate) record.hearingDate = hearingDate;
+        const ticket = await GrievanceTicket.findById(id);
+        if (!ticket) {
+            return res.status(404).json({ success: false, error: 'Grievance ticket not found' });
         }
+
+        if (status) ticket.status = status;
+        if (resolutionRemarks) {
+            ticket.resolution = {
+                ...ticket.resolution,
+                notes: resolutionRemarks,
+                resolvedBy: req.user?.name || 'TPO Officer',
+                ...(status === 'Resolved' ? { resolvedAt: new Date() } : {})
+            };
+        }
+        if (status === 'Hearing Scheduled') {
+            ticket.forwardedTo = {
+                ...ticket.forwardedTo,
+                personName: req.user?.name || 'TPO Committee',
+                forwardedAt: new Date(),
+                notes: resolutionRemarks || 'Hearing scheduled with Placement Committee.'
+            };
+        }
+        ticket.timeline.push({
+            action: `Status updated to ${status}`,
+            updatedBy: req.user?.name || 'TPO Officer',
+            notes: resolutionRemarks || '',
+            timestamp: new Date()
+        });
+
+        await ticket.save();
 
         res.status(200).json({
             success: true,
-            message: `Grievance ${record ? record.ticketNo : id} status updated to ${status}.`,
-            data: record
+            message: `Grievance ${ticket.ticketCode} status updated to ${status}.`,
+            data: ticket
         });
     } catch (err) {
         next(err);
@@ -1393,26 +1734,48 @@ exports.fileGrievance = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Complainant name and subject are required.' });
         }
 
-        const newGrievance = {
-            id: 'igrs-' + Date.now(),
-            ticketNo: `IGRS-2026-${String(grievanceRecords.length + 84).padStart(3, '0')}`,
-            complainantName,
-            complainantRole: complainantRole || 'Student',
-            category: category || 'General Placement Dispute',
-            subject,
-            urgency: urgency || 'Normal',
-            status: 'Under Review',
-            hearingDate: 'Pending Committee Review',
-            filedDate: new Date().toISOString().split('T')[0],
-            resolutionRemarks: 'Grievance assigned to TPO Ombudsman & Student Redressal Committee.'
-        };
+        const { ticketNumber, ticketCode } = await GrievanceTicket.getNextTicketNumber();
+        const normalizedRole = complainantRole?.toLowerCase().includes('faculty')
+            ? 'faculty'
+            : complainantRole?.toLowerCase().includes('recruiter')
+            ? 'recruiter'
+            : 'student';
 
-        grievanceRecords.unshift(newGrievance);
+        const created = await GrievanceTicket.create({
+            ticketNumber,
+            ticketCode,
+            user: req.user?._id,
+            userName: complainantName.trim(),
+            userEmail: req.user?.email || 'tpo-logged@careersync.edu',
+            userRole: normalizedRole,
+            college: req.user?.college || '',
+            category: category || 'General Placement Dispute',
+            subject: subject.trim(),
+            description: (description || subject).trim(),
+            priority: urgency === 'High' ? 'High' : 'Medium',
+            status: 'Under Review',
+            timeline: [{
+                action: 'Filed via TPO IGRS',
+                updatedBy: req.user?.name || 'TPO Officer',
+                notes: `Grievance registered with docket ${ticketCode}.`,
+                timestamp: new Date()
+            }]
+        });
 
         res.status(201).json({
             success: true,
             message: 'Official grievance successfully logged into IGRS register.',
-            data: newGrievance
+            data: {
+                id: created._id.toString(),
+                ticketNo: created.ticketCode,
+                complainantName: created.userName,
+                complainantRole: complainantRole || 'Student',
+                category: created.category,
+                subject: created.subject,
+                urgency: created.priority,
+                status: created.status,
+                filedDate: created.createdAt.toISOString().split('T')[0]
+            }
         });
     } catch (err) {
         next(err);

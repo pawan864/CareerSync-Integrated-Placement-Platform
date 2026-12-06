@@ -51,6 +51,19 @@ const UserSchema = new mongoose.Schema({
     registrationInfo: String,
     tpoId: String,
     institutionCode: String,
+    placementEligible: {
+        type: Boolean,
+        default: true
+    },
+    activeBacklogs: {
+        type: Number,
+        default: 0
+    },
+    gender: {
+        type: String,
+        enum: ['Male', 'Female', 'Other', 'Unspecified'],
+        default: 'Unspecified'
+    },
     role: {
         type: String,
         enum: ['student', 'faculty', 'recruiter', 'admin', 'tpo'],

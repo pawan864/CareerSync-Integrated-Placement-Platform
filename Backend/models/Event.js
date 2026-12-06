@@ -47,9 +47,17 @@ const EventSchema = new mongoose.Schema({
         type: String,
         default: ''
     },
+    package: {
+        type: String,
+        default: ''
+    },
+    eligibleBranches: {
+        type: [String],
+        default: []
+    },
     status: {
         type: String,
-        enum: ['Upcoming', 'Ongoing', 'Completed'],
+        enum: ['Upcoming', 'Scheduled', 'Registration Open', 'Shortlisting Open', 'Ongoing', 'Completed'],
         default: 'Upcoming'
     }
 }, { timestamps: true });

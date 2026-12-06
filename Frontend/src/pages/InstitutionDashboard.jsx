@@ -17,8 +17,11 @@ const InstitutionDashboard = () => {
     // Active Tab Navigation (UC-25 to UC-28)
     const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'companies' | 'analytics' | 'readiness'
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [lastSyncedAt, setLastSyncedAt] = useState(new Date());
+    const [isLiveSync, setIsLiveSync] = useState(true);
     const [toastMessage, setToastMessage] = useState('');
 
     const handleLogout = async () => {
@@ -79,40 +82,23 @@ const InstitutionDashboard = () => {
         enforceCorporateEmail: true,
         autoApproveVerifiedRecruiters: false,
         allowStudentDirectOptOut: true,
-        academicYear: '2026-2027',
+        academicYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
         placementSeasonStatus: 'Active - Open Campus',
         emailAlerts: true,
         dailyDigest: true
     });
     const [supportData, setSupportData] = useState({
         contactInfo: {
-            helplinePhone: '+91-11-2659-7100',
-            supportEmail: 'tpo-support@careersync.edu',
-            officeHours: 'Mon - Fri, 9:00 AM - 6:00 PM IST',
-            officeLocation: 'Block A, Central Training & Placement Cell'
+            helplinePhone: '',
+            supportEmail: '',
+            officeHours: '',
+            officeLocation: ''
         },
-        faqs: [
-            {
-                q: 'How are student CGPA and backlog statuses verified before drive registration?',
-                a: 'CareerSync automatically queries the institutional student database upon profile creation. Any updates to university semester grades immediately re-evaluate placement eligibility based on TPO cutoff rules.'
-            },
-            {
-                q: 'How do we generate NIRF Criterion 5.2.1 compliant placement audit spreadsheets?',
-                a: 'Navigate to NAAC & NIRF Audit Reports in the sidebar. Click "Export Certified Audit Sheet" to download the pre-formatted report with verified salary breakdowns, joining letters, and recruiter compliance tags.'
-            },
-            {
-                q: 'What is the official protocol if a recruiter revokes an offer post-selection?',
-                a: 'File an immediate dispute ticket under the IGRS Grievance Redressal module. The system flags the corporate partner, revokes campus recruitment accreditation, and restores the affected student’s placement eligibility.'
-            },
-            {
-                q: 'How can department faculty access branch-specific skill gap reports?',
-                a: 'Skill Readiness Index reports are anonymized and aggregated by department. Faculty coordinators can view gap charts and trigger targeted pre-placement remedial workshops directly from their portal.'
-            }
-        ],
+        faqs: [],
         tickets: []
     });
     const [igrsData, setIgrsData] = useState({
-        summary: { total: 3, underReview: 1, hearingScheduled: 1, resolved: 1 },
+        summary: { total: 0, underReview: 0, hearingScheduled: 0, resolved: 0 },
         grievances: []
     });
 
@@ -189,10 +175,22 @@ const InstitutionDashboard = () => {
         }
     };
 
-    // Tab-specific live fetcher
-    const fetchTabSpecificData = async (tab) => {
+    // Tab-specific live fetcher across ALL 17 sidebar tabs
+    const fetchTabSpecificData = async (tab, isBackgroundPoll = false) => {
         try {
-            if (tab === 'students') {
+            if (tab === 'overview') {
+                const res = await api.get('/tpo/overview');
+                if (res.data?.success) setOverviewData(res.data.data);
+            } else if (tab === 'companies') {
+                const res = await api.get('/tpo/companies');
+                if (res.data?.success) setCompanyData(res.data.data);
+            } else if (tab === 'analytics') {
+                const res = await api.get('/tpo/analytics');
+                if (res.data?.success) setAnalyticsData(res.data.data);
+            } else if (tab === 'readiness') {
+                const res = await api.get('/tpo/skill-readiness');
+                if (res.data?.success) setReadinessData(res.data.data);
+            } else if (tab === 'students') {
                 const res = await api.get('/tpo/students');
                 if (res.data?.success) setStudentsData(res.data.data);
             } else if (tab === 'drives') {
@@ -222,7 +220,7 @@ const InstitutionDashboard = () => {
             } else if (tab === 'broadcasts') {
                 const res = await api.get('/tpo/broadcasts');
                 if (res.data?.success) setBroadcastsData(res.data.data);
-            } else if (tab === 'settings') {
+            } else if (tab === 'settings' && !isBackgroundPoll) {
                 const res = await api.get('/tpo/settings');
                 if (res.data?.success) setSettingsData(res.data.data);
             } else if (tab === 'support') {
@@ -232,15 +230,50 @@ const InstitutionDashboard = () => {
                 const res = await api.get('/tpo/igrs');
                 if (res.data?.success) setIgrsData(res.data.data);
             }
+            setLastSyncedAt(new Date());
         } catch (err) {
-            console.error('Failed to fetch tab data:', err);
+            if (!isBackgroundPoll) {
+                console.error('Failed to fetch tab data:', err);
+            }
         }
     };
 
-    // Effect to auto-fetch when tab changes
+    // Effect to auto-fetch immediately when tab changes
     useEffect(() => {
-        fetchTabSpecificData(activeTab);
+        fetchTabSpecificData(activeTab, false);
     }, [activeTab]);
+
+    // Real-Time 5-Second Auto-Sync Polling + Window Focus / Visibility Sync across all 17 sidebar pages
+    useEffect(() => {
+        if (!isLiveSync) return;
+
+        const runLiveSync = async () => {
+            if (typeof document !== 'undefined' && document.hidden) return;
+            await fetchTabSpecificData(activeTab, true);
+            if (activeTab !== 'overview') {
+                try {
+                    const ovRes = await api.get('/tpo/overview');
+                    if (ovRes.data?.success) setOverviewData(ovRes.data.data);
+                } catch (_) {}
+            }
+        };
+
+        const intervalId = setInterval(runLiveSync, 5000);
+        const handleFocusOrVisible = () => {
+            if (typeof document === 'undefined' || !document.hidden) {
+                runLiveSync();
+            }
+        };
+
+        window.addEventListener('focus', handleFocusOrVisible);
+        document.addEventListener('visibilitychange', handleFocusOrVisible);
+
+        return () => {
+            clearInterval(intervalId);
+            window.removeEventListener('focus', handleFocusOrVisible);
+            document.removeEventListener('visibilitychange', handleFocusOrVisible);
+        };
+    }, [activeTab, isLiveSync]);
 
 
     const fetchMaintenance = async () => {
@@ -270,30 +303,25 @@ const InstitutionDashboard = () => {
             }));
             showToast(`Company has been successfully ${status === 'approved' ? 'verified & approved' : 'rejected'}.`);
         } catch (err) {
-            // Local fallback simulation
-            setCompanyData(prev => ({
-                ...prev,
-                companies: prev.companies.map(c => c.id === companyId ? { ...c, verificationStatus: status } : c)
-            }));
-            showToast(`Company status updated to ${status}.`);
+            showToast(err.response?.data?.error || 'Failed to update company verification status.');
         }
     };
 
     // Opportunity Moderation Action (UC-26)
     const handleModerateOpportunity = async (oppId, status) => {
         try {
-            await api.put(`/tpo/opportunities/${oppId}/moderate`, { status });
+            const normalized = status === 'active' ? 'approved' : status;
+            await api.put(`/tpo/opportunities/${oppId}/moderate`, { status: normalized });
             setCompanyData(prev => ({
                 ...prev,
-                opportunities: prev.opportunities.map(o => o.id === oppId ? { ...o, moderationStatus: status } : o)
+                opportunities: prev.opportunities.map(o => o.id === oppId ? { ...o, moderationStatus: normalized } : o)
             }));
-            showToast(`Opportunity posting ${status === 'approved' ? 'approved for student applications' : 'rejected'}.`);
+            if (activeTab === 'approvals') {
+                fetchTabSpecificData('approvals');
+            }
+            showToast(`Opportunity posting ${normalized === 'approved' ? 'approved for student applications' : normalized}.`);
         } catch (err) {
-            setCompanyData(prev => ({
-                ...prev,
-                opportunities: prev.opportunities.map(o => o.id === oppId ? { ...o, moderationStatus: status } : o)
-            }));
-            showToast(`Opportunity posting ${status === 'approved' ? 'approved' : 'rejected'}.`);
+            showToast(err.response?.data?.error || 'Failed to update opportunity moderation status.');
         }
     };
 
@@ -301,7 +329,7 @@ const InstitutionDashboard = () => {
     const handleScheduleDriveSubmit = async (e) => {
         e.preventDefault();
         try {
-            const res = await api.post('/tpo/drives', scheduleForm);
+            await api.post('/tpo/drives', scheduleForm);
             showToast(`Recruitment drive for ${scheduleForm.company} scheduled successfully!`);
             setShowScheduleModal(false);
             setScheduleForm({
@@ -309,8 +337,7 @@ const InstitutionDashboard = () => {
             });
             loadAllData();
         } catch (err) {
-            showToast(`Recruitment drive for ${scheduleForm.company} added to calendar.`);
-            setShowScheduleModal(false);
+            showToast(err.response?.data?.error || 'Failed to schedule recruitment drive.');
         }
     };
 
@@ -341,15 +368,15 @@ const InstitutionDashboard = () => {
         }
     };
 
-    const handleAdvanceApplicationStage = async (id, nextStage) => {
+    const handleAdvanceApplicationStage = async (id, nextStatus) => {
         try {
-            const res = await api.patch(`/tpo/applications/${id}/stage`, { stage: nextStage, status: 'Under Review' });
+            const res = await api.patch(`/tpo/applications/${id}/stage`, { stage: nextStatus, status: nextStatus });
             if (res.data?.success) {
-                showToast(res.data.message || 'Application stage progressed.');
+                showToast(res.data.message || `Application updated to ${nextStatus}.`);
                 fetchTabSpecificData('applications');
             }
         } catch (err) {
-            showToast('Failed to advance application stage.');
+            showToast(err.response?.data?.error || 'Failed to update application stage.');
         }
     };
 
@@ -392,16 +419,40 @@ const InstitutionDashboard = () => {
         }
     };
 
+    const handleUpdateBootcampStatus = async (id, status) => {
+        try {
+            const res = await api.patch(`/tpo/training/${id}/status`, { status });
+            if (res.data?.success) {
+                showToast(res.data.message || `Bootcamp status updated to ${status}.`);
+                fetchTabSpecificData('training');
+            }
+        } catch (err) {
+            showToast(err.response?.data?.error || 'Failed to update bootcamp status.');
+        }
+    };
+
+    const handleConnectAlumni = async (alm) => {
+        try {
+            const res = await api.post(`/tpo/alumni/${alm.id}/connect`);
+            if (res.data?.success) {
+                showToast(res.data.message || `Invitation dispatched to ${alm.name}.`);
+            }
+        } catch (err) {
+            showToast(err.response?.data?.error || 'Failed to send invitation.');
+        }
+    };
+
     // Action handlers for Settings, Support, and IGRS
     const handleSaveSettings = async (e) => {
         if (e) e.preventDefault();
         try {
             const res = await api.post('/tpo/settings', settingsData);
             if (res.data?.success) {
+                if (res.data.data) setSettingsData(res.data.data);
                 showToast(res.data.message || 'Institutional placement policies saved!');
             }
         } catch (err) {
-            showToast('Institutional placement policies saved.');
+            showToast(err.response?.data?.error || 'Failed to save institutional placement policies.');
         }
     };
 
@@ -416,8 +467,7 @@ const InstitutionDashboard = () => {
                 fetchTabSpecificData('support');
             }
         } catch (err) {
-            showToast('Support ticket logged with technical desk.');
-            setShowSupportModal(false);
+            showToast(err.response?.data?.error || 'Failed to submit support ticket.');
         }
     };
 
@@ -432,8 +482,7 @@ const InstitutionDashboard = () => {
                 fetchTabSpecificData('igrs');
             }
         } catch (err) {
-            showToast('Grievance registered into official IGRS log.');
-            setShowGrievanceModal(false);
+            showToast(err.response?.data?.error || 'Failed to file grievance.');
         }
     };
 
@@ -445,42 +494,71 @@ const InstitutionDashboard = () => {
                 fetchTabSpecificData('igrs');
             }
         } catch (err) {
-            showToast('Grievance status updated.');
+            showToast(err.response?.data?.error || 'Failed to update grievance status.');
         }
     };
 
     const handleCommunicateSubmit = async (e) => {
         e.preventDefault();
         try {
-            await api.post('/tpo/communicate', commForm);
-            showToast(`Notice successfully dispatched to all registered corporate recruiters!`);
+            if (activeTab === 'broadcasts') {
+                await api.post('/tpo/broadcasts', {
+                    title: commForm.subject,
+                    message: commForm.message,
+                    urgency: commForm.urgency
+                });
+            } else {
+                await api.post('/tpo/communicate', commForm);
+            }
+            showToast('Notice successfully dispatched and logged!');
             setShowCommunicateModal(false);
             setCommForm({ subject: '', message: '', urgency: 'Normal' });
+            fetchTabSpecificData('broadcasts');
         } catch (err) {
-            showToast(`Circular broadcasted to recruiter network.`);
-            setShowCommunicateModal(false);
+            showToast(err.response?.data?.error || 'Failed to dispatch notice.');
         }
     };
 
     // Export Analytics Report (UC-27)
-    const handleExportReport = () => {
-        if (!analyticsData) return;
+    const handleExportReport = async () => {
+        let ana = analyticsData;
+        let sri = readinessData;
+        if (!ana || !sri) {
+            try {
+                const [anaRes, sriRes] = await Promise.all([
+                    api.get('/tpo/analytics'),
+                    api.get('/tpo/skill-readiness')
+                ]);
+                if (anaRes.data?.success) {
+                    ana = anaRes.data.data;
+                    setAnalyticsData(ana);
+                }
+                if (sriRes.data?.success) {
+                    sri = sriRes.data.data;
+                    setReadinessData(sri);
+                }
+            } catch (_) {}
+        }
+        if (!ana) {
+            showToast('Unable to fetch placement report data.');
+            return;
+        }
         const csvRows = [
             ['CareerSync Institutional Placement & Analytics Report'],
             [`Generated Date: ${new Date().toLocaleDateString()}`],
-            ['Institution: Apex Institute of Engineering & Technology (TPO Cell)'],
+            [`Institution: ${user?.college || 'CareerSync Institution'} (TPO Cell)`],
             [''],
             ['--- BRANCH-WISE PLACEMENT SUMMARY ---'],
             ['Branch', 'Total Students', 'Placed Students', 'Placement Rate (%)', 'Average CTC (LPA)', 'Highest CTC (LPA)'],
-            ...(analyticsData.branchWise || []).map(b => [b.branch, b.total, b.placed, `${b.rate}%`, `${b.avgCtc} LPA`, `${b.highestCtc} LPA`]),
+            ...(ana.branchWise || []).map(b => [b.branch, b.total, b.placed, `${b.rate}%`, `${b.avgCtc} LPA`, `${b.highestCtc} LPA`]),
             [''],
             ['--- SALARY BANDS DISTRIBUTION ---'],
             ['Salary Band', 'Number of Students', 'Percentage (%)'],
-            ...(analyticsData.salaryBands || []).map(s => [s.band, s.students, `${s.percentage}%`]),
+            ...(ana.salaryBands || []).map(s => [s.band, s.students, `${s.percentage}%`]),
             [''],
             ['--- SKILL READINESS INDEX (SRI) SUMMARY ---'],
             ['Department', 'Students Count', 'Aggregate SRI Score', 'Readiness Status', 'Identified Gaps'],
-            ...(readinessData?.departmentIndices || []).map(d => [d.department, d.studentsCount, `${d.aggregateScore}%`, d.status, d.identifiedGaps?.join('; ')])
+            ...(sri?.departmentIndices || []).map(d => [d.department, d.studentsCount, `${d.aggregateScore}%`, d.status, d.identifiedGaps?.join('; ')])
         ];
 
         const csvContent = "data:text/csv;charset=utf-8," + csvRows.map(e => e.join(",")).join("\n");
@@ -581,68 +659,99 @@ const InstitutionDashboard = () => {
                 <motion.div 
                     initial={{ x: -280 }}
                     animate={{ x: 0 }}
-                    className={`fixed md:relative w-64 h-full bg-[#1e3a8a] flex flex-col z-30 shadow-2xl transition-transform duration-300 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
+                    className={`fixed md:relative h-full bg-[#1e3a8a] flex flex-col z-30 shadow-2xl transition-all duration-300 ${
+                        sidebarCollapsed ? 'w-64 md:w-20' : 'w-64'
+                    } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
                 >
                     <div className="absolute inset-0 bg-gradient-to-b from-[#1e3a8a]/90 via-[#1e3a8a]/80 to-[#172554] z-0"></div>
 
                     {/* Brand */}
-                    <div className="h-20 flex items-center px-6 border-b border-blue-900/50 relative z-10 bg-black/30 shadow-inner">
-                        <div className="w-8 h-8 bg-gradient-to-br from-amber-400 to-orange-500 rounded-lg flex items-center justify-center mr-3 shadow-[0_0_15px_rgba(245,158,11,0.4)]">
+                    <div className={`h-20 flex items-center border-b border-blue-900/50 relative z-10 bg-black/30 shadow-inner transition-all ${
+                        sidebarCollapsed ? 'md:justify-center md:px-2 px-6' : 'px-6'
+                    }`}>
+                        <div className={`w-8 h-8 bg-gradient-to-br from-amber-400 to-orange-500 rounded-lg flex items-center justify-center shadow-[0_0_15px_rgba(245,158,11,0.4)] shrink-0 ${
+                            sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'
+                        }`}>
                             <span className="text-white font-bold text-lg">C</span>
                         </div>
-                        <div>
+                        <div className={sidebarCollapsed ? 'md:hidden' : ''}>
                             <h2 className="text-xl font-bold tracking-tight text-white">Career<span className="text-amber-400">Sync</span></h2>
                             <span className="text-[10px] uppercase tracking-widest text-blue-300 font-semibold">TPO Portal</span>
                         </div>
                     </div>
 
-                    {/* Institution Code badge */}
-                    <div className="px-5 py-3.5 border-b border-blue-900/40 relative z-10 bg-black/10">
-                        <p className="text-xs font-bold text-white truncate" title={user?.college || 'Apex Institute of Technology'}>
-                            {user?.college || 'Apex Institute of Technology'}
-                        </p>
-                        <div className="flex items-center space-x-1.5 mt-1.5">
+                    {/* Institution Code badge & Sidebar Collapse Toggle */}
+                    <div className={`py-3.5 border-b border-blue-900/40 relative z-10 bg-black/10 transition-all ${
+                        sidebarCollapsed ? 'px-5 md:px-2' : 'px-5'
+                    }`}>
+                        <div className={`flex items-center gap-2 ${sidebarCollapsed ? 'justify-between md:justify-center' : 'justify-between'}`}>
+                            <p className={`text-xs font-bold text-white truncate ${sidebarCollapsed ? 'md:hidden' : ''}`} title={user?.college || 'Institution Portal'}>
+                                {user?.college || 'Institution Portal'}
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                                        setMobileMenuOpen(false);
+                                    } else {
+                                        setSidebarCollapsed(prev => !prev);
+                                    }
+                                }}
+                                className="p-1.5 rounded-lg text-blue-200 hover:text-white hover:bg-white/15 border border-white/10 transition-colors cursor-pointer shrink-0"
+                                title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                                aria-label={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                            >
+                                <Menu className="w-4 h-4" />
+                            </button>
+                        </div>
+                        <div className={`flex items-center space-x-1.5 mt-1.5 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
                             <span className="text-[10px] font-semibold text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded-md border border-amber-400/20">
-                                Code: {user?.institutionCode || 'INST-2026'}
+                                {user?.institutionCode ? `Code: ${user.institutionCode}` : 'Placement Cell'}
                             </span>
                         </div>
                     </div>
 
                     {/* Navigation */}
-                    <nav className="flex-1 overflow-y-auto slim-scrollbar py-4 px-3 space-y-1 relative z-10">
+                    <nav className={`flex-1 overflow-y-auto slim-scrollbar py-4 space-y-1 relative z-10 ${sidebarCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
                         {sidebarItems.map(item => (
                             <button
                                 key={item.id}
                                 onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
-                                className={`w-full flex items-center py-2.5 px-3 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 text-left cursor-pointer ${
+                                title={item.label}
+                                className={`w-full flex items-center py-2.5 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 text-left cursor-pointer ${
+                                    sidebarCollapsed ? 'px-3 md:justify-center md:px-2' : 'px-3'
+                                } ${
                                     activeTab === item.id
                                         ? 'bg-white text-blue-900 shadow-md font-bold'
                                         : 'text-blue-100 hover:bg-white/10 hover:text-white'
                                 }`}
                             >
-                                <item.icon className={`w-4 h-4 mr-3 shrink-0 ${activeTab === item.id ? 'text-blue-600' : 'text-blue-200'}`} />
-                                <span className="truncate">{item.label}</span>
+                                <item.icon className={`w-4 h-4 shrink-0 ${sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'} ${activeTab === item.id ? 'text-blue-600' : 'text-blue-200'}`} />
+                                <span className={`truncate ${sidebarCollapsed ? 'md:hidden' : ''}`}>{item.label}</span>
                             </button>
                         ))}
                     </nav>
 
                     {/* Officer Profile & Sign Out */}
-                    <div className="p-4 border-t border-blue-900/50 relative z-10 bg-black/20 space-y-3">
-                        <div className="flex items-center space-x-3">
-                            <div className="w-8 h-8 rounded-full bg-blue-500/30 border border-blue-400/40 flex items-center justify-center text-white font-bold text-xs shrink-0">
+                    <div className={`p-4 border-t border-blue-900/50 relative z-10 bg-black/20 space-y-3 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
+                        <div className={`flex items-center space-x-3 ${sidebarCollapsed ? 'md:justify-center md:space-x-0' : ''}`}>
+                            <div className="w-8 h-8 rounded-full bg-blue-500/30 border border-blue-400/40 flex items-center justify-center text-white font-bold text-xs shrink-0" title={user?.name || 'Placement Officer'}>
                                 {user?.name ? user.name.charAt(0).toUpperCase() : 'T'}
                             </div>
-                            <div className="overflow-hidden">
+                            <div className={`overflow-hidden ${sidebarCollapsed ? 'md:hidden' : ''}`}>
                                 <p className="text-xs font-bold text-white truncate">{user?.name || 'Placement Officer'}</p>
                                 <p className="text-[10px] text-blue-300 truncate">Placement Cell Head</p>
                             </div>
                         </div>
                         <button 
                             onClick={handleLogout}
-                            className="w-full flex items-center justify-center py-2 px-3 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg transition-all duration-200 active:scale-95 text-xs font-semibold border border-red-500/20 hover:border-red-500 hover:shadow-[0_0_12px_rgba(239,68,68,0.4)] group cursor-pointer"
+                            title="Sign Out"
+                            className={`w-full flex items-center justify-center py-2 px-3 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg transition-all duration-200 active:scale-95 text-xs font-semibold border border-red-500/20 hover:border-red-500 hover:shadow-[0_0_12px_rgba(239,68,68,0.4)] group cursor-pointer ${
+                                sidebarCollapsed ? 'md:px-2' : ''
+                            }`}
                         >
-                            <LogOut className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />
-                            Sign Out
+                            <LogOut className={`w-4 h-4 group-hover:-translate-x-1 transition-transform ${sidebarCollapsed ? 'mr-2 md:mr-0' : 'mr-2'}`} />
+                            <span className={sidebarCollapsed ? 'md:hidden' : ''}>Sign Out</span>
                         </button>
                     </div>
                 </motion.div>
@@ -667,7 +776,7 @@ const InstitutionDashboard = () => {
                                 <Menu className="w-6 h-6" />
                             </button>
                             <div>
-                                                                <h1 className="text-base md:text-xl font-bold text-gray-900 leading-tight">
+                                <h1 className="text-base md:text-xl font-bold text-gray-900 leading-tight">
                                     {activeTab === 'overview' && 'Placement Dashboard'}
                                     {activeTab === 'companies' && 'Company Management'}
                                     {activeTab === 'analytics' && 'Placement Analytics'}
@@ -686,30 +795,26 @@ const InstitutionDashboard = () => {
                                     {activeTab === 'support' && 'Help & TPO Support Desk'}
                                     {activeTab === 'igrs' && 'Integrated Grievance Redressal System (IGRS)'}
                                 </h1>
-                                <p className="text-[11px] md:text-xs text-gray-500 hidden sm:block">
-                                    {activeTab === 'overview' && 'Real-time placement monitoring, drive schedule & student metrics'}
-                                    {activeTab === 'companies' && 'Verify recruiting companies & moderate job/internship opportunities'}
-                                    {activeTab === 'analytics' && 'Branch, company, conversion & salary distribution reports'}
-                                    {activeTab === 'readiness' && 'Formula-based readiness index & department skill gap analysis'}
-                                    {activeTab === 'students' && 'Real-time student roster, CGPA matrix, and eligibility management'}
-                                    {activeTab === 'drives' && 'Campus placement drives calendar and recruitment event slots'}
-                                    {activeTab === 'approvals' && 'Moderate and approve employer placement and internship postings'}
-                                    {activeTab === 'applications' && 'Real-time pipeline tracking of active student job applications'}
-                                    {activeTab === 'offers' && 'Verify salary packages, CTC breakdown and official offer letters'}
-                                    {activeTab === 'interviews' && 'Candidate interview panels, time slots and live attendance'}
-                                    {activeTab === 'training' && 'Pre-placement training programs, coding drills and bootcamps'}
-                                    {activeTab === 'alumni' && 'Institutional alumni network, corporate mentors and referrals'}
-                                    {activeTab === 'reports' && 'Institutional NAAC Criterion 5.2.1 and NIRF compliance data'}
-                                    {activeTab === 'broadcasts' && 'Campus-wide official circular notices and critical announcements'}
-                                    {activeTab === 'settings' && 'Configure eligibility cutoffs, offer rules, corporate verification and placement policies'}
-                                    {activeTab === 'support' && 'TPO helpdesk, operational FAQs, guidelines and technical ticket submission'}
-                                    {activeTab === 'igrs' && 'AICTE & UGC compliant grievance redressal mechanism for campus placement disputes'}
-                                </p>
                             </div>
                         </div>
 
                         {/* Top Right Quick Actions */}
                         <div className="flex items-center space-x-2 md:space-x-3">
+                            <button
+                                onClick={() => setIsLiveSync(prev => !prev)}
+                                className={`hidden lg:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                                    isLiveSync
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-gray-100 text-gray-500 border-gray-200'
+                                }`}
+                                title={isLiveSync ? 'Real-time 5s sync active (click to pause)' : 'Real-time sync paused (click to resume)'}
+                            >
+                                <span className={`w-2 h-2 rounded-full ${isLiveSync ? 'bg-emerald-500 animate-ping' : 'bg-gray-400'}`}></span>
+                                <span>{isLiveSync ? 'LIVE' : 'PAUSED'}</span>
+                                <span className="text-[10px] font-normal opacity-80">
+                                    • {lastSyncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                                </span>
+                            </button>
                             <button
                                 onClick={() => setShowScheduleModal(true)}
                                 className="px-3 py-1.5 md:px-4 md:py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-blue-600/20 transition-all cursor-pointer"
@@ -761,9 +866,6 @@ const InstitutionDashboard = () => {
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
                                 <h2 className="text-2xl font-extrabold text-gray-900">Placement Executive Monitor</h2>
-                                <p className="text-xs text-gray-500 mt-1">
-                                    Real-time tracking of institutional placements, drive engagement, applications, and readiness benchmarks.
-                                </p>
                             </div>
                             <div className="flex items-center space-x-3">
                                 <button
@@ -794,10 +896,7 @@ const InstitutionDashboard = () => {
                                 </div>
                                 <div className="mt-3">
                                     <span className="text-2xl font-black text-gray-900">{metrics.totalStudents}</span>
-                                    <span className="text-[11px] text-gray-400 ml-2 font-medium">Batch of 2026</span>
-                                </div>
-                                <div className="mt-2 text-[11px] text-blue-600 font-semibold flex items-center">
-                                    <span>100% Registered on CareerSync</span>
+                                    <span className="text-[11px] text-gray-400 ml-2 font-medium">Registered</span>
                                 </div>
                             </div>
 
@@ -813,9 +912,6 @@ const InstitutionDashboard = () => {
                                     <span className="text-2xl font-black text-emerald-700">{metrics.eligibleStudents}</span>
                                     <span className="text-[11px] text-gray-400 ml-2 font-medium">({metrics.totalStudents > 0 ? ((metrics.eligibleStudents/metrics.totalStudents)*100).toFixed(0) : 0}%)</span>
                                 </div>
-                                <div className="mt-2 text-[11px] text-emerald-600 font-semibold flex items-center">
-                                    <span>Min CGPA ≥ 6.0 & No Active Backlogs</span>
-                                </div>
                             </div>
 
                             {/* 3. Applications */}
@@ -829,9 +925,6 @@ const InstitutionDashboard = () => {
                                 <div className="mt-3">
                                     <span className="text-2xl font-black text-purple-700">{metrics.totalApplications}</span>
                                     <span className="text-[11px] text-gray-400 ml-2 font-medium">Total submissions</span>
-                                </div>
-                                <div className="mt-2 text-[11px] text-purple-600 font-semibold flex items-center">
-                                    <span>Avg {metrics.totalStudents > 0 ? (metrics.totalApplications / metrics.totalStudents).toFixed(1) : '0'} applications / student</span>
                                 </div>
                             </div>
 
@@ -847,9 +940,6 @@ const InstitutionDashboard = () => {
                                     <span className="text-2xl font-black text-amber-700">{metrics.totalInternships}</span>
                                     <span className="text-[11px] text-gray-400 ml-2 font-medium">Summer & Pre-final</span>
                                 </div>
-                                <div className="mt-2 text-[11px] text-amber-600 font-semibold flex items-center">
-                                    <span>{metrics.totalInternships} Active internship openings</span>
-                                </div>
                             </div>
 
                             {/* 5. Offers Released */}
@@ -863,9 +953,6 @@ const InstitutionDashboard = () => {
                                 <div className="mt-3">
                                     <span className="text-2xl font-black text-indigo-700">{metrics.totalOffers}</span>
                                     <span className="text-[11px] text-gray-400 ml-2 font-medium">Verified letters</span>
-                                </div>
-                                <div className="mt-2 text-[11px] text-indigo-600 font-semibold flex items-center">
-                                    <span>Includes Dream & Super Dream offers</span>
                                 </div>
                             </div>
 
@@ -881,9 +968,6 @@ const InstitutionDashboard = () => {
                                     <span className="text-2xl font-black text-green-700">{metrics.placementRate}%</span>
                                     <span className="text-[11px] text-gray-400 ml-2 font-medium">Eligible base</span>
                                 </div>
-                                <div className="mt-2 text-[11px] text-green-600 font-semibold flex items-center">
-                                    <span>{metrics.placementRate}% institutional conversion</span>
-                                </div>
                             </div>
 
                             {/* 7. Company Participation */}
@@ -897,9 +981,6 @@ const InstitutionDashboard = () => {
                                 <div className="mt-3">
                                     <span className="text-2xl font-black text-cyan-700">{metrics.totalCompanies}</span>
                                     <span className="text-[11px] text-gray-400 ml-2 font-medium">Active Partners</span>
-                                </div>
-                                <div className="mt-2 text-[11px] text-cyan-600 font-semibold flex items-center">
-                                    <span>{metrics.activeCampusDrives} Active recruitment drives</span>
                                 </div>
                             </div>
 
@@ -915,9 +996,6 @@ const InstitutionDashboard = () => {
                                     <span className="text-2xl font-black text-rose-700">{metrics.averageSkillReadiness}</span>
                                     <span className="text-[11px] text-gray-400 ml-2 font-medium">Campus SRI</span>
                                 </div>
-                                <div className="mt-2 text-[11px] text-rose-600 font-semibold flex items-center">
-                                    <span>Weighted multi-factor score</span>
-                                </div>
                             </div>
                         </div>
 
@@ -925,7 +1003,7 @@ const InstitutionDashboard = () => {
                         <div className="bg-gradient-to-r from-blue-900 to-indigo-900 rounded-2xl p-6 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
                             <div>
                                 <span className="bg-white/10 text-blue-200 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-widest border border-white/15">
-                                    Annual CTC Statistics (2026 Batch)
+                                    Annual CTC Statistics ({new Date().getFullYear()} Cycle)
                                 </span>
                                 <h3 className="text-xl font-bold mt-2">Institutional Compensation Benchmarks</h3>
                                 <p className="text-xs text-blue-200/80 mt-1 max-w-xl">
@@ -1019,9 +1097,6 @@ const InstitutionDashboard = () => {
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
                                 <h2 className="text-2xl font-extrabold text-gray-900">Corporate & Opportunity Administration</h2>
-                                <p className="text-xs text-gray-500 mt-1">
-                                    Verify employer credentials, approve job & internship postings, manage recruitment drives, and communicate with recruiters.
-                                </p>
                             </div>
                             <div className="flex items-center space-x-3">
                                 <button
@@ -1218,8 +1293,8 @@ const InstitutionDashboard = () => {
                                                         {o.stipendOrSalary}
                                                     </td>
                                                     <td className="py-4 px-6 text-gray-600">
-                                                        <div>Min CGPA: <span className="font-bold text-gray-800">{o.minCgpa || o.eligibilityCriteria?.minCgpa || 6.5}</span></div>
-                                                        <div className="text-gray-400 text-[11px]">Branches: {(o.branches || o.eligibilityCriteria?.branches || ['All']).join(', ')}</div>
+                                                        <div>Min CGPA: <span className="font-bold text-gray-800">{o.minCgpa ?? o.eligibilityCriteria?.minCgpa ?? 'N/A'}</span></div>
+                                                        <div className="text-gray-400 text-[11px]">Branches: {((o.branches && o.branches.length > 0 ? o.branches : o.eligibilityCriteria?.branches) || []).join(', ') || 'All Branches'}</div>
                                                     </td>
                                                     <td className="py-4 px-6">
                                                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
@@ -1283,13 +1358,6 @@ const InstitutionDashboard = () => {
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
                                 <h2 className="text-2xl font-extrabold text-gray-900">Institutional Placement Analytics</h2>
-                                <p className="text-xs text-gray-500 mt-1">
-                                    Deep insights into branch placement, skill requirements, compensation bands, and year-on-year trends.
-                                </p>
-                            </div>
-                            <div className="flex items-center space-x-2 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-xl text-blue-800 text-xs font-medium">
-                                <ShieldAlert className="w-4 h-4 text-blue-600 shrink-0" />
-                                <span>Privacy Safeguard Active: Aggregated data only; no individual student PII exposed.</span>
                             </div>
                         </div>
 
@@ -1369,6 +1437,11 @@ const InstitutionDashboard = () => {
                                             </div>
                                         </div>
                                     ))}
+                                    {(analytics.salaryBands || []).length === 0 && (
+                                        <div className="py-6 text-center text-gray-400 text-xs">
+                                            No salary band records available yet.
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
@@ -1395,6 +1468,11 @@ const InstitutionDashboard = () => {
                                             </div>
                                         </div>
                                     ))}
+                                    {(analytics.skillWise || []).length === 0 && (
+                                        <div className="py-6 text-center text-gray-400 text-xs">
+                                            No skill correlation data available yet.
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -1426,6 +1504,11 @@ const InstitutionDashboard = () => {
                                             </div>
                                         </div>
                                     ))}
+                                    {(analytics.companyWise || []).length === 0 && (
+                                        <div className="py-6 text-center text-gray-400 text-xs">
+                                            No company recruitment data recorded yet.
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
@@ -1457,6 +1540,11 @@ const InstitutionDashboard = () => {
                                             </div>
                                         </div>
                                     ))}
+                                    {(analytics.internshipConversion?.conversionByDomain || []).length === 0 && (
+                                        <div className="py-6 text-center text-gray-400 text-xs">
+                                            No internship conversion records available yet.
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -1465,7 +1553,7 @@ const InstitutionDashboard = () => {
                         <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-6">
                             <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2 mb-4">
                                 <TrendingUp className="w-5 h-5 text-blue-600" />
-                                <span>Four-Year Placement Trends (2023 - 2026)</span>
+                                <span>Year-Wise Placement Trends</span>
                             </h3>
 
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -1478,6 +1566,11 @@ const InstitutionDashboard = () => {
                                         <div className="text-[10px] text-gray-400 mt-1">{yt.companies} Visiting Companies</div>
                                     </div>
                                 ))}
+                                {(analytics.yearWiseTrends || []).length === 0 && (
+                                    <div className="col-span-full py-6 text-center text-gray-400 text-xs">
+                                        No yearly placement trend records available yet.
+                                    </div>
+                                )}
                             </div>
                         </div>
                                 </motion.div>
@@ -1499,9 +1592,6 @@ const InstitutionDashboard = () => {
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
                                 <h2 className="text-2xl font-extrabold text-gray-900">Institutional Skill Readiness Index (SRI)</h2>
-                                <p className="text-xs text-gray-500 mt-1">
-                                    Multi-factorial readiness score highlighting departments where students require additional preparation before recruitment drives.
-                                </p>
                             </div>
 
                             <select
@@ -1510,11 +1600,9 @@ const InstitutionDashboard = () => {
                                 className="py-2 px-3 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
                             >
                                 <option value="all">All Departments</option>
-                                <option value="Computer Science">Computer Science (CSE)</option>
-                                <option value="Information Technology">Information Technology (IT)</option>
-                                <option value="Electronics">Electronics & Comm (ECE)</option>
-                                <option value="Mechanical">Mechanical (ME)</option>
-                                <option value="Civil">Civil (CE)</option>
+                                {(readiness.departmentIndices || []).map((d, idx) => (
+                                    <option key={idx} value={d.department}>{d.department}</option>
+                                ))}
                             </select>
                         </div>
 
@@ -1534,8 +1622,22 @@ const InstitutionDashboard = () => {
                                     <div className="text-xs text-gray-400">Campus-Wide Aggregate SRI Readiness:</div>
                                     <div className="text-3xl font-black text-emerald-400">
                                         {readiness.campusOverallScore ?? 0}%
-                                        <span className="text-xs text-white/80 font-normal ml-3 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30">
-                                            High Placement Readiness
+                                        <span className={`text-xs font-normal ml-3 px-2.5 py-0.5 rounded-full border ${
+                                            (readiness.campusOverallScore ?? 0) >= 75
+                                                ? 'text-emerald-100 bg-emerald-500/20 border-emerald-400/30'
+                                                : (readiness.campusOverallScore ?? 0) >= 65
+                                                ? 'text-amber-100 bg-amber-500/20 border-amber-400/30'
+                                                : (readiness.campusOverallScore ?? 0) > 0
+                                                ? 'text-rose-100 bg-rose-500/20 border-rose-400/30'
+                                                : 'text-gray-200 bg-white/10 border-white/20'
+                                        }`}>
+                                            {(readiness.campusOverallScore ?? 0) >= 75
+                                                ? 'High Placement Readiness'
+                                                : (readiness.campusOverallScore ?? 0) >= 65
+                                                ? 'Moderate Placement Readiness'
+                                                : (readiness.campusOverallScore ?? 0) > 0
+                                                ? 'Needs Preparation'
+                                                : 'Awaiting Student Profiles'}
                                         </span>
                                     </div>
                                 </div>
@@ -1620,12 +1722,25 @@ const InstitutionDashboard = () => {
                                                             ⚠️ {gap}
                                                         </span>
                                                     ))}
+                                                    {(dept.identifiedGaps || []).length === 0 && (
+                                                        <span className="text-xs text-emerald-700 font-medium">No critical skill gaps detected against active roles.</span>
+                                                    )}
                                                 </div>
                                             </div>
 
                                             <div className="shrink-0">
                                                 <button
-                                                    onClick={() => showToast(`Intervention requested: '${dept.recommendedBootcamp}' assigned to ${dept.department}.`)}
+                                                    onClick={() => {
+                                                        setBootcampForm({
+                                                            title: dept.recommendedBootcamp || `${dept.department} Readiness Bootcamp`,
+                                                            trainer: '',
+                                                            topicFocus: (dept.identifiedGaps || []).join(', '),
+                                                            startDate: '',
+                                                            endDate: '',
+                                                            targetBatch: dept.department
+                                                        });
+                                                        setShowBootcampModal(true);
+                                                    }}
                                                     className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center space-x-1.5"
                                                 >
                                                     <BookOpen className="w-3.5 h-3.5" />
@@ -1659,7 +1774,6 @@ const InstitutionDashboard = () => {
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
                                             <h2 className="text-2xl font-extrabold text-gray-900">Student Directory & Eligibility Matrix</h2>
-                                            <p className="text-xs text-gray-500 mt-1">Live institutional student roster, academic tracking, and placement eligibility controls.</p>
                                         </div>
                                         <div className="flex items-center space-x-2">
                                             <span className="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">
@@ -1686,11 +1800,9 @@ const InstitutionDashboard = () => {
                                             className="px-3 py-2 border border-gray-200 rounded-xl text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
                                         >
                                             <option value="all">All Departments / Branches</option>
-                                            <option value="Computer Science">Computer Science (CSE)</option>
-                                            <option value="Information Technology">Information Technology (IT)</option>
-                                            <option value="Electronics">Electronics & Comm (ECE)</option>
-                                            <option value="Mechanical">Mechanical (ME)</option>
-                                            <option value="Civil">Civil (CE)</option>
+                                            {Array.from(new Set((studentsData.students || []).map(s => s.branch).filter(Boolean))).map((br, idx) => (
+                                                <option key={idx} value={br}>{br}</option>
+                                            ))}
                                         </select>
                                     </div>
 
@@ -1710,14 +1822,25 @@ const InstitutionDashboard = () => {
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-gray-50">
-                                                    {(studentsData.students || [])
-                                                        .filter(s => {
-                                                            const matchSearch = s.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
-                                                                                s.rollNo.toLowerCase().includes(studentSearch.toLowerCase());
-                                                            const matchBranch = studentBranchFilter === 'all' || s.branch.includes(studentBranchFilter);
+                                                    {(() => {
+                                                        const filtered = (studentsData.students || []).filter(s => {
+                                                            const q = studentSearch.toLowerCase();
+                                                            const matchSearch = (s.name || '').toLowerCase().includes(q) ||
+                                                                                (s.rollNo || '').toLowerCase().includes(q) ||
+                                                                                (s.email || '').toLowerCase().includes(q);
+                                                            const matchBranch = studentBranchFilter === 'all' || (s.branch || '').includes(studentBranchFilter);
                                                             return matchSearch && matchBranch;
-                                                        })
-                                                        .map((s, idx) => (
+                                                        });
+                                                        if (filtered.length === 0) {
+                                                            return (
+                                                                <tr>
+                                                                    <td colSpan="7" className="py-8 text-center text-gray-400">
+                                                                        No student records found matching the criteria.
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        }
+                                                        return filtered.map((s, idx) => (
                                                             <tr key={idx} className="hover:bg-blue-50/30 transition-colors">
                                                                 <td className="py-3 px-4 font-semibold text-gray-900">
                                                                     <div>{s.name}</div>
@@ -1730,14 +1853,14 @@ const InstitutionDashboard = () => {
                                                                 </td>
                                                                 <td className="py-3 px-4">
                                                                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                                                                        s.placementStatus.startsWith('Placed') ? 'bg-emerald-100 text-emerald-800' :
-                                                                        s.placementStatus === 'Shortlisted' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600'
+                                                                        (s.placementStatus || '').startsWith('Placed') ? 'bg-emerald-100 text-emerald-800' :
+                                                                        s.placementStatus === 'Shortlisted' || s.placementStatus === 'Interview' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600'
                                                                     }`}>
                                                                         {s.placementStatus}
                                                                     </span>
                                                                 </td>
                                                                 <td className="py-3 px-4 text-gray-700 font-medium">
-                                                                    {s.company !== 'None' ? (
+                                                                    {s.company && s.company !== 'None' ? (
                                                                         <div>
                                                                             <span className="font-semibold text-blue-600">{s.company}</span>
                                                                             <div className="text-[10px] text-emerald-600 font-bold">{s.package}</div>
@@ -1764,7 +1887,8 @@ const InstitutionDashboard = () => {
                                                                     </button>
                                                                 </td>
                                                             </tr>
-                                                        ))}
+                                                        ));
+                                                    })()}
                                                 </tbody>
                                             </table>
                                         </div>
@@ -1787,7 +1911,6 @@ const InstitutionDashboard = () => {
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
                                             <h2 className="text-2xl font-extrabold text-gray-900">Campus Recruitment Drives & Calendar</h2>
-                                            <p className="text-xs text-gray-500 mt-1">Manage scheduled recruitment drives, interview slots, venues, and student registration status.</p>
                                         </div>
                                         <button
                                             onClick={() => setShowScheduleModal(true)}
@@ -1841,14 +1964,21 @@ const InstitutionDashboard = () => {
                                                         onChange={(e) => handleUpdateDriveStatus(drv.id, e.target.value)}
                                                         className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg text-gray-700 bg-gray-50 focus:outline-none"
                                                     >
+                                                        <option value="Upcoming">Upcoming</option>
                                                         <option value="Scheduled">Scheduled</option>
                                                         <option value="Registration Open">Registration Open</option>
                                                         <option value="Shortlisting Open">Shortlisting Open</option>
+                                                        <option value="Ongoing">Ongoing</option>
                                                         <option value="Completed">Completed</option>
                                                     </select>
                                                 </div>
                                             </div>
                                         ))}
+                                        {drivesData.length === 0 && (
+                                            <div className="col-span-full bg-white rounded-2xl border border-gray-100 p-8 text-center text-gray-400 text-xs">
+                                                No campus recruitment drives scheduled yet. Click "Schedule New Drive" to create one.
+                                            </div>
+                                        )}
                                     </div>
                                 </motion.div>
                             )}
@@ -1867,7 +1997,6 @@ const InstitutionDashboard = () => {
                                 >
                                     <div>
                                         <h2 className="text-2xl font-extrabold text-gray-900">Job & Internship Moderation Hub</h2>
-                                        <p className="text-xs text-gray-500 mt-1">Review opportunities posted by corporate partners before opening student applications.</p>
                                     </div>
 
                                     <div className="space-y-4">
@@ -1900,7 +2029,7 @@ const InstitutionDashboard = () => {
                                                 <div className="flex items-center space-x-2 shrink-0">
                                                     {opp.status !== 'Approved' && (
                                                         <button
-                                                            onClick={() => handleModerateOpportunity(opp.id, 'active')}
+                                                            onClick={() => handleModerateOpportunity(opp.id, 'approved')}
                                                             className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1 cursor-pointer"
                                                         >
                                                             <Check className="w-3.5 h-3.5" />
@@ -1919,6 +2048,11 @@ const InstitutionDashboard = () => {
                                                 </div>
                                             </div>
                                         ))}
+                                        {approvalsData.length === 0 && (
+                                            <div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-gray-400 text-xs">
+                                                No job or internship opportunities awaiting moderation.
+                                            </div>
+                                        )}
                                     </div>
                                 </motion.div>
                             )}
@@ -1937,7 +2071,6 @@ const InstitutionDashboard = () => {
                                 >
                                     <div>
                                         <h2 className="text-2xl font-extrabold text-gray-900">Live Student Applications Tracker</h2>
-                                        <p className="text-xs text-gray-500 mt-1">Real-time telemetry of candidate submissions across active placement pipelines.</p>
                                     </div>
 
                                     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -1972,15 +2105,27 @@ const InstitutionDashboard = () => {
                                                             </td>
                                                             <td className="py-3 px-4 font-bold text-gray-900">{app.score} / 100</td>
                                                             <td className="py-3 px-4 text-right">
-                                                                <button
-                                                                    onClick={() => handleAdvanceApplicationStage(app.id, 'Interview Round 2')}
-                                                                    className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[11px] font-semibold cursor-pointer"
+                                                                <select
+                                                                    value={app.status || 'Applied'}
+                                                                    onChange={(e) => handleAdvanceApplicationStage(app.id, e.target.value)}
+                                                                    className="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[11px] font-semibold cursor-pointer focus:outline-none"
                                                                 >
-                                                                    Progress
-                                                                </button>
+                                                                    <option value="Applied">Applied</option>
+                                                                    <option value="Shortlisted">Shortlisted</option>
+                                                                    <option value="Interview">Interview</option>
+                                                                    <option value="Selected">Selected (Offer)</option>
+                                                                    <option value="Not Selected">Not Selected</option>
+                                                                </select>
                                                             </td>
                                                         </tr>
                                                     ))}
+                                                    {applicationsData.length === 0 && (
+                                                        <tr>
+                                                            <td colSpan="6" className="py-8 text-center text-gray-400">
+                                                                No student applications submitted yet.
+                                                            </td>
+                                                        </tr>
+                                                    )}
                                                 </tbody>
                                             </table>
                                         </div>
@@ -2003,10 +2148,9 @@ const InstitutionDashboard = () => {
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
                                             <h2 className="text-2xl font-extrabold text-gray-900">Offer Letters & CTC Verification Hub</h2>
-                                            <p className="text-xs text-gray-500 mt-1">Audit verification of official placement packages, compensation breakdown and joining terms.</p>
                                         </div>
                                         <div className="text-xs font-semibold text-gray-600 bg-white px-3 py-1.5 rounded-xl border border-gray-100 shadow-sm">
-                                            Average Verified CTC: <strong className="text-indigo-600">{offersData.metrics?.avgCtc || '15.97 LPA'}</strong>
+                                            Average Verified CTC: <strong className="text-indigo-600">{offersData.metrics?.avgCtc || '0.00 LPA'}</strong>
                                         </div>
                                     </div>
 
@@ -2057,6 +2201,13 @@ const InstitutionDashboard = () => {
                                                             </td>
                                                         </tr>
                                                     ))}
+                                                    {(offersData.offers || []).length === 0 && (
+                                                        <tr>
+                                                            <td colSpan="6" className="py-8 text-center text-gray-400">
+                                                                No selected offer letters recorded yet.
+                                                            </td>
+                                                        </tr>
+                                                    )}
                                                 </tbody>
                                             </table>
                                         </div>
@@ -2078,7 +2229,6 @@ const InstitutionDashboard = () => {
                                 >
                                     <div>
                                         <h2 className="text-2xl font-extrabold text-gray-900">Interview Rounds & Attendance Log</h2>
-                                        <p className="text-xs text-gray-500 mt-1">Live interview slots, panel allocation, and candidate presence logging.</p>
                                     </div>
 
                                     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -2134,6 +2284,13 @@ const InstitutionDashboard = () => {
                                                             </td>
                                                         </tr>
                                                     ))}
+                                                    {interviewsData.length === 0 && (
+                                                        <tr>
+                                                            <td colSpan="6" className="py-8 text-center text-gray-400">
+                                                                No interview rounds or shortlisted candidate slots scheduled yet.
+                                                            </td>
+                                                        </tr>
+                                                    )}
                                                 </tbody>
                                             </table>
                                         </div>
@@ -2156,7 +2313,6 @@ const InstitutionDashboard = () => {
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
                                             <h2 className="text-2xl font-extrabold text-gray-900">Pre-Placement Training & Industry Bootcamps</h2>
-                                            <p className="text-xs text-gray-500 mt-1">Specialized skill interventions, coding drills, and domain bootcamps to bridge corporate readiness gaps.</p>
                                         </div>
                                         <button
                                             onClick={() => setShowBootcampModal(true)}
@@ -2170,9 +2326,21 @@ const InstitutionDashboard = () => {
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         {trainingData.map((boot, idx) => (
                                             <div key={idx} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-3">
-                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                                    {boot.status}
-                                                </span>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                        {boot.status}
+                                                    </span>
+                                                    <select
+                                                        value={boot.status}
+                                                        onChange={(e) => handleUpdateBootcampStatus(boot.id, e.target.value)}
+                                                        className="px-2 py-0.5 text-[11px] border border-gray-200 rounded bg-gray-50 text-gray-700 focus:outline-none cursor-pointer"
+                                                    >
+                                                        <option value="Scheduled">Scheduled</option>
+                                                        <option value="Ongoing">Ongoing</option>
+                                                        <option value="Active Drills">Active Drills</option>
+                                                        <option value="Completed">Completed</option>
+                                                    </select>
+                                                </div>
                                                 <h3 className="text-base font-bold text-gray-900 mt-1">{boot.title}</h3>
                                                 <p className="text-xs text-gray-500 leading-relaxed">{boot.topicFocus}</p>
 
@@ -2183,6 +2351,11 @@ const InstitutionDashboard = () => {
                                                 </div>
                                             </div>
                                         ))}
+                                        {trainingData.length === 0 && (
+                                            <div className="col-span-full bg-white rounded-2xl border border-gray-100 p-8 text-center text-gray-400 text-xs">
+                                                No pre-placement bootcamps scheduled yet. Click "Launch Bootcamp" to create one.
+                                            </div>
+                                        )}
                                     </div>
                                 </motion.div>
                             )}
@@ -2201,7 +2374,6 @@ const InstitutionDashboard = () => {
                                 >
                                     <div>
                                         <h2 className="text-2xl font-extrabold text-gray-900">Alumni Mentors & Corporate Referral Pipeline</h2>
-                                        <p className="text-xs text-gray-500 mt-1">Connect current final year batches with alumni working at Tier-1 tech giants and consulting leaders.</p>
                                     </div>
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2217,13 +2389,18 @@ const InstitutionDashboard = () => {
                                                     </div>
                                                 </div>
                                                 <button
-                                                    onClick={() => showToast(`Mentorship connection invite dispatched to ${alm.name}.`)}
+                                                    onClick={() => handleConnectAlumni(alm)}
                                                     className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-semibold border border-blue-200 transition-all cursor-pointer shrink-0"
                                                 >
                                                     Connect
                                                 </button>
                                             </div>
                                         ))}
+                                        {alumniData.length === 0 && (
+                                            <div className="col-span-full bg-white rounded-2xl border border-gray-100 p-8 text-center text-gray-400 text-xs">
+                                                No alumni mentor records found in the database yet.
+                                            </div>
+                                        )}
                                     </div>
                                 </motion.div>
                             )}
@@ -2243,7 +2420,6 @@ const InstitutionDashboard = () => {
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
                                             <h2 className="text-2xl font-extrabold text-gray-900">Institutional Reports & NAAC/NIRF Audit</h2>
-                                            <p className="text-xs text-gray-500 mt-1">Export official compliance data ready for NIRF Data Capturing System & NAAC SSR Criterion 5.</p>
                                         </div>
                                         <button
                                             onClick={handleExportReport}
@@ -2260,19 +2436,19 @@ const InstitutionDashboard = () => {
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
                                             <div className="p-3 bg-gray-50 rounded-xl">
                                                 <span className="text-xs text-gray-500">Graduating Batch</span>
-                                                <p className="text-2xl font-bold text-gray-900 mt-1">{reportsData?.naacCriteria521?.graduatingBatchCount || 420}</p>
+                                                <p className="text-2xl font-bold text-gray-900 mt-1">{reportsData?.naacCriteria521?.graduatingBatchCount ?? 0}</p>
                                             </div>
                                             <div className="p-3 bg-blue-50 rounded-xl">
                                                 <span className="text-xs text-blue-600">Placed Students</span>
-                                                <p className="text-2xl font-bold text-blue-600 mt-1">{reportsData?.naacCriteria521?.placedStudentsCount || 365}</p>
+                                                <p className="text-2xl font-bold text-blue-600 mt-1">{reportsData?.naacCriteria521?.placedStudentsCount ?? 0}</p>
                                             </div>
                                             <div className="p-3 bg-indigo-50 rounded-xl">
                                                 <span className="text-xs text-indigo-600">Higher Studies</span>
-                                                <p className="text-2xl font-bold text-indigo-600 mt-1">{reportsData?.naacCriteria521?.higherStudiesProgression || 34}</p>
+                                                <p className="text-2xl font-bold text-indigo-600 mt-1">{reportsData?.naacCriteria521?.higherStudiesProgression ?? 0}</p>
                                             </div>
                                             <div className="p-3 bg-emerald-50 rounded-xl">
                                                 <span className="text-xs text-emerald-600">Official Placement %</span>
-                                                <p className="text-2xl font-bold text-emerald-600 mt-1">{reportsData?.naacCriteria521?.naacPlacementPercentage || 86.8}%</p>
+                                                <p className="text-2xl font-bold text-emerald-600 mt-1">{reportsData?.naacCriteria521?.naacPlacementPercentage ?? 0}%</p>
                                             </div>
                                         </div>
                                     </div>
@@ -2283,19 +2459,19 @@ const InstitutionDashboard = () => {
                                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
                                             <div className="p-3 bg-gray-50 rounded-xl">
                                                 <span className="text-xs text-gray-500">Median Salary</span>
-                                                <p className="text-xl font-bold text-gray-900 mt-1">{reportsData?.nirfMetric?.medianSalaryOffered || '7.20 LPA'}</p>
+                                                <p className="text-xl font-bold text-gray-900 mt-1">{reportsData?.nirfMetric?.medianSalaryOffered || '0.00 LPA'}</p>
                                             </div>
                                             <div className="p-3 bg-indigo-50 rounded-xl">
                                                 <span className="text-xs text-indigo-600">Mean Package</span>
-                                                <p className="text-xl font-bold text-indigo-600 mt-1">{reportsData?.nirfMetric?.meanSalaryOffered || '8.80 LPA'}</p>
+                                                <p className="text-xl font-bold text-indigo-600 mt-1">{reportsData?.nirfMetric?.meanSalaryOffered || '0.00 LPA'}</p>
                                             </div>
                                             <div className="p-3 bg-rose-50 rounded-xl">
                                                 <span className="text-xs text-rose-600">Female Placement Ratio</span>
-                                                <p className="text-xl font-bold text-rose-600 mt-1">{reportsData?.nirfMetric?.genderDiversity?.femalePlacedRatio || '42.8%'}</p>
+                                                <p className="text-xl font-bold text-rose-600 mt-1">{reportsData?.nirfMetric?.genderDiversity?.femalePlacedRatio || 'N/A'}</p>
                                             </div>
                                             <div className="p-3 bg-gray-50 rounded-xl">
                                                 <span className="text-xs text-gray-500">Recruiting Companies</span>
-                                                <p className="text-xl font-bold text-gray-900 mt-1">{reportsData?.nirfMetric?.campusRecruitingCompaniesCount || 38}</p>
+                                                <p className="text-xl font-bold text-gray-900 mt-1">{reportsData?.nirfMetric?.campusRecruitingCompaniesCount ?? 0}</p>
                                             </div>
                                         </div>
                                     </div>
@@ -2317,7 +2493,6 @@ const InstitutionDashboard = () => {
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
                                             <h2 className="text-2xl font-extrabold text-gray-900">Notice Board & Official Circular Broadcasts</h2>
-                                            <p className="text-xs text-gray-500 mt-1">Publish circulars, interview guidelines, policy updates, and emergency drive announcements.</p>
                                         </div>
                                         <button
                                             onClick={() => setShowCommunicateModal(true)}
@@ -2349,6 +2524,11 @@ const InstitutionDashboard = () => {
                                                     </span>
                                                 </div>
                                             ))}
+                                            {broadcastsData.length === 0 && (
+                                                <div className="p-8 text-center text-gray-400 text-xs">
+                                                    No circulars or official notices published yet.
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 </motion.div>
@@ -2368,9 +2548,6 @@ const InstitutionDashboard = () => {
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
                                             <h2 className="text-xl md:text-2xl font-bold text-gray-900">Institutional Placement Settings</h2>
-                                            <p className="text-xs text-gray-500 mt-1">
-                                                Manage college-wide placement eligibility standards, maximum offer limits, recruiter accreditation rules, and notification dispatchers.
-                                            </p>
                                         </div>
                                         <button
                                             onClick={handleSaveSettings}
@@ -2530,6 +2707,49 @@ const InstitutionDashboard = () => {
                                                         className="w-full p-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
                                                     />
                                                 </div>
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-100">
+                                                    <div>
+                                                        <label className="font-semibold text-gray-700 block mb-1">Helpdesk Phone</label>
+                                                        <input 
+                                                            type="text" 
+                                                            placeholder="Enter helpline number"
+                                                            value={settingsData.helplinePhone || ''} 
+                                                            onChange={(e) => setSettingsData({ ...settingsData, helplinePhone: e.target.value })}
+                                                            className="w-full p-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="font-semibold text-gray-700 block mb-1">Support Email</label>
+                                                        <input 
+                                                            type="email" 
+                                                            placeholder="Enter support email"
+                                                            value={settingsData.supportEmail || ''} 
+                                                            onChange={(e) => setSettingsData({ ...settingsData, supportEmail: e.target.value })}
+                                                            className="w-full p-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="font-semibold text-gray-700 block mb-1">Office Hours</label>
+                                                        <input 
+                                                            type="text" 
+                                                            placeholder="e.g. Mon - Fri, 9:00 AM - 6:00 PM"
+                                                            value={settingsData.officeHours || ''} 
+                                                            onChange={(e) => setSettingsData({ ...settingsData, officeHours: e.target.value })}
+                                                            className="w-full p-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="font-semibold text-gray-700 block mb-1">Placement Cell Office</label>
+                                                        <input 
+                                                            type="text" 
+                                                            placeholder="Enter cell location"
+                                                            value={settingsData.officeLocation || ''} 
+                                                            onChange={(e) => setSettingsData({ ...settingsData, officeLocation: e.target.value })}
+                                                            className="w-full p-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                                                        />
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
 
@@ -2592,9 +2812,6 @@ const InstitutionDashboard = () => {
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
                                             <h2 className="text-xl md:text-2xl font-bold text-gray-900">TPO Help & Support Desk</h2>
-                                            <p className="text-xs text-gray-500 mt-1">
-                                                Official technical assistance, operational guidelines, FAQs, and ticket submission for placement coordinators.
-                                            </p>
                                         </div>
                                         <button
                                             onClick={() => setShowSupportModal(true)}
@@ -2613,8 +2830,8 @@ const InstitutionDashboard = () => {
                                             </div>
                                             <div>
                                                 <div className="text-[11px] font-semibold text-gray-400 uppercase">TPO Helpline</div>
-                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.helplinePhone || '+91-11-2659-7100'}</div>
-                                                <div className="text-[11px] text-gray-500">{supportData.contactInfo?.officeHours || 'Mon-Fri, 9am - 6pm'}</div>
+                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.helplinePhone || 'Not Configured'}</div>
+                                                <div className="text-[11px] text-gray-500">{supportData.contactInfo?.officeHours || 'Office hours not configured'}</div>
                                             </div>
                                         </div>
 
@@ -2624,8 +2841,8 @@ const InstitutionDashboard = () => {
                                             </div>
                                             <div>
                                                 <div className="text-[11px] font-semibold text-gray-400 uppercase">Official Support Email</div>
-                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.supportEmail || 'tpo-support@careersync.edu'}</div>
-                                                <div className="text-[11px] text-gray-500">Average response: &lt; 4 business hours</div>
+                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.supportEmail || 'Not Configured'}</div>
+                                                <div className="text-[11px] text-gray-500">Institutional helpdesk contact</div>
                                             </div>
                                         </div>
 
@@ -2635,8 +2852,8 @@ const InstitutionDashboard = () => {
                                             </div>
                                             <div>
                                                 <div className="text-[11px] font-semibold text-gray-400 uppercase">Central Cell Location</div>
-                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.officeLocation || 'Block A, Central Placement Cell'}</div>
-                                                <div className="text-[11px] text-gray-500">In-person assistance available</div>
+                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.officeLocation || 'Not Configured'}</div>
+                                                <div className="text-[11px] text-gray-500">Placement Cell Office</div>
                                             </div>
                                         </div>
                                     </div>
@@ -2682,24 +2899,26 @@ const InstitutionDashboard = () => {
                                     </div>
 
                                     {/* Operational Guidelines & FAQs */}
-                                    <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-6 space-y-4">
-                                        <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
-                                            <FileQuestion className="w-5 h-5 text-indigo-600" />
-                                            <h3 className="font-bold text-gray-900 text-sm">Institutional SOP Guidelines & FAQs</h3>
-                                        </div>
+                                    {(supportData.faqs || []).length > 0 && (
+                                        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-6 space-y-4">
+                                            <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
+                                                <FileQuestion className="w-5 h-5 text-indigo-600" />
+                                                <h3 className="font-bold text-gray-900 text-sm">Institutional SOP Guidelines & FAQs</h3>
+                                            </div>
 
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                                            {(supportData.faqs || []).map((faq, idx) => (
-                                                <div key={idx} className="p-4 rounded-xl bg-gray-50/70 border border-gray-200/80 space-y-1.5">
-                                                    <h4 className="font-bold text-gray-900 text-xs flex items-start space-x-1.5">
-                                                        <span className="text-blue-600 font-black">Q.</span>
-                                                        <span>{faq.q}</span>
-                                                    </h4>
-                                                    <p className="text-gray-600 leading-relaxed pl-4">{faq.a}</p>
-                                                </div>
-                                            ))}
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                                                {(supportData.faqs || []).map((faq, idx) => (
+                                                    <div key={idx} className="p-4 rounded-xl bg-gray-50/70 border border-gray-200/80 space-y-1.5">
+                                                        <h4 className="font-bold text-gray-900 text-xs flex items-start space-x-1.5">
+                                                            <span className="text-blue-600 font-black">Q.</span>
+                                                            <span>{faq.q}</span>
+                                                        </h4>
+                                                        <p className="text-gray-600 leading-relaxed pl-4">{faq.a}</p>
+                                                    </div>
+                                                ))}
+                                            </div>
                                         </div>
-                                    </div>
+                                    )}
                                 </motion.div>
                             )}
 
@@ -2718,9 +2937,6 @@ const InstitutionDashboard = () => {
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
                                             <h2 className="text-xl md:text-2xl font-bold text-gray-900">Integrated Grievance Redressal System (IGRS)</h2>
-                                            <p className="text-xs text-gray-500 mt-1">
-                                                AICTE & UGC statutory dispute resolution mechanism for recruitment anomalies, offer revocations, and student eligibility complaints.
-                                            </p>
                                         </div>
                                         <button
                                             onClick={() => setShowGrievanceModal(true)}

@@ -27,7 +27,9 @@ const {
     markInterviewAttendance,
     getTrainingBootcamps,
     createBootcamp,
+    updateBootcampStatus,
     getAlumniDirectory,
+    connectAlumni,
     getInstitutionalAuditReports,
     getBroadcastCirculars,
     publishCircular,
@@ -73,8 +75,10 @@ router.patch('/interviews/:id/attendance', protect, authorize('tpo', 'admin'), m
 
 router.get('/training', protect, authorize('tpo', 'admin'), getTrainingBootcamps);
 router.post('/training', protect, authorize('tpo', 'admin'), createBootcamp);
+router.patch('/training/:id/status', protect, authorize('tpo', 'admin'), updateBootcampStatus);
 
 router.get('/alumni', protect, authorize('tpo', 'admin'), getAlumniDirectory);
+router.post('/alumni/:id/connect', protect, authorize('tpo', 'admin'), connectAlumni);
 
 router.get('/reports', protect, authorize('tpo', 'admin'), getInstitutionalAuditReports);
 

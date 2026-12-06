@@ -7288,6 +7288,7 @@ const AdminDashboard = () => {
     }, [user, navigate]);
     const [activeTab, setActiveTab] = useState('Overview');
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [adminVisibleItemIds, setAdminVisibleItemIds] = useState(null);
 
     // Live Admin Notification Center
@@ -7455,45 +7456,72 @@ const AdminDashboard = () => {
             <motion.div 
                 initial={{ x: -280 }}
                 animate={{ x: 0 }}
-                className={`fixed md:relative w-64 h-full bg-[#0a0a0a] border-r border-gray-800/60 flex flex-col z-30 shadow-2xl transition-transform duration-300 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
+                className={`fixed md:relative h-full bg-[#0a0a0a] border-r border-gray-800/60 flex flex-col z-30 shadow-2xl transition-all duration-300 ${
+                    sidebarCollapsed ? 'w-64 md:w-20' : 'w-64'
+                } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
             >
                 {/* Brand */}
-                <div className="h-20 flex items-center px-6 border-b border-gray-800/60">
-                    <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center mr-3 shadow-md">
-                        <span className="text-black font-bold text-lg">C</span>
+                <div className={`h-20 flex items-center border-b border-gray-800/60 transition-all ${
+                    sidebarCollapsed ? 'px-5 md:justify-center md:px-2' : 'px-5 justify-between gap-2'
+                }`}>
+                    <div className={`flex items-center min-w-0 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
+                        <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center mr-3 shadow-md shrink-0">
+                            <span className="text-black font-bold text-lg">C</span>
+                        </div>
+                        <div className="min-w-0">
+                            <h2 className="text-xl font-bold tracking-tight text-white truncate">Career<span className="text-red-500">Sync</span></h2>
+                            <span className="text-[10px] uppercase tracking-widest text-red-400 font-semibold block">Admin Console</span>
+                        </div>
                     </div>
-                    <div>
-                        <h2 className="text-xl font-bold tracking-tight text-white">Career<span className="text-red-500">Sync</span></h2>
-                        <span className="text-[10px] uppercase tracking-widest text-red-400 font-semibold">Admin Console</span>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                                setMobileMenuOpen(false);
+                            } else {
+                                setSidebarCollapsed(prev => !prev);
+                            }
+                        }}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 border border-gray-800 transition-colors cursor-pointer shrink-0"
+                        title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                        aria-label={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                    >
+                        <Menu className="w-4 h-4" />
+                    </button>
                 </div>
 
                 {/* Navigation */}
-                <nav className="flex-1 overflow-y-auto slim-scrollbar py-6 px-4 space-y-1.5">
+                <nav className={`flex-1 overflow-y-auto slim-scrollbar py-6 space-y-1.5 ${sidebarCollapsed ? 'px-4 md:px-2' : 'px-4'}`}>
                     {sidebarItems.map((item) => (
                         <button
                             key={item.name}
-                            onClick={() => setActiveTab(item.name)}
-                            className={`w-full flex items-center py-2 px-3 rounded-lg text-xs font-medium transition-all duration-300 active:scale-95 ${
+                            onClick={() => { setActiveTab(item.name); setMobileMenuOpen(false); }}
+                            title={item.name}
+                            className={`w-full flex items-center py-2 rounded-lg text-xs font-medium transition-all duration-300 active:scale-95 cursor-pointer ${
+                                sidebarCollapsed ? 'px-3 md:justify-center md:px-2' : 'px-3'
+                            } ${
                                 activeTab === item.name 
                                 ? 'bg-red-500/10 text-red-400 border border-red-500/20 shadow-[inset_0_0_20px_rgba(220,38,38,0.05)]' 
                                 : 'text-gray-400 hover:bg-white/5 hover:text-gray-200 border border-transparent'
                             }`}
                         >
-                            <item.icon className={`w-5 h-5 mr-3 ${activeTab === item.name ? 'text-red-400' : 'text-gray-500'}`} />
-                            {item.name}
+                            <item.icon className={`w-5 h-5 shrink-0 ${sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'} ${activeTab === item.name ? 'text-red-400' : 'text-gray-500'}`} />
+                            <span className={`truncate ${sidebarCollapsed ? 'md:hidden' : ''}`}>{item.name}</span>
                         </button>
                     ))}
                 </nav>
 
                 {/* Logout Area */}
-                <div className="p-4 border-t border-gray-800/60">
+                <div className={`p-4 border-t border-gray-800/60 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
                     <button 
                         onClick={handleLogout}
-                        className="w-full flex items-center justify-center py-2 px-3 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg transition-all duration-200 active:scale-95 text-xs font-semibold border border-red-500/20 hover:border-red-500 hover:shadow-[0_0_12px_rgba(239,68,68,0.3)] group"
+                        title="Sign Out"
+                        className={`w-full flex items-center justify-center py-2 px-3 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg transition-all duration-200 active:scale-95 text-xs font-semibold border border-red-500/20 hover:border-red-500 hover:shadow-[0_0_12px_rgba(239,68,68,0.3)] group cursor-pointer ${
+                            sidebarCollapsed ? 'md:px-2' : ''
+                        }`}
                     >
-                        <LogOut className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />
-                        Sign Out
+                        <LogOut className={`w-4 h-4 group-hover:-translate-x-1 transition-transform ${sidebarCollapsed ? 'mr-2 md:mr-0' : 'mr-2'}`} />
+                        <span className={sidebarCollapsed ? 'md:hidden' : ''}>Sign Out</span>
                     </button>
                 </div>
             </motion.div>

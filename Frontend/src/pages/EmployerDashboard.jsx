@@ -23,6 +23,7 @@ const EmployerDashboard = () => {
     const [activeTab, setActiveTab] = useState('overview');
     const [collabSubTab, setCollabSubTab] = useState('partnerships'); // 'partnerships' | 'mentorship' | 'curriculum' | 'problems'
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [toastMessage, setToastMessage] = useState('');
@@ -351,71 +352,102 @@ const EmployerDashboard = () => {
                 <motion.div 
                     initial={{ x: -280 }}
                     animate={{ x: 0 }}
-                    className={`fixed md:relative w-64 h-full bg-[#0f172a] flex flex-col z-30 shadow-2xl transition-transform duration-300 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
+                    className={`fixed md:relative h-full bg-[#0f172a] flex flex-col z-30 shadow-2xl transition-all duration-300 ${
+                        sidebarCollapsed ? 'w-64 md:w-20' : 'w-64'
+                    } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
                 >
                     <div className="absolute inset-0 bg-gradient-to-b from-[#0f172a]/95 via-[#1e1b4b]/80 to-[#0f172a] z-0"></div>
 
                     {/* Brand */}
-                    <div className="h-20 flex items-center px-6 border-b border-indigo-950/60 relative z-10 bg-black/40 shadow-inner">
-                        <div className="w-8 h-8 bg-gradient-to-br from-amber-400 to-indigo-600 rounded-lg flex items-center justify-center mr-3 shadow-[0_0_15px_rgba(99,102,241,0.4)]">
+                    <div className={`h-20 flex items-center border-b border-indigo-950/60 relative z-10 bg-black/40 shadow-inner transition-all ${
+                        sidebarCollapsed ? 'px-6 md:justify-center md:px-2' : 'px-6'
+                    }`}>
+                        <div className={`w-8 h-8 bg-gradient-to-br from-amber-400 to-indigo-600 rounded-lg flex items-center justify-center shadow-[0_0_15px_rgba(99,102,241,0.4)] shrink-0 ${
+                            sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'
+                        }`}>
                             <span className="text-white font-bold text-lg">C</span>
                         </div>
-                        <div>
+                        <div className={sidebarCollapsed ? 'md:hidden' : ''}>
                             <h2 className="text-xl font-bold tracking-tight text-white">Career<span className="text-amber-400">Sync</span></h2>
                             <span className="text-[10px] uppercase tracking-widest text-indigo-300 font-semibold">Recruiter Portal</span>
                         </div>
                     </div>
 
-                    {/* Company Verified Badge */}
-                    <div className="px-5 py-3.5 border-b border-indigo-950/40 relative z-10 bg-black/20">
-                        <div className="flex items-center space-x-1.5">
-                            <p className="text-xs font-bold text-white truncate" title={user?.companyName || 'Azisly Technologies'}>
-                                {user?.companyName || 'Azisly Technologies'}
-                            </p>
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" title="Verified Recruiter" />
+                    {/* Company Verified Badge & Sidebar Collapse Toggle */}
+                    <div className={`py-3.5 border-b border-indigo-950/40 relative z-10 bg-black/20 transition-all ${
+                        sidebarCollapsed ? 'px-5 md:px-2' : 'px-5'
+                    }`}>
+                        <div className={`flex items-center gap-2 ${sidebarCollapsed ? 'justify-between md:justify-center' : 'justify-between'}`}>
+                            <div className={`flex items-center space-x-1.5 min-w-0 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
+                                <p className="text-xs font-bold text-white truncate" title={user?.companyName || 'Azisly Technologies'}>
+                                    {user?.companyName || 'Azisly Technologies'}
+                                </p>
+                                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" title="Verified Recruiter" />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                                        setMobileMenuOpen(false);
+                                    } else {
+                                        setSidebarCollapsed(prev => !prev);
+                                    }
+                                }}
+                                className="p-1.5 rounded-lg text-indigo-200 hover:text-white hover:bg-white/10 border border-white/10 transition-colors cursor-pointer shrink-0"
+                                title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                                aria-label={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                            >
+                                <Menu className="w-4 h-4" />
+                            </button>
                         </div>
-                        <div className="flex items-center space-x-1.5 mt-1">
-                            <span className="text-[10px] font-semibold text-indigo-300 bg-indigo-500/10 px-2 py-0.5 rounded-md border border-indigo-500/20">
+                        <div className={`flex items-center space-x-1.5 mt-1 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
+                            <span className="text-[10px] font-semibold text-indigo-300 bg-indigo-500/10 px-2 py-0.5 rounded-md border border-indigo-500/20 truncate">
                                 {profileData?.industryDomain || 'Enterprise Cloud & AI'}
                             </span>
                         </div>
                     </div>
 
                     {/* Navigation */}
-                    <nav className="flex-1 overflow-y-auto slim-scrollbar py-4 px-3 space-y-1 relative z-10">
+                    <nav className={`flex-1 overflow-y-auto slim-scrollbar py-4 space-y-1 relative z-10 ${sidebarCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
                         {sidebarItems.map(item => (
                             <button
                                 key={item.id}
                                 onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
-                                className={`w-full flex items-center py-2.5 px-3 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 text-left cursor-pointer ${
+                                title={item.label}
+                                className={`w-full flex items-center py-2.5 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 text-left cursor-pointer ${
+                                    sidebarCollapsed ? 'px-3 md:justify-center md:px-2' : 'px-3'
+                                } ${
                                     activeTab === item.id
                                         ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md font-bold'
                                         : 'text-indigo-200 hover:bg-white/10 hover:text-white'
                                 }`}
                             >
-                                <item.icon className={`w-4 h-4 mr-3 shrink-0 ${activeTab === item.id ? 'text-white' : 'text-indigo-400'}`} />
-                                <span className="truncate">{item.label}</span>
+                                <item.icon className={`w-4 h-4 shrink-0 ${sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'} ${activeTab === item.id ? 'text-white' : 'text-indigo-400'}`} />
+                                <span className={`truncate ${sidebarCollapsed ? 'md:hidden' : ''}`}>{item.label}</span>
                             </button>
                         ))}
                     </nav>
 
                     {/* Recruiter Profile & Sign Out */}
-                    <div className="p-4 border-t border-indigo-950/60 relative z-10 bg-black/30 space-y-3">
-                        <div className="flex items-center space-x-3">
-                            <div className="w-8 h-8 rounded-full bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center text-white font-bold text-xs shrink-0">
+                    <div className={`p-4 border-t border-indigo-950/60 relative z-10 bg-black/30 space-y-3 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
+                        <div className={`flex items-center space-x-3 ${sidebarCollapsed ? 'md:justify-center md:space-x-0' : ''}`}>
+                            <div className="w-8 h-8 rounded-full bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center text-white font-bold text-xs shrink-0" title={user?.name || 'Talent Lead'}>
                                 {user?.name ? user.name.charAt(0).toUpperCase() : 'R'}
                             </div>
-                            <div className="overflow-hidden">
+                            <div className={`overflow-hidden ${sidebarCollapsed ? 'md:hidden' : ''}`}>
                                 <p className="text-xs font-bold text-white truncate">{user?.name || 'Talent Lead'}</p>
                                 <p className="text-[10px] text-indigo-300 truncate">Campus Recruitment Head</p>
                             </div>
                         </div>
                         <button 
                             onClick={handleLogout}
-                            className="w-full flex items-center justify-center py-2 px-3 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg transition-all duration-200 active:scale-95 text-xs font-semibold border border-red-500/20 hover:border-red-500 hover:shadow-[0_0_12px_rgba(239,68,68,0.4)] group cursor-pointer"
+                            title="Sign Out"
+                            className={`w-full flex items-center justify-center py-2 px-3 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white rounded-lg transition-all duration-200 active:scale-95 text-xs font-semibold border border-red-500/20 hover:border-red-500 hover:shadow-[0_0_12px_rgba(239,68,68,0.4)] group cursor-pointer ${
+                                sidebarCollapsed ? 'md:px-2' : ''
+                            }`}
                         >
-                            <LogOut className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" />
-                            Sign Out
+                            <LogOut className={`w-4 h-4 group-hover:-translate-x-1 transition-transform ${sidebarCollapsed ? 'mr-2 md:mr-0' : 'mr-2'}`} />
+                            <span className={sidebarCollapsed ? 'md:hidden' : ''}>Sign Out</span>
                         </button>
                     </div>
                 </motion.div>

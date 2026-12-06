@@ -75,7 +75,7 @@ const GrievanceTicketSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['Pending', 'Under Review', 'Forwarded', 'Resolved', 'Closed'],
+        enum: ['Pending', 'Under Review', 'Hearing Scheduled', 'Forwarded', 'Resolved', 'Closed'],
         default: 'Pending',
         index: true
     },
