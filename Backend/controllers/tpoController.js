@@ -283,12 +283,20 @@ exports.getCompanyManagement = async (req, res, next) => {
             _id: o._id,
             title: o.title,
             companyName: o.company?.companyName || 'Unknown Company',
+            industryDomain: o.company?.industryDomain || 'Not Specified',
+            companyWebsite: o.company?.website || '',
+            contactEmail: o.company?.contactEmail || '',
             type: o.type,
             stipendOrSalary: o.stipendOrSalary || 'Not Disclosed',
+            duration: o.duration || 'Not Specified',
             workMode: o.workMode || 'On-site',
             location: o.location || 'Not Specified',
             minCgpa: o.eligibilityCriteria?.minCgpa ?? null,
             branches: o.eligibilityCriteria?.branches || [],
+            gradYear: o.eligibilityCriteria?.gradYear || [],
+            requiredSkills: (o.requiredSkills || []).map(rs => rs.name).filter(Boolean),
+            description: o.description || '',
+            jobStatus: o.status || 'Open',
             moderationStatus: o.moderationStatus || 'pending',
             createdAt: o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) : ''
         }));
@@ -305,19 +313,25 @@ exports.getCompanyManagement = async (req, res, next) => {
     }
 };
 
-// Verify / Reject Company
+// Verify / Reject / Blacklist / Block Company
 exports.verifyCompany = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { status, rejectionReason } = req.body;
+        const allowedStatuses = ['pending', 'approved', 'rejected', 'blacklisted', 'blocked'];
 
         if (!id || id.length !== 24) {
             return res.status(400).json({ success: false, error: 'Invalid company ID' });
         }
+        if (!allowedStatuses.includes(status)) {
+            return res.status(400).json({ success: false, error: 'Invalid verification status' });
+        }
 
         await User.findByIdAndUpdate(id, {
             verificationStatus: status,
-            rejectionReason: status === 'rejected' ? (rejectionReason || 'Verification requirements not satisfied.') : '',
+            rejectionReason: ['rejected', 'blacklisted', 'blocked'].includes(status)
+                ? (rejectionReason || `Company marked as ${status} by TPO Officer.`)
+                : '',
             verifiedAt: new Date(),
             verifiedBy: req.user?.name || 'TPO Officer'
         });
@@ -336,23 +350,29 @@ exports.verifyCompany = async (req, res, next) => {
     }
 };
 
-// Approve / Reject Opportunity
+// Approve / Reject / Revoke / Blacklist / Block Opportunity
 exports.moderateOpportunity = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { status, reason } = req.body;
+        const allowedStatuses = ['pending', 'approved', 'flagged', 'rejected', 'revoked', 'blacklisted', 'blocked'];
 
         if (!id || id.length !== 24) {
             return res.status(400).json({ success: false, error: 'Invalid opportunity ID' });
         }
 
         const normalizedStatus = status === 'active' ? 'approved' : status;
+        if (!allowedStatuses.includes(normalizedStatus)) {
+            return res.status(400).json({ success: false, error: 'Invalid moderation status' });
+        }
 
         const updated = await Opportunity.findByIdAndUpdate(
             id,
             {
                 moderationStatus: normalizedStatus,
-                moderationReason: reason || '',
+                moderationReason: reason || (['rejected', 'revoked', 'blacklisted', 'blocked'].includes(normalizedStatus)
+                    ? `Opportunity marked as ${normalizedStatus} by TPO Officer.`
+                    : ''),
                 moderatedBy: req.user?.name || 'TPO Officer',
                 moderatedAt: new Date()
             },
@@ -365,7 +385,7 @@ exports.moderateOpportunity = async (req, res, next) => {
 
         res.status(200).json({
             success: true,
-            message: `Opportunity ${normalizedStatus === 'approved' ? 'approved for campus application' : normalizedStatus}.`
+            message: `Opportunity ${normalizedStatus === 'approved' ? 'approved for campus application' : `marked as ${normalizedStatus}`}.`
         });
     } catch (err) {
         next(err);
@@ -830,7 +850,7 @@ exports.getStudentDirectory = async (req, res, next) => {
     try {
         const [dbStudents, profiles, applications, settings] = await Promise.all([
             User.find({ role: 'student' })
-                .select('name email phone college department branch studentId verificationStatus placementEligible activeBacklogs createdAt')
+                .select('name email phone college department branch studentId verificationStatus placementEligible eligibilityStatus activeBacklogs createdAt')
                 .sort({ createdAt: -1 })
                 .lean(),
             StudentProfile.find().lean(),
@@ -880,19 +900,40 @@ exports.getStudentDirectory = async (req, res, next) => {
 
             const meetsCriteria = (cgpa === null || cgpa >= minCgpa) && backlogs <= maxBacklogs;
             const eligible = u.placementEligible !== false && meetsCriteria;
+            const eligibilityStatus = u.placementEligible === false
+                ? (['disqualified', 'hold', 'blacklisted', 'blocked'].includes(u.eligibilityStatus) ? u.eligibilityStatus : 'disqualified')
+                : (eligible ? 'approved' : 'disqualified');
 
             return {
                 id: u._id.toString(),
                 name: u.name || 'Unnamed Student',
                 rollNo: u.studentId || 'Not Assigned',
                 email: u.email,
+                phone: prof?.personalInfo?.phone || u.phone || 'Not Provided',
+                college: prof?.academicInfo?.college || u.college || 'Not Specified',
                 branch: resolveBranchName(prof?.academicInfo?.department || u.department || u.branch),
+                semester: prof?.academicInfo?.semester ?? null,
+                graduationYear: prof?.academicInfo?.graduationYear ?? null,
+                address: prof?.personalInfo?.address || '',
+                portfolioUrl: prof?.personalInfo?.portfolioUrl || '',
+                githubUrl: prof?.personalInfo?.githubUrl || '',
+                linkedinUrl: prof?.personalInfo?.linkedinUrl || '',
+                skills: (prof?.skills || []).map(sk => ({
+                    name: sk.name,
+                    level: sk.level,
+                    category: sk.category
+                })),
+                targetRoles: prof?.careerInterests?.targetRoles || [],
+                certificationsCount: (prof?.certifications || []).length,
+                projectsCount: (prof?.projects || []).length,
+                applicationsCount: studentApps.length,
                 cgpa: cgpa !== null ? Number(Number(cgpa).toFixed(2)) : 'N/A',
                 backlogs,
                 placementStatus,
                 company,
                 package: pkg,
                 eligible,
+                eligibilityStatus,
                 verified: u.verificationStatus === 'approved'
             };
         });
@@ -916,19 +957,32 @@ exports.getStudentDirectory = async (req, res, next) => {
 exports.toggleStudentEligibility = async (req, res, next) => {
     try {
         const { id } = req.params;
+        const action = req.body?.action;
+        const allowedActions = ['approved', 'eligible', 'disqualified', 'hold', 'blacklisted', 'blocked'];
         const student = await User.findOne({ _id: id, role: 'student' });
         if (!student) {
             return res.status(404).json({ success: false, error: 'Student not found' });
         }
 
-        const nextEligible = !(student.placementEligible !== false);
+        if (action && !allowedActions.includes(action)) {
+            return res.status(400).json({ success: false, error: 'Invalid student action' });
+        }
+
+        const normalizedAction = action === 'eligible' ? 'approved' : action;
+        const nextEligible = normalizedAction
+            ? normalizedAction === 'approved'
+            : !(student.placementEligible !== false);
+        const nextStatus = normalizedAction || (nextEligible ? 'approved' : 'disqualified');
+
         student.placementEligible = nextEligible;
+        student.eligibilityStatus = nextStatus;
         await student.save();
 
         res.status(200).json({
             success: true,
-            message: `Student placement eligibility set to ${nextEligible ? 'Eligible' : 'Disqualified'}.`,
-            eligible: nextEligible
+            message: `Student status updated to ${nextStatus === 'approved' ? 'Eligible' : nextStatus}.`,
+            eligible: nextEligible,
+            eligibilityStatus: nextStatus
         });
     } catch (err) {
         next(err);
@@ -994,6 +1048,12 @@ exports.getOpportunityApprovals = async (req, res, next) => {
                 ? 'Approved'
                 : o.moderationStatus === 'rejected'
                 ? 'Rejected'
+                : o.moderationStatus === 'revoked'
+                ? 'Revoked'
+                : o.moderationStatus === 'blacklisted'
+                ? 'Blacklisted'
+                : o.moderationStatus === 'blocked'
+                ? 'Blocked'
                 : 'Pending Review',
             submittedOn: o.createdAt ? new Date(o.createdAt).toISOString().split('T')[0] : '',
             skills: (o.requiredSkills || []).map(rs => rs.name).filter(Boolean)

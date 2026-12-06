@@ -55,6 +55,11 @@ const UserSchema = new mongoose.Schema({
         type: Boolean,
         default: true
     },
+    eligibilityStatus: {
+        type: String,
+        enum: ['approved', 'disqualified', 'hold', 'blacklisted', 'blocked'],
+        default: 'approved'
+    },
     activeBacklogs: {
         type: Number,
         default: 0
@@ -71,7 +76,7 @@ const UserSchema = new mongoose.Schema({
     },
     verificationStatus: {
         type: String,
-        enum: ['pending', 'approved', 'rejected'],
+        enum: ['pending', 'approved', 'rejected', 'blacklisted', 'blocked'],
         default: 'pending'
     },
     rejectionReason: {

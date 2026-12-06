@@ -8,7 +8,8 @@ import {
     RefreshCw, Building2, Calendar, Award, AlertTriangle, XCircle,
     Send, Download, Search, Check, X, BookOpen, Layers,
     Clock, ChevronRight, PieChart, Sparkles, Plus, GraduationCap,
-    Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck, CheckSquare, FileText, FileSpreadsheet, Bell, Filter, Activity, CheckCheck, Settings, HelpCircle, Scale, Sliders, Shield, MessageSquare, Headphones, FileQuestion } from 'lucide-react';
+    Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck, CheckSquare, FileText, FileSpreadsheet, Bell, Filter, Activity, CheckCheck, Settings, HelpCircle, Scale, Sliders, Shield, MessageSquare, Headphones, FileQuestion,
+    Eye, Mail, Phone, Globe, MapPin, ExternalLink } from 'lucide-react';
 
 const InstitutionDashboard = () => {
     const { logout, user } = useContext(AuthContext);
@@ -120,6 +121,7 @@ const InstitutionDashboard = () => {
     // Filter & Search States
     const [companySearch, setCompanySearch] = useState('');
     const [companyStatusFilter, setCompanyStatusFilter] = useState('all');
+    const [oppSearch, setOppSearch] = useState('');
     const [oppStatusFilter, setOppStatusFilter] = useState('all');
     const [departmentFilter, setDepartmentFilter] = useState('all');
 
@@ -135,6 +137,9 @@ const InstitutionDashboard = () => {
 
     // Maintenance State
     const [maintenanceInfo, setMaintenanceInfo] = useState({ isMaintenance: false, message: '' });
+    const [selectedCompanyProfile, setSelectedCompanyProfile] = useState(null);
+    const [selectedOpportunityProfile, setSelectedOpportunityProfile] = useState(null);
+    const [selectedStudentProfile, setSelectedStudentProfile] = useState(null);
 
     const showToast = (msg) => {
         setToastMessage(msg);
@@ -295,13 +300,15 @@ const InstitutionDashboard = () => {
 
     // Company Verification Action (UC-26)
     const handleVerifyCompany = async (companyId, status) => {
+        if (!status) return;
         try {
             await api.put(`/tpo/companies/${companyId}/verify`, { status });
             setCompanyData(prev => ({
                 ...prev,
                 companies: prev.companies.map(c => c.id === companyId ? { ...c, verificationStatus: status } : c)
             }));
-            showToast(`Company has been successfully ${status === 'approved' ? 'verified & approved' : 'rejected'}.`);
+            setSelectedCompanyProfile(prev => (prev && prev.id === companyId ? { ...prev, verificationStatus: status } : prev));
+            showToast(`Company status successfully updated to ${status}.`);
         } catch (err) {
             showToast(err.response?.data?.error || 'Failed to update company verification status.');
         }
@@ -309,17 +316,19 @@ const InstitutionDashboard = () => {
 
     // Opportunity Moderation Action (UC-26)
     const handleModerateOpportunity = async (oppId, status) => {
+        if (!status) return;
         try {
             const normalized = status === 'active' ? 'approved' : status;
             await api.put(`/tpo/opportunities/${oppId}/moderate`, { status: normalized });
             setCompanyData(prev => ({
                 ...prev,
-                opportunities: prev.opportunities.map(o => o.id === oppId ? { ...o, moderationStatus: normalized } : o)
+                opportunities: prev.opportunities.map(o => (o.id === oppId || o._id === oppId) ? { ...o, moderationStatus: normalized } : o)
             }));
+            setSelectedOpportunityProfile(prev => (prev && (prev.id === oppId || prev._id === oppId) ? { ...prev, moderationStatus: normalized } : prev));
             if (activeTab === 'approvals') {
                 fetchTabSpecificData('approvals');
             }
-            showToast(`Opportunity posting ${normalized === 'approved' ? 'approved for student applications' : normalized}.`);
+            showToast(`Opportunity posting ${normalized === 'approved' ? 'approved for student applications' : `marked as ${normalized}`}.`);
         } catch (err) {
             showToast(err.response?.data?.error || 'Failed to update opportunity moderation status.');
         }
@@ -344,15 +353,24 @@ const InstitutionDashboard = () => {
     // Recruiter Communication Action (UC-26)
     
     // Live action handlers for new modules
-    const handleToggleStudentEligibility = async (id) => {
+    const handleToggleStudentEligibility = async (id, action) => {
+        if (!action && action !== undefined) return;
         try {
-            const res = await api.patch(`/tpo/students/${id}/eligibility`);
+            const payload = action ? { action } : {};
+            const res = await api.patch(`/tpo/students/${id}/eligibility`, payload);
             if (res.data?.success) {
+                const nextStatus = res.data.eligibilityStatus || action || (res.data.eligible ? 'approved' : 'disqualified');
+                const updatedEligible = typeof res.data.eligible === 'boolean'
+                    ? res.data.eligible
+                    : nextStatus === 'approved';
+                setSelectedStudentProfile(prev => (prev && prev.id === id
+                    ? { ...prev, eligible: updatedEligible, eligibilityStatus: nextStatus }
+                    : prev));
                 showToast(res.data.message || 'Student eligibility updated.');
                 fetchTabSpecificData('students');
             }
         } catch (err) {
-            showToast('Failed to update student eligibility.');
+            showToast(err.response?.data?.error || 'Failed to update student eligibility.');
         }
     };
 
@@ -619,15 +637,25 @@ const InstitutionDashboard = () => {
     const readiness = readinessData || {};
 
     const filteredCompanies = companies.filter(c => {
-        const matchesSearch = c.companyName.toLowerCase().includes(companySearch.toLowerCase()) ||
-                              c.corporateEmail.toLowerCase().includes(companySearch.toLowerCase()) ||
-                              c.industryType.toLowerCase().includes(companySearch.toLowerCase());
+        const q = companySearch.toLowerCase();
+        const matchesSearch = (c.companyName || '').toLowerCase().includes(q) ||
+                              (c.recruiterName || '').toLowerCase().includes(q) ||
+                              (c.location || '').toLowerCase().includes(q) ||
+                              (c.corporateEmail || '').toLowerCase().includes(q) ||
+                              (c.industryType || '').toLowerCase().includes(q);
         const matchesStatus = companyStatusFilter === 'all' || c.verificationStatus === companyStatusFilter;
         return matchesSearch && matchesStatus;
     });
 
     const filteredOpportunities = opportunities.filter(o => {
-        return oppStatusFilter === 'all' || o.moderationStatus === oppStatusFilter;
+        const q = oppSearch.toLowerCase();
+        const matchesSearch = (o.title || '').toLowerCase().includes(q) ||
+                              (o.companyName || o.company?.companyName || '').toLowerCase().includes(q) ||
+                              (o.location || '').toLowerCase().includes(q) ||
+                              (o.type || '').toLowerCase().includes(q) ||
+                              (o.industryDomain || '').toLowerCase().includes(q);
+        const matchesStatus = oppStatusFilter === 'all' || o.moderationStatus === oppStatusFilter;
+        return matchesSearch && matchesStatus;
     });
 
     const filteredDepartments = (readiness.departmentIndices || []).filter(d => {
@@ -776,7 +804,7 @@ const InstitutionDashboard = () => {
                                 <Menu className="w-6 h-6" />
                             </button>
                             <div>
-                                <h1 className="text-base md:text-xl font-bold text-gray-900 leading-tight">
+                                <h1 className="text-base font-bold text-gray-900 leading-tight">
                                     {activeTab === 'overview' && 'Placement Dashboard'}
                                     {activeTab === 'companies' && 'Company Management'}
                                     {activeTab === 'analytics' && 'Placement Analytics'}
@@ -817,7 +845,7 @@ const InstitutionDashboard = () => {
                             </button>
                             <button
                                 onClick={() => setShowScheduleModal(true)}
-                                className="px-3 py-1.5 md:px-4 md:py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+                                className="px-3 py-1.5 md:px-4 md:py-2 bg-blue-900 hover:bg-blue-950 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-blue-900/20 transition-all cursor-pointer"
                             >
                                 <Plus className="w-3.5 h-3.5" />
                                 <span className="hidden sm:inline">Schedule Drive</span>
@@ -865,12 +893,14 @@ const InstitutionDashboard = () => {
                         {/* Section Header */}
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
-                                <h2 className="text-2xl font-extrabold text-gray-900">Placement Executive Monitor</h2>
+                                <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">
+                                    Placement Executive Monitor
+                                </h2>
                             </div>
                             <div className="flex items-center space-x-3">
                                 <button
                                     onClick={() => setShowScheduleModal(true)}
-                                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+                                    className="px-4 py-2 bg-blue-900 hover:bg-blue-950 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-md shadow-blue-900/20 transition-all cursor-pointer"
                                 >
                                     <Plus className="w-4 h-4" />
                                     <span>Schedule Drive / Interview</span>
@@ -1096,19 +1126,19 @@ const InstitutionDashboard = () => {
                         {/* Section Header */}
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
-                                <h2 className="text-2xl font-extrabold text-gray-900">Corporate & Opportunity Administration</h2>
+                                <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Corporate & Opportunity Administration</h2>
                             </div>
                             <div className="flex items-center space-x-3">
                                 <button
                                     onClick={() => setShowScheduleModal(true)}
-                                    className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-sm transition-all cursor-pointer"
+                                    className="px-3.5 py-2 bg-blue-900 hover:bg-blue-950 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-sm transition-all cursor-pointer"
                                 >
                                     <Plus className="w-4 h-4" />
                                     <span>New Recruitment Drive</span>
                                 </button>
                                 <button
                                     onClick={() => setShowCommunicateModal(true)}
-                                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center shadow-sm transition-all cursor-pointer"
+                                    className="px-3.5 py-2 bg-blue-900 hover:bg-blue-950 text-white rounded-xl text-xs font-bold flex items-center justify-center shadow-sm transition-all cursor-pointer"
                                 >
                                     <span>Send Recruiter Notice</span>
                                 </button>
@@ -1123,7 +1153,6 @@ const InstitutionDashboard = () => {
                                         <Building2 className="w-5 h-5 text-blue-600" />
                                         <span>Company Verification & Compliance (CIN / Registration)</span>
                                     </h3>
-                                    <p className="text-xs text-gray-500 mt-0.5">TPO vetting ensures only legitimate recruiters recruit campus talent.</p>
                                 </div>
 
                                 <div className="flex items-center space-x-2">
@@ -1148,6 +1177,8 @@ const InstitutionDashboard = () => {
                                         <option value="approved">Approved</option>
                                         <option value="pending">Pending Review</option>
                                         <option value="rejected">Rejected</option>
+                                        <option value="blacklisted">Blacklisted</option>
+                                        <option value="blocked">Blocked</option>
                                     </select>
                                 </div>
                             </div>
@@ -1156,73 +1187,66 @@ const InstitutionDashboard = () => {
                                 <table className="w-full text-left border-collapse text-xs">
                                     <thead>
                                         <tr className="bg-gray-50 border-b border-gray-200/80 text-gray-600 font-bold">
-                                            <th className="py-3 px-6">Company & Domain</th>
-                                            <th className="py-3 px-6">Recruiter Contact</th>
-                                            <th className="py-3 px-6">Registration Info / CIN</th>
-                                            <th className="py-3 px-6">Company Size & Location</th>
+                                            <th className="py-3 px-6">Company Name</th>
+                                            <th className="py-3 px-6">Recruiter Name</th>
+                                            <th className="py-3 px-6">Company Location</th>
+                                            <th className="py-3 px-6">Profile</th>
                                             <th className="py-3 px-6">Verification Status</th>
                                             <th className="py-3 px-6 text-right">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
                                         {filteredCompanies.map((c, idx) => {
-                                            const isPending = c.verificationStatus === 'pending';
-                                            const isApproved = c.verificationStatus === 'approved';
+                                            const status = c.verificationStatus || 'pending';
+                                            const statusBadgeClass =
+                                                status === 'approved'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                    : status === 'pending'
+                                                    ? 'bg-amber-50 text-amber-700 border-amber-200 animate-pulse'
+                                                    : status === 'blacklisted'
+                                                    ? 'bg-gray-900 text-red-300 border-gray-700'
+                                                    : status === 'blocked'
+                                                    ? 'bg-orange-50 text-orange-800 border-orange-300'
+                                                    : 'bg-red-50 text-red-700 border-red-200';
                                             return (
                                                 <tr key={idx} className="hover:bg-blue-50/20 transition-colors">
-                                                    <td className="py-4 px-6">
-                                                        <div className="font-bold text-gray-900 text-sm">{c.companyName}</div>
-                                                        <div className="text-gray-500 text-[11px] mt-0.5">{c.industryType}</div>
-                                                        {c.website && (
-                                                            <a href={c.website} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline text-[11px] mt-0.5 inline-block">
-                                                                {c.website.replace('https://', '')}
-                                                            </a>
-                                                        )}
+                                                    <td className="py-4 px-6 font-bold text-gray-900 text-xs">
+                                                        {c.companyName}
                                                     </td>
-                                                    <td className="py-4 px-6">
-                                                        <div className="font-medium text-gray-800">{c.recruiterName}</div>
-                                                        <div className="text-gray-500 text-[11px]">{c.corporateEmail}</div>
-                                                        <div className="text-gray-400 text-[11px]">{c.phone}</div>
-                                                    </td>
-                                                    <td className="py-4 px-6">
-                                                        <span className="font-mono bg-gray-100 px-2 py-1 rounded text-gray-700 text-[11px]">
-                                                            {c.registrationInfo}
-                                                        </span>
+                                                    <td className="py-4 px-6 font-medium text-gray-800">
+                                                        {c.recruiterName || 'N/A'}
                                                     </td>
                                                     <td className="py-4 px-6 text-gray-600">
-                                                        <div>{c.companySize} employees</div>
-                                                        <div className="text-gray-400 text-[11px]">{c.location}</div>
+                                                        {c.location || 'Not Specified'}
                                                     </td>
                                                     <td className="py-4 px-6">
-                                                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                                                            isApproved
-                                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                                : isPending
-                                                                ? 'bg-amber-50 text-amber-700 border-amber-200 animate-pulse'
-                                                                : 'bg-red-50 text-red-700 border-red-200'
-                                                        }`}>
-                                                            {c.verificationStatus}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSelectedCompanyProfile(c)}
+                                                            className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold inline-flex items-center space-x-1.5 transition-all cursor-pointer"
+                                                        >
+                                                            <Eye className="w-3.5 h-3.5" />
+                                                            <span>View Profile</span>
+                                                        </button>
+                                                    </td>
+                                                    <td className="py-4 px-6">
+                                                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${statusBadgeClass}`}>
+                                                            {status}
                                                         </span>
                                                     </td>
-                                                    <td className="py-4 px-6 text-right space-x-2">
-                                                        {!isApproved && (
-                                                            <button
-                                                                onClick={() => handleVerifyCompany(c.id, 'approved')}
-                                                                className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all cursor-pointer inline-flex items-center space-x-1"
-                                                            >
-                                                                <Check className="w-3.5 h-3.5" />
-                                                                <span>Approve</span>
-                                                            </button>
-                                                        )}
-                                                        {c.verificationStatus !== 'rejected' && (
-                                                            <button
-                                                                onClick={() => handleVerifyCompany(c.id, 'rejected')}
-                                                                className="px-2.5 py-1.5 bg-gray-100 hover:bg-red-50 text-red-600 border border-gray-200 rounded-lg text-xs font-semibold transition-all cursor-pointer inline-flex items-center space-x-1"
-                                                            >
-                                                                <X className="w-3.5 h-3.5" />
-                                                                <span>Reject</span>
-                                                            </button>
-                                                        )}
+                                                    <td className="py-4 px-6 text-right">
+                                                        <select
+                                                            value={['approved', 'rejected', 'blacklisted', 'blocked'].includes(status) ? status : ''}
+                                                            onChange={(e) => handleVerifyCompany(c.id, e.target.value)}
+                                                            className="py-1.5 px-3 bg-white border border-gray-200 hover:border-blue-400 rounded-lg text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                                                            aria-label={`Action for ${c.companyName}`}
+                                                        >
+                                                            <option value="" disabled>Select Action</option>
+                                                            <option value="approved">Approve</option>
+                                                            <option value="rejected">Reject</option>
+                                                            <option value="blacklisted">Blacklist</option>
+                                                            <option value="blocked">Block</option>
+                                                        </select>
                                                     </td>
                                                 </tr>
                                             );
@@ -1241,24 +1265,38 @@ const InstitutionDashboard = () => {
 
                         {/* OPPORTUNITY APPROVAL QUEUE */}
                         <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
-                            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+                            <div className="px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3 bg-gray-50/50">
                                 <div>
                                     <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
                                         <Briefcase className="w-5 h-5 text-indigo-600" />
                                         <span>Opportunity Moderation & Campus Approval</span>
                                     </h3>
-                                    <p className="text-xs text-gray-500 mt-0.5">Approve job postings and internships before they appear on student portals.</p>
                                 </div>
-                                <select
-                                    value={oppStatusFilter}
-                                    onChange={(e) => setOppStatusFilter(e.target.value)}
-                                    className="py-1.5 px-3 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
-                                >
-                                    <option value="all">All Opportunities</option>
-                                    <option value="pending">Pending TPO Review</option>
-                                    <option value="approved">Approved & Live</option>
-                                    <option value="rejected">Rejected</option>
-                                </select>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="relative">
+                                        <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                                        <input
+                                            type="text"
+                                            placeholder="Search role or company..."
+                                            value={oppSearch}
+                                            onChange={(e) => setOppSearch(e.target.value)}
+                                            className="pl-9 pr-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 w-52"
+                                        />
+                                    </div>
+                                    <select
+                                        value={oppStatusFilter}
+                                        onChange={(e) => setOppStatusFilter(e.target.value)}
+                                        className="py-1.5 px-3 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                                    >
+                                        <option value="all">All Opportunities</option>
+                                        <option value="approved">Approved & Live</option>
+                                        <option value="pending">Pending TPO Review</option>
+                                        <option value="rejected">Rejected</option>
+                                        <option value="revoked">Revoked</option>
+                                        <option value="blacklisted">Blacklisted</option>
+                                        <option value="blocked">Blocked</option>
+                                    </select>
+                                </div>
                             </div>
 
                             <div className="overflow-x-auto">
@@ -1267,70 +1305,74 @@ const InstitutionDashboard = () => {
                                         <tr className="bg-gray-50 border-b border-gray-200/80 text-gray-600 font-bold">
                                             <th className="py-3 px-6">Opportunity Role</th>
                                             <th className="py-3 px-6">Company / Organization</th>
-                                            <th className="py-3 px-6">Type & Work Mode</th>
-                                            <th className="py-3 px-6">CTC / Stipend</th>
-                                            <th className="py-3 px-6">Eligibility Criteria</th>
+                                            <th className="py-3 px-6">Location</th>
+                                            <th className="py-3 px-6">Profile</th>
                                             <th className="py-3 px-6">Approval Status</th>
                                             <th className="py-3 px-6 text-right">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
                                         {filteredOpportunities.map((o, idx) => {
-                                            const isApproved = o.moderationStatus === 'approved';
+                                            const oppStatus = o.moderationStatus || 'pending';
+                                            const oppBadgeClass =
+                                                oppStatus === 'approved'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                    : oppStatus === 'pending'
+                                                    ? 'bg-amber-50 text-amber-700 border-amber-200 animate-pulse'
+                                                    : oppStatus === 'revoked'
+                                                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                                    : oppStatus === 'blacklisted'
+                                                    ? 'bg-gray-900 text-red-300 border-gray-700'
+                                                    : oppStatus === 'blocked'
+                                                    ? 'bg-orange-50 text-orange-800 border-orange-300'
+                                                    : 'bg-red-50 text-red-700 border-red-200';
                                             return (
                                                 <tr key={idx} className="hover:bg-indigo-50/20 transition-colors">
-                                                    <td className="py-4 px-6 font-bold text-gray-900 text-sm">
+                                                    <td className="py-4 px-6 font-bold text-gray-900 text-xs">
                                                         {o.title}
                                                     </td>
-                                                    <td className="py-4 px-6 font-semibold text-gray-700">
+                                                    <td className="py-4 px-6 font-medium text-gray-800">
                                                         {o.companyName || o.company?.companyName || 'Corporate Partner'}
                                                     </td>
-                                                    <td className="py-4 px-6">
-                                                        <span className="font-semibold text-gray-800">{o.type}</span>
-                                                        <span className="text-gray-400 block text-[11px]">{o.workMode} • {o.location}</span>
-                                                    </td>
-                                                    <td className="py-4 px-6 font-bold text-emerald-700">
-                                                        {o.stipendOrSalary}
-                                                    </td>
                                                     <td className="py-4 px-6 text-gray-600">
-                                                        <div>Min CGPA: <span className="font-bold text-gray-800">{o.minCgpa ?? o.eligibilityCriteria?.minCgpa ?? 'N/A'}</span></div>
-                                                        <div className="text-gray-400 text-[11px]">Branches: {((o.branches && o.branches.length > 0 ? o.branches : o.eligibilityCriteria?.branches) || []).join(', ') || 'All Branches'}</div>
+                                                        {o.location || 'Not Specified'}
                                                     </td>
                                                     <td className="py-4 px-6">
-                                                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                                                            isApproved
-                                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                                : 'bg-amber-50 text-amber-700 border-amber-200'
-                                                        }`}>
-                                                            {o.moderationStatus}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSelectedOpportunityProfile(o)}
+                                                            className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-semibold inline-flex items-center space-x-1.5 transition-all cursor-pointer"
+                                                        >
+                                                            <Eye className="w-3.5 h-3.5" />
+                                                            <span>View Details</span>
+                                                        </button>
+                                                    </td>
+                                                    <td className="py-4 px-6">
+                                                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${oppBadgeClass}`}>
+                                                            {oppStatus}
                                                         </span>
                                                     </td>
-                                                    <td className="py-4 px-6 text-right space-x-2">
-                                                        {!isApproved && (
-                                                            <button
-                                                                onClick={() => handleModerateOpportunity(o.id || o._id, 'approved')}
-                                                                className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all cursor-pointer inline-flex items-center space-x-1"
-                                                            >
-                                                                <Check className="w-3.5 h-3.5" />
-                                                                <span>Approve</span>
-                                                            </button>
-                                                        )}
-                                                        {isApproved && (
-                                                            <button
-                                                                onClick={() => handleModerateOpportunity(o.id || o._id, 'rejected')}
-                                                                className="px-2.5 py-1.5 bg-gray-100 hover:bg-red-50 text-red-600 border border-gray-200 rounded-lg text-xs font-semibold transition-all cursor-pointer inline-flex items-center space-x-1"
-                                                            >
-                                                                <X className="w-3.5 h-3.5" />
-                                                                <span>Revoke</span>
-                                                            </button>
-                                                        )}
+                                                    <td className="py-4 px-6 text-right">
+                                                        <select
+                                                            value={['approved', 'rejected', 'revoked', 'blacklisted', 'blocked'].includes(oppStatus) ? oppStatus : ''}
+                                                            onChange={(e) => handleModerateOpportunity(o.id || o._id, e.target.value)}
+                                                            className="py-1.5 px-3 bg-white border border-gray-200 hover:border-indigo-400 rounded-lg text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                                                            aria-label={`Action for ${o.title}`}
+                                                        >
+                                                            <option value="" disabled>Select Action</option>
+                                                            <option value="approved">Approve</option>
+                                                            <option value="rejected">Reject</option>
+                                                            <option value="revoked">Revoke</option>
+                                                            <option value="blacklisted">Blacklist</option>
+                                                            <option value="blocked">Block</option>
+                                                        </select>
                                                     </td>
                                                 </tr>
                                             );
                                         })}
                                         {filteredOpportunities.length === 0 && (
                                             <tr>
-                                                <td colSpan="7" className="py-8 text-center text-gray-400">
+                                                <td colSpan="6" className="py-8 text-center text-gray-400">
                                                     No opportunities match the current filter criteria.
                                                 </td>
                                             </tr>
@@ -1357,7 +1399,7 @@ const InstitutionDashboard = () => {
                         {/* Section Header */}
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
-                                <h2 className="text-2xl font-extrabold text-gray-900">Institutional Placement Analytics</h2>
+                                <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Institutional Placement Analytics</h2>
                             </div>
                         </div>
 
@@ -1459,7 +1501,7 @@ const InstitutionDashboard = () => {
                                     {(analytics.skillWise || []).map((sk, idx) => (
                                         <div key={idx} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-gray-50 border border-gray-100">
                                             <div>
-                                                <div className="font-bold text-gray-900 text-xs">{sk.skill}</div>
+                                                <div className="font-bold text-gray-900 text-base">{sk.skill}</div>
                                                 <div className="text-[11px] text-gray-500">Industry Demand: {sk.demandCount} roles</div>
                                             </div>
                                             <div className="text-right">
@@ -1493,7 +1535,7 @@ const InstitutionDashboard = () => {
                                     {(analytics.companyWise || []).map((c, idx) => (
                                         <div key={idx} className="py-3 flex items-center justify-between">
                                             <div>
-                                                <div className="font-bold text-gray-900 text-xs">{c.company}</div>
+                                                <div className="font-bold text-gray-900 text-base">{c.company}</div>
                                                 <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
                                                     {c.tier}
                                                 </span>
@@ -1591,7 +1633,7 @@ const InstitutionDashboard = () => {
                         {/* Section Header */}
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div>
-                                <h2 className="text-2xl font-extrabold text-gray-900">Institutional Skill Readiness Index (SRI)</h2>
+                                <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Institutional Skill Readiness Index (SRI)</h2>
                             </div>
 
                             <select
@@ -1657,7 +1699,7 @@ const InstitutionDashboard = () => {
                                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-gray-100 pb-4 mb-4">
                                             <div>
                                                 <div className="flex items-center space-x-3">
-                                                    <h3 className="font-extrabold text-gray-900 text-lg">{dept.department}</h3>
+                                                    <h3 className="font-bold text-gray-900 text-base">{dept.department}</h3>
                                                     <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
                                                         isReady
                                                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -1773,7 +1815,7 @@ const InstitutionDashboard = () => {
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
-                                            <h2 className="text-2xl font-extrabold text-gray-900">Student Directory & Eligibility Matrix</h2>
+                                            <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Student Directory & Eligibility Matrix</h2>
                                         </div>
                                         <div className="flex items-center space-x-2">
                                             <span className="px-3 py-1.5 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold border border-blue-200">
@@ -1782,46 +1824,52 @@ const InstitutionDashboard = () => {
                                         </div>
                                     </div>
 
-                                    {/* Quick Filters */}
-                                    <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col sm:flex-row gap-3">
-                                        <div className="flex-1 relative">
-                                            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-                                            <input
-                                                type="text"
-                                                placeholder="Search student by name, roll no, or email..."
-                                                value={studentSearch}
-                                                onChange={(e) => setStudentSearch(e.target.value)}
-                                                className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                            />
+                                    {/* STUDENT DIRECTORY CARD (Company Management Card Style) */}
+                                    <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
+                                        <div className="px-6 py-4 border-b border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-gray-50/50">
+                                            <div>
+                                                <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
+                                                    <GraduationCap className="w-5 h-5 text-blue-600" />
+                                                    <span>Student Profiles & Eligibility Verification</span>
+                                                </h3>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <div className="relative">
+                                                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                                                    <input
+                                                        type="text"
+                                                        placeholder="Search student, roll no, or email..."
+                                                        value={studentSearch}
+                                                        onChange={(e) => setStudentSearch(e.target.value)}
+                                                        className="pl-9 pr-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 w-56"
+                                                    />
+                                                </div>
+                                                <select
+                                                    value={studentBranchFilter}
+                                                    onChange={(e) => setStudentBranchFilter(e.target.value)}
+                                                    className="py-1.5 px-3 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                                                >
+                                                    <option value="all">All Departments / Branches</option>
+                                                    {Array.from(new Set((studentsData.students || []).map(s => s.branch).filter(Boolean))).map((br, idx) => (
+                                                        <option key={idx} value={br}>{br}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
                                         </div>
-                                        <select
-                                            value={studentBranchFilter}
-                                            onChange={(e) => setStudentBranchFilter(e.target.value)}
-                                            className="px-3 py-2 border border-gray-200 rounded-xl text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        >
-                                            <option value="all">All Departments / Branches</option>
-                                            {Array.from(new Set((studentsData.students || []).map(s => s.branch).filter(Boolean))).map((br, idx) => (
-                                                <option key={idx} value={br}>{br}</option>
-                                            ))}
-                                        </select>
-                                    </div>
 
-                                    {/* Students Table */}
-                                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                                         <div className="overflow-x-auto">
-                                            <table className="w-full text-left text-xs">
-                                                <thead className="bg-gray-50/70 text-gray-500 font-semibold border-b border-gray-100">
-                                                    <tr>
-                                                        <th className="py-3 px-4">Student Name & Roll No</th>
-                                                        <th className="py-3 px-4">Branch</th>
-                                                        <th className="py-3 px-4">CGPA / Backlogs</th>
-                                                        <th className="py-3 px-4">Placement Status</th>
-                                                        <th className="py-3 px-4">Company & CTC</th>
-                                                        <th className="py-3 px-4">Eligibility Status</th>
-                                                        <th className="py-3 px-4 text-right">Action</th>
+                                            <table className="w-full text-left border-collapse text-xs">
+                                                <thead>
+                                                    <tr className="bg-gray-50 border-b border-gray-200/80 text-gray-600 font-bold">
+                                                        <th className="py-3 px-6">Student Name</th>
+                                                        <th className="py-3 px-6">Roll No</th>
+                                                        <th className="py-3 px-6">Department</th>
+                                                        <th className="py-3 px-6">Profile</th>
+                                                        <th className="py-3 px-6">Eligibility Status</th>
+                                                        <th className="py-3 px-6 text-right">Actions</th>
                                                     </tr>
                                                 </thead>
-                                                <tbody className="divide-y divide-gray-50">
+                                                <tbody className="divide-y divide-gray-100">
                                                     {(() => {
                                                         const filtered = (studentsData.students || []).filter(s => {
                                                             const q = studentSearch.toLowerCase();
@@ -1834,60 +1882,77 @@ const InstitutionDashboard = () => {
                                                         if (filtered.length === 0) {
                                                             return (
                                                                 <tr>
-                                                                    <td colSpan="7" className="py-8 text-center text-gray-400">
+                                                                    <td colSpan="6" className="py-8 text-center text-gray-400">
                                                                         No student records found matching the criteria.
                                                                     </td>
                                                                 </tr>
                                                             );
                                                         }
-                                                        return filtered.map((s, idx) => (
-                                                            <tr key={idx} className="hover:bg-blue-50/30 transition-colors">
-                                                                <td className="py-3 px-4 font-semibold text-gray-900">
-                                                                    <div>{s.name}</div>
-                                                                    <div className="text-[10px] text-gray-400 font-normal">{s.rollNo} • {s.email}</div>
+                                                        return filtered.map((s, idx) => {
+                                                            const eligStatus = s.eligibilityStatus || (s.eligible ? 'approved' : 'disqualified');
+                                                            const eligBadgeClass =
+                                                                eligStatus === 'approved'
+                                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                    : eligStatus === 'hold'
+                                                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                                                    : eligStatus === 'blacklisted'
+                                                                    ? 'bg-gray-900 text-red-300 border-gray-700'
+                                                                    : eligStatus === 'blocked'
+                                                                    ? 'bg-orange-50 text-orange-800 border-orange-300'
+                                                                    : 'bg-red-50 text-red-700 border-red-200';
+                                                            const eligLabel =
+                                                                eligStatus === 'approved'
+                                                                    ? 'Eligible'
+                                                                    : eligStatus === 'hold'
+                                                                    ? 'On Hold'
+                                                                    : eligStatus === 'blacklisted'
+                                                                    ? 'Blacklisted'
+                                                                    : eligStatus === 'blocked'
+                                                                    ? 'Blocked'
+                                                                    : 'Disqualified';
+                                                            return (
+                                                            <tr key={s.id || idx} className="hover:bg-blue-50/20 transition-colors">
+                                                                <td className="py-4 px-6 font-bold text-gray-900 text-xs">
+                                                                    {s.name}
                                                                 </td>
-                                                                <td className="py-3 px-4 text-gray-600">{s.branch}</td>
-                                                                <td className="py-3 px-4">
-                                                                    <span className="font-bold text-gray-900">{s.cgpa}</span>
-                                                                    <span className="text-gray-400 text-[10px] ml-1">({s.backlogs} Backlogs)</span>
+                                                                <td className="py-4 px-6 font-medium text-gray-800">
+                                                                    {s.rollNo || 'Not Assigned'}
                                                                 </td>
-                                                                <td className="py-3 px-4">
-                                                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                                                                        (s.placementStatus || '').startsWith('Placed') ? 'bg-emerald-100 text-emerald-800' :
-                                                                        s.placementStatus === 'Shortlisted' || s.placementStatus === 'Interview' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-600'
-                                                                    }`}>
-                                                                        {s.placementStatus}
-                                                                    </span>
+                                                                <td className="py-4 px-6 text-gray-600">
+                                                                    {s.branch || 'Not Specified'}
                                                                 </td>
-                                                                <td className="py-3 px-4 text-gray-700 font-medium">
-                                                                    {s.company && s.company !== 'None' ? (
-                                                                        <div>
-                                                                            <span className="font-semibold text-blue-600">{s.company}</span>
-                                                                            <div className="text-[10px] text-emerald-600 font-bold">{s.package}</div>
-                                                                        </div>
-                                                                    ) : (
-                                                                        <span className="text-gray-400">-</span>
-                                                                    )}
-                                                                </td>
-                                                                <td className="py-3 px-4">
-                                                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                                                                        s.eligible ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
-                                                                    }`}>
-                                                                        {s.eligible ? 'Eligible' : 'Disqualified'}
-                                                                    </span>
-                                                                </td>
-                                                                <td className="py-3 px-4 text-right">
+                                                                <td className="py-4 px-6">
                                                                     <button
-                                                                        onClick={() => handleToggleStudentEligibility(s.id)}
-                                                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
-                                                                            s.eligible ? 'border border-rose-200 text-rose-600 hover:bg-rose-50' : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                                                        }`}
+                                                                        type="button"
+                                                                        onClick={() => setSelectedStudentProfile(s)}
+                                                                        className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold inline-flex items-center space-x-1.5 transition-all cursor-pointer"
                                                                     >
-                                                                        {s.eligible ? 'Disqualify' : 'Approve'}
+                                                                        <Eye className="w-3.5 h-3.5" />
+                                                                        <span>View Profile</span>
                                                                     </button>
                                                                 </td>
+                                                                <td className="py-4 px-6">
+                                                                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${eligBadgeClass}`}>
+                                                                        {eligLabel}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-4 px-6 text-right">
+                                                                    <select
+                                                                        value={eligStatus}
+                                                                        onChange={(e) => handleToggleStudentEligibility(s.id, e.target.value)}
+                                                                        className="py-1.5 px-3 bg-white border border-gray-200 hover:border-blue-400 rounded-lg text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                                                                        aria-label={`Action for ${s.name}`}
+                                                                    >
+                                                                        <option value="approved">Approve</option>
+                                                                        <option value="disqualified">Disqualify</option>
+                                                                        <option value="hold">Put on Hold</option>
+                                                                        <option value="blacklisted">Blacklist</option>
+                                                                        <option value="blocked">Block</option>
+                                                                    </select>
+                                                                </td>
                                                             </tr>
-                                                        ));
+                                                            );
+                                                        });
                                                     })()}
                                                 </tbody>
                                             </table>
@@ -1910,11 +1975,11 @@ const InstitutionDashboard = () => {
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
-                                            <h2 className="text-2xl font-extrabold text-gray-900">Campus Recruitment Drives & Calendar</h2>
+                                            <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Campus Recruitment Drives & Calendar</h2>
                                         </div>
                                         <button
                                             onClick={() => setShowScheduleModal(true)}
-                                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+                                            className="px-4 py-2 bg-blue-900 hover:bg-blue-950 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-blue-900/20 transition-all cursor-pointer"
                                         >
                                             <Plus className="w-3.5 h-3.5" />
                                             <span>Schedule New Drive</span>
@@ -1996,7 +2061,7 @@ const InstitutionDashboard = () => {
                                     className="space-y-6"
                                 >
                                     <div>
-                                        <h2 className="text-2xl font-extrabold text-gray-900">Job & Internship Moderation Hub</h2>
+                                        <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Job & Internship Moderation Hub</h2>
                                     </div>
 
                                     <div className="space-y-4">
@@ -2070,7 +2135,7 @@ const InstitutionDashboard = () => {
                                     className="space-y-6"
                                 >
                                     <div>
-                                        <h2 className="text-2xl font-extrabold text-gray-900">Live Student Applications Tracker</h2>
+                                        <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Live Student Applications Tracker</h2>
                                     </div>
 
                                     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -2147,7 +2212,7 @@ const InstitutionDashboard = () => {
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
-                                            <h2 className="text-2xl font-extrabold text-gray-900">Offer Letters & CTC Verification Hub</h2>
+                                            <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Offer Letters & CTC Verification Hub</h2>
                                         </div>
                                         <div className="text-xs font-semibold text-gray-600 bg-white px-3 py-1.5 rounded-xl border border-gray-100 shadow-sm">
                                             Average Verified CTC: <strong className="text-indigo-600">{offersData.metrics?.avgCtc || '0.00 LPA'}</strong>
@@ -2228,7 +2293,7 @@ const InstitutionDashboard = () => {
                                     className="space-y-6"
                                 >
                                     <div>
-                                        <h2 className="text-2xl font-extrabold text-gray-900">Interview Rounds & Attendance Log</h2>
+                                        <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Interview Rounds & Attendance Log</h2>
                                     </div>
 
                                     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -2312,7 +2377,7 @@ const InstitutionDashboard = () => {
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
-                                            <h2 className="text-2xl font-extrabold text-gray-900">Pre-Placement Training & Industry Bootcamps</h2>
+                                            <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Pre-Placement Training & Industry Bootcamps</h2>
                                         </div>
                                         <button
                                             onClick={() => setShowBootcampModal(true)}
@@ -2373,7 +2438,7 @@ const InstitutionDashboard = () => {
                                     className="space-y-6"
                                 >
                                     <div>
-                                        <h2 className="text-2xl font-extrabold text-gray-900">Alumni Mentors & Corporate Referral Pipeline</h2>
+                                        <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Alumni Mentors & Corporate Referral Pipeline</h2>
                                     </div>
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2419,7 +2484,7 @@ const InstitutionDashboard = () => {
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
-                                            <h2 className="text-2xl font-extrabold text-gray-900">Institutional Reports & NAAC/NIRF Audit</h2>
+                                            <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Institutional Reports & NAAC/NIRF Audit</h2>
                                         </div>
                                         <button
                                             onClick={handleExportReport}
@@ -2492,7 +2557,7 @@ const InstitutionDashboard = () => {
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
-                                            <h2 className="text-2xl font-extrabold text-gray-900">Notice Board & Official Circular Broadcasts</h2>
+                                            <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Notice Board & Official Circular Broadcasts</h2>
                                         </div>
                                         <button
                                             onClick={() => setShowCommunicateModal(true)}
@@ -2516,7 +2581,7 @@ const InstitutionDashboard = () => {
                                                             </span>
                                                             <span className="text-[11px] text-gray-400 font-semibold">{item.date}</span>
                                                         </div>
-                                                        <h4 className="font-bold text-sm text-gray-900">{item.title}</h4>
+                                                        <h4 className="font-bold text-base text-gray-900">{item.title}</h4>
                                                         <p className="text-xs text-gray-500">Audience: <strong className="text-gray-700">{item.audience}</strong> • Category: {item.category}</p>
                                                     </div>
                                                     <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-lg shrink-0">
@@ -2547,7 +2612,7 @@ const InstitutionDashboard = () => {
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
-                                            <h2 className="text-xl md:text-2xl font-bold text-gray-900">Institutional Placement Settings</h2>
+                                            <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Institutional Placement Settings</h2>
                                         </div>
                                         <button
                                             onClick={handleSaveSettings}
@@ -2563,7 +2628,7 @@ const InstitutionDashboard = () => {
                                         <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-sm space-y-4">
                                             <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
                                                 <Sliders className="w-5 h-5 text-blue-600" />
-                                                <h3 className="font-bold text-gray-900 text-sm">Academic Placement Eligibility Criteria</h3>
+                                                <h3 className="font-bold text-gray-900 text-base">Academic Placement Eligibility Criteria</h3>
                                             </div>
 
                                             <div className="space-y-3 text-xs">
@@ -2615,7 +2680,7 @@ const InstitutionDashboard = () => {
                                         <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-sm space-y-4">
                                             <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
                                                 <Award className="w-5 h-5 text-indigo-600" />
-                                                <h3 className="font-bold text-gray-900 text-sm">Offer Caps & Dream Category Rules</h3>
+                                                <h3 className="font-bold text-gray-900 text-base">Offer Caps & Dream Category Rules</h3>
                                             </div>
 
                                             <div className="space-y-3 text-xs">
@@ -2668,7 +2733,7 @@ const InstitutionDashboard = () => {
                                         <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-sm space-y-4">
                                             <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
                                                 <Building2 className="w-5 h-5 text-cyan-600" />
-                                                <h3 className="font-bold text-gray-900 text-sm">Recruiter Verification & Access Control</h3>
+                                                <h3 className="font-bold text-gray-900 text-base">Recruiter Verification & Access Control</h3>
                                             </div>
 
                                             <div className="space-y-3 text-xs">
@@ -2757,7 +2822,7 @@ const InstitutionDashboard = () => {
                                         <div className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-sm space-y-4">
                                             <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
                                                 <Bell className="w-5 h-5 text-amber-600" />
-                                                <h3 className="font-bold text-gray-900 text-sm">Automated Alerts & Digest Settings</h3>
+                                                <h3 className="font-bold text-gray-900 text-base">Automated Alerts & Digest Settings</h3>
                                             </div>
 
                                             <div className="space-y-3 text-xs">
@@ -2811,7 +2876,7 @@ const InstitutionDashboard = () => {
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
-                                            <h2 className="text-xl md:text-2xl font-bold text-gray-900">TPO Help & Support Desk</h2>
+                                            <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">TPO Help & Support Desk</h2>
                                         </div>
                                         <button
                                             onClick={() => setShowSupportModal(true)}
@@ -2830,7 +2895,7 @@ const InstitutionDashboard = () => {
                                             </div>
                                             <div>
                                                 <div className="text-[11px] font-semibold text-gray-400 uppercase">TPO Helpline</div>
-                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.helplinePhone || 'Not Configured'}</div>
+                                                <div className="text-base font-bold text-gray-900">{supportData.contactInfo?.helplinePhone || 'Not Configured'}</div>
                                                 <div className="text-[11px] text-gray-500">{supportData.contactInfo?.officeHours || 'Office hours not configured'}</div>
                                             </div>
                                         </div>
@@ -2841,7 +2906,7 @@ const InstitutionDashboard = () => {
                                             </div>
                                             <div>
                                                 <div className="text-[11px] font-semibold text-gray-400 uppercase">Official Support Email</div>
-                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.supportEmail || 'Not Configured'}</div>
+                                                <div className="text-base font-bold text-gray-900">{supportData.contactInfo?.supportEmail || 'Not Configured'}</div>
                                                 <div className="text-[11px] text-gray-500">Institutional helpdesk contact</div>
                                             </div>
                                         </div>
@@ -2852,7 +2917,7 @@ const InstitutionDashboard = () => {
                                             </div>
                                             <div>
                                                 <div className="text-[11px] font-semibold text-gray-400 uppercase">Central Cell Location</div>
-                                                <div className="text-sm font-bold text-gray-900">{supportData.contactInfo?.officeLocation || 'Not Configured'}</div>
+                                                <div className="text-base font-bold text-gray-900">{supportData.contactInfo?.officeLocation || 'Not Configured'}</div>
                                                 <div className="text-[11px] text-gray-500">Placement Cell Office</div>
                                             </div>
                                         </div>
@@ -2861,7 +2926,7 @@ const InstitutionDashboard = () => {
                                     {/* Active Support Tickets */}
                                     <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
                                         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-                                            <h3 className="font-bold text-gray-900 text-sm">Active Support Tickets & Queries</h3>
+                                            <h3 className="font-bold text-gray-900 text-base">Active Support Tickets & Queries</h3>
                                             <span className="text-xs text-gray-500 font-semibold">{supportData.tickets?.length || 0} Open / Logged Queries</span>
                                         </div>
 
@@ -2879,7 +2944,7 @@ const InstitutionDashboard = () => {
                                                             </span>
                                                             <span className="text-[11px] text-gray-400 font-medium">Logged on {tkt.createdAt}</span>
                                                         </div>
-                                                        <h4 className="font-bold text-sm text-gray-900">{tkt.subject}</h4>
+                                                        <h4 className="font-bold text-base text-gray-900">{tkt.subject}</h4>
                                                         <div className="text-xs text-gray-600 mt-1 p-2.5 bg-gray-50 rounded-lg border border-gray-100">
                                                             <strong className="text-gray-800 font-semibold">Response: </strong>
                                                             {tkt.response || 'Under evaluation by engineering team.'}
@@ -2903,13 +2968,13 @@ const InstitutionDashboard = () => {
                                         <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-6 space-y-4">
                                             <div className="flex items-center space-x-2 border-b border-gray-100 pb-3">
                                                 <FileQuestion className="w-5 h-5 text-indigo-600" />
-                                                <h3 className="font-bold text-gray-900 text-sm">Institutional SOP Guidelines & FAQs</h3>
+                                                <h3 className="font-bold text-gray-900 text-base">Institutional SOP Guidelines & FAQs</h3>
                                             </div>
 
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                                                 {(supportData.faqs || []).map((faq, idx) => (
                                                     <div key={idx} className="p-4 rounded-xl bg-gray-50/70 border border-gray-200/80 space-y-1.5">
-                                                        <h4 className="font-bold text-gray-900 text-xs flex items-start space-x-1.5">
+                                                        <h4 className="font-bold text-gray-900 text-base flex items-start space-x-1.5">
                                                             <span className="text-blue-600 font-black">Q.</span>
                                                             <span>{faq.q}</span>
                                                         </h4>
@@ -2936,7 +3001,7 @@ const InstitutionDashboard = () => {
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
-                                            <h2 className="text-xl md:text-2xl font-bold text-gray-900">Integrated Grievance Redressal System (IGRS)</h2>
+                                            <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Integrated Grievance Redressal System (IGRS)</h2>
                                         </div>
                                         <button
                                             onClick={() => setShowGrievanceModal(true)}
@@ -2979,7 +3044,7 @@ const InstitutionDashboard = () => {
                                         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
                                             <div className="flex items-center space-x-2">
                                                 <Scale className="w-5 h-5 text-rose-600" />
-                                                <h3 className="font-bold text-gray-900 text-sm">Official Grievance Docket & Redressal Register</h3>
+                                                <h3 className="font-bold text-gray-900 text-base">Official Grievance Docket & Redressal Register</h3>
                                             </div>
                                             <span className="text-xs text-gray-500 font-semibold">{igrsData.grievances?.length || 0} Registered Inquiries</span>
                                         </div>
@@ -3003,7 +3068,7 @@ const InstitutionDashboard = () => {
                                                     </div>
 
                                                     <div>
-                                                        <h4 className="font-bold text-sm text-gray-900">{item.subject}</h4>
+                                                        <h4 className="font-bold text-base text-gray-900">{item.subject}</h4>
                                                         <span className="inline-block mt-1 text-[11px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">Category: {item.category}</span>
                                                     </div>
 
@@ -3469,6 +3534,502 @@ const InstitutionDashboard = () => {
                                     <button type="submit" className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold shadow-sm cursor-pointer">File Docket</button>
                                 </div>
                             </form>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* MODAL 8: COMPANY PROFILE DETAILS */}
+            <AnimatePresence>
+                {selectedCompanyProfile && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setSelectedCompanyProfile(null)}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-5"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <div className="flex items-center space-x-2.5">
+                                    <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
+                                        <Building2 className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="font-bold text-gray-900 text-base">{selectedCompanyProfile.companyName}</h3>
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                                            Status: {selectedCompanyProfile.verificationStatus || 'pending'}
+                                        </span>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedCompanyProfile(null)}
+                                    className="p-1 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100 cursor-pointer"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Company Registration Number / CIN</div>
+                                    <div className="font-mono font-bold text-gray-900 mt-1">{selectedCompanyProfile.registrationInfo || 'Not Provided'}</div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Recruiter Name</div>
+                                    <div className="font-bold text-gray-900 mt-1 flex items-center space-x-1.5">
+                                        <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                        <span>{selectedCompanyProfile.recruiterName || 'N/A'}</span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Company Size</div>
+                                    <div className="font-bold text-gray-900 mt-1">{selectedCompanyProfile.companySize || 'Not Specified'}</div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Location</div>
+                                    <div className="font-bold text-gray-900 mt-1 flex items-center space-x-1.5">
+                                        <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                                        <span>{selectedCompanyProfile.location || 'Not Specified'}</span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Recruiter Email</div>
+                                    <div className="font-semibold text-gray-900 mt-1 flex items-center space-x-1.5 break-all">
+                                        <Mail className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                        <span>{selectedCompanyProfile.corporateEmail || 'Not Provided'}</span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Contact Number</div>
+                                    <div className="font-bold text-gray-900 mt-1 flex items-center space-x-1.5">
+                                        <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <span>{selectedCompanyProfile.phone || 'Not Provided'}</span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Company Link</div>
+                                    <div className="mt-1 flex items-center space-x-1.5">
+                                        <Globe className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+                                        {selectedCompanyProfile.website ? (
+                                            <a
+                                                href={selectedCompanyProfile.website.startsWith('http') ? selectedCompanyProfile.website : `https://${selectedCompanyProfile.website}`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="font-semibold text-blue-600 hover:underline inline-flex items-center space-x-1 break-all"
+                                            >
+                                                <span>{selectedCompanyProfile.website}</span>
+                                                <ExternalLink className="w-3 h-3 shrink-0" />
+                                            </a>
+                                        ) : (
+                                            <span className="text-gray-500 font-medium">Not Provided</span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Hiring Domain</div>
+                                    <div className="font-bold text-gray-900 mt-1 flex items-center space-x-1.5">
+                                        <Briefcase className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                        <span>{selectedCompanyProfile.industryType || 'Not Specified'}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-3">
+                                <div className="flex items-center space-x-2">
+                                    <span className="text-xs font-semibold text-gray-600">Action:</span>
+                                    <select
+                                        value={['approved', 'rejected', 'blacklisted', 'blocked'].includes(selectedCompanyProfile.verificationStatus) ? selectedCompanyProfile.verificationStatus : ''}
+                                        onChange={(e) => handleVerifyCompany(selectedCompanyProfile.id, e.target.value)}
+                                        className="py-1.5 px-3 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                                    >
+                                        <option value="" disabled>Select Action</option>
+                                        <option value="approved">Approve</option>
+                                        <option value="rejected">Reject</option>
+                                        <option value="blacklisted">Blacklist</option>
+                                        <option value="blocked">Block</option>
+                                    </select>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedCompanyProfile(null)}
+                                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold cursor-pointer"
+                                >
+                                    Close
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* MODAL 9: OPPORTUNITY PROFILE DETAILS */}
+            <AnimatePresence>
+                {selectedOpportunityProfile && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setSelectedOpportunityProfile(null)}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-5"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <div className="flex items-center space-x-2.5">
+                                    <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+                                        <Briefcase className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="font-bold text-gray-900 text-base">{selectedOpportunityProfile.title}</h3>
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                                            Status: {selectedOpportunityProfile.moderationStatus || 'pending'}
+                                        </span>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedOpportunityProfile(null)}
+                                    className="p-1 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100 cursor-pointer"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Company / Organization</div>
+                                    <div className="font-bold text-gray-900 mt-1 flex items-center space-x-1.5">
+                                        <Building2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                        <span>{selectedOpportunityProfile.companyName || selectedOpportunityProfile.company?.companyName || 'Corporate Partner'}</span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Type & Work Mode</div>
+                                    <div className="font-bold text-gray-900 mt-1">
+                                        {selectedOpportunityProfile.type || 'N/A'} • {selectedOpportunityProfile.workMode || 'On-site'}
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">CTC / Stipend</div>
+                                    <div className="font-bold text-emerald-700 mt-1">{selectedOpportunityProfile.stipendOrSalary || 'Not Disclosed'}</div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Location & Duration</div>
+                                    <div className="font-bold text-gray-900 mt-1 flex items-center space-x-1.5">
+                                        <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                                        <span>{selectedOpportunityProfile.location || 'Not Specified'}{selectedOpportunityProfile.duration && selectedOpportunityProfile.duration !== 'Not Specified' ? ` (${selectedOpportunityProfile.duration})` : ''}</span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Min CGPA & Grad Year</div>
+                                    <div className="font-bold text-gray-900 mt-1 flex items-center space-x-1.5">
+                                        <GraduationCap className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                        <span>
+                                            CGPA: {selectedOpportunityProfile.minCgpa ?? selectedOpportunityProfile.eligibilityCriteria?.minCgpa ?? 'N/A'}
+                                            {(selectedOpportunityProfile.gradYear?.length > 0) ? ` • Batch: ${selectedOpportunityProfile.gradYear.join(', ')}` : ''}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Eligible Branches</div>
+                                    <div className="font-bold text-gray-900 mt-1">
+                                        {((selectedOpportunityProfile.branches && selectedOpportunityProfile.branches.length > 0
+                                            ? selectedOpportunityProfile.branches
+                                            : selectedOpportunityProfile.eligibilityCriteria?.branches) || []).join(', ') || 'All Branches'}
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Hiring Domain</div>
+                                    <div className="font-bold text-gray-900 mt-1">{selectedOpportunityProfile.industryDomain || 'Not Specified'}</div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Contact Email & Link</div>
+                                    <div className="mt-1 space-y-1">
+                                        <div className="font-semibold text-gray-900 flex items-center space-x-1.5 break-all">
+                                            <Mail className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                            <span>{selectedOpportunityProfile.contactEmail || 'Not Provided'}</span>
+                                        </div>
+                                        {selectedOpportunityProfile.companyWebsite && (
+                                            <a
+                                                href={selectedOpportunityProfile.companyWebsite.startsWith('http') ? selectedOpportunityProfile.companyWebsite : `https://${selectedOpportunityProfile.companyWebsite}`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="font-semibold text-blue-600 hover:underline inline-flex items-center space-x-1 break-all"
+                                            >
+                                                <Globe className="w-3 h-3 shrink-0" />
+                                                <span>{selectedOpportunityProfile.companyWebsite}</span>
+                                                <ExternalLink className="w-3 h-3 shrink-0" />
+                                            </a>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {selectedOpportunityProfile.requiredSkills && selectedOpportunityProfile.requiredSkills.length > 0 && (
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 text-xs">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400 mb-1.5">Required Skills</div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {selectedOpportunityProfile.requiredSkills.map((sk, sIdx) => (
+                                            <span key={sIdx} className="px-2 py-0.5 bg-white border border-gray-200 rounded-md text-[11px] font-medium text-gray-700">
+                                                {sk}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {selectedOpportunityProfile.description && (
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 text-xs">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">Role Description</div>
+                                    <p className="text-gray-700 leading-relaxed whitespace-pre-line">{selectedOpportunityProfile.description}</p>
+                                </div>
+                            )}
+
+                            <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-3">
+                                <div className="flex items-center space-x-2">
+                                    <span className="text-xs font-semibold text-gray-600">Action:</span>
+                                    <select
+                                        value={['approved', 'rejected', 'revoked', 'blacklisted', 'blocked'].includes(selectedOpportunityProfile.moderationStatus) ? selectedOpportunityProfile.moderationStatus : ''}
+                                        onChange={(e) => handleModerateOpportunity(selectedOpportunityProfile.id || selectedOpportunityProfile._id, e.target.value)}
+                                        className="py-1.5 px-3 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                                    >
+                                        <option value="" disabled>Select Action</option>
+                                        <option value="approved">Approve</option>
+                                        <option value="rejected">Reject</option>
+                                        <option value="revoked">Revoke</option>
+                                        <option value="blacklisted">Blacklist</option>
+                                        <option value="blocked">Block</option>
+                                    </select>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedOpportunityProfile(null)}
+                                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold cursor-pointer"
+                                >
+                                    Close
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* MODAL 10: STUDENT PROFILE DETAILS */}
+            <AnimatePresence>
+                {selectedStudentProfile && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setSelectedStudentProfile(null)}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-5"
+                        >
+                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                <div className="flex items-center space-x-2.5">
+                                    <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
+                                        <GraduationCap className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="font-bold text-gray-900 text-base">{selectedStudentProfile.name}</h3>
+                                        <span className="text-[11px] font-semibold text-gray-500">
+                                            {selectedStudentProfile.rollNo} • {(selectedStudentProfile.eligibilityStatus === 'hold' ? 'On Hold' : selectedStudentProfile.eligibilityStatus === 'blacklisted' ? 'Blacklisted' : selectedStudentProfile.eligibilityStatus === 'blocked' ? 'Blocked' : selectedStudentProfile.eligible ? 'Eligible' : 'Disqualified')}
+                                        </span>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedStudentProfile(null)}
+                                    className="p-1 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100 cursor-pointer"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Student Email</div>
+                                    <div className="font-semibold text-gray-900 mt-1 flex items-center space-x-1.5 break-all">
+                                        <Mail className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                        <span>{selectedStudentProfile.email || 'Not Provided'}</span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Contact Number</div>
+                                    <div className="font-bold text-gray-900 mt-1 flex items-center space-x-1.5">
+                                        <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <span>{selectedStudentProfile.phone || 'Not Provided'}</span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Department / Branch</div>
+                                    <div className="font-bold text-gray-900 mt-1">{selectedStudentProfile.branch || 'Not Specified'}</div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">College / Institution</div>
+                                    <div className="font-bold text-gray-900 mt-1 flex items-center space-x-1.5">
+                                        <Building2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                        <span>{selectedStudentProfile.college || 'Not Specified'}</span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">CGPA</div>
+                                    <div className="font-bold text-gray-900 mt-1">{selectedStudentProfile.cgpa}</div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Backlogs</div>
+                                    <div className="font-bold text-gray-900 mt-1">{selectedStudentProfile.backlogs}</div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Semester</div>
+                                    <div className="font-bold text-gray-900 mt-1">{selectedStudentProfile.semester || 'N/A'}</div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Graduating Year</div>
+                                    <div className="font-bold text-gray-900 mt-1">{selectedStudentProfile.graduationYear || 'N/A'}</div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Placement Status</div>
+                                    <div className="font-bold text-gray-900 mt-1 flex items-center space-x-1.5">
+                                        <Award className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                        <span>
+                                            {selectedStudentProfile.placementStatus}
+                                            {selectedStudentProfile.company && selectedStudentProfile.company !== 'None'
+                                                ? ` • ${selectedStudentProfile.company} (${selectedStudentProfile.package})`
+                                                : ''}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400">Applications & Activity</div>
+                                    <div className="font-bold text-gray-900 mt-1">
+                                        {selectedStudentProfile.applicationsCount ?? 0} Applications • {selectedStudentProfile.projectsCount ?? 0} Projects • {selectedStudentProfile.certificationsCount ?? 0} Certs
+                                    </div>
+                                </div>
+                            </div>
+
+                            {selectedStudentProfile.skills && selectedStudentProfile.skills.length > 0 && (
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 text-xs">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400 mb-1.5">Skills</div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {selectedStudentProfile.skills.map((sk, sIdx) => (
+                                            <span key={sIdx} className="px-2 py-0.5 bg-white border border-gray-200 rounded-md text-[11px] font-medium text-gray-700">
+                                                {sk.name}{sk.level ? ` (${sk.level})` : ''}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {(selectedStudentProfile.githubUrl || selectedStudentProfile.linkedinUrl || selectedStudentProfile.portfolioUrl) && (
+                                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 text-xs">
+                                    <div className="text-[10px] font-bold uppercase text-gray-400 mb-1.5">Profile Links</div>
+                                    <div className="flex flex-wrap gap-3">
+                                        {selectedStudentProfile.githubUrl && (
+                                            <a
+                                                href={selectedStudentProfile.githubUrl.startsWith('http') ? selectedStudentProfile.githubUrl : `https://${selectedStudentProfile.githubUrl}`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="font-semibold text-blue-600 hover:underline inline-flex items-center space-x-1"
+                                            >
+                                                <Globe className="w-3 h-3" />
+                                                <span>GitHub</span>
+                                                <ExternalLink className="w-3 h-3" />
+                                            </a>
+                                        )}
+                                        {selectedStudentProfile.linkedinUrl && (
+                                            <a
+                                                href={selectedStudentProfile.linkedinUrl.startsWith('http') ? selectedStudentProfile.linkedinUrl : `https://${selectedStudentProfile.linkedinUrl}`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="font-semibold text-blue-600 hover:underline inline-flex items-center space-x-1"
+                                            >
+                                                <Globe className="w-3 h-3" />
+                                                <span>LinkedIn</span>
+                                                <ExternalLink className="w-3 h-3" />
+                                            </a>
+                                        )}
+                                        {selectedStudentProfile.portfolioUrl && (
+                                            <a
+                                                href={selectedStudentProfile.portfolioUrl.startsWith('http') ? selectedStudentProfile.portfolioUrl : `https://${selectedStudentProfile.portfolioUrl}`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="font-semibold text-blue-600 hover:underline inline-flex items-center space-x-1"
+                                            >
+                                                <Globe className="w-3 h-3" />
+                                                <span>Portfolio</span>
+                                                <ExternalLink className="w-3 h-3" />
+                                            </a>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-3">
+                                <div className="flex items-center space-x-2">
+                                    <span className="text-xs font-semibold text-gray-600">Action:</span>
+                                    <select
+                                        value={selectedStudentProfile.eligibilityStatus || (selectedStudentProfile.eligible ? 'approved' : 'disqualified')}
+                                        onChange={(e) => handleToggleStudentEligibility(selectedStudentProfile.id, e.target.value)}
+                                        className="py-1.5 px-3 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                                    >
+                                        <option value="approved">Approve</option>
+                                        <option value="disqualified">Disqualify</option>
+                                        <option value="hold">Put on Hold</option>
+                                        <option value="blacklisted">Blacklist</option>
+                                        <option value="blocked">Block</option>
+                                    </select>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedStudentProfile(null)}
+                                    className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold cursor-pointer"
+                                >
+                                    Close
+                                </button>
+                            </div>
                         </motion.div>
                     </motion.div>
                 )}

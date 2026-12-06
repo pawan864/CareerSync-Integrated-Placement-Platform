@@ -49,7 +49,7 @@ const OpportunitySchema = new mongoose.Schema({
     },
     moderationStatus: {
         type: String,
-        enum: ['approved', 'pending', 'flagged', 'rejected'],
+        enum: ['approved', 'pending', 'flagged', 'rejected', 'revoked', 'blacklisted', 'blocked'],
         default: 'approved'
     },
     moderationReason: {
