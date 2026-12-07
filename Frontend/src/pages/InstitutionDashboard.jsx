@@ -441,9 +441,24 @@ const InstitutionDashboard = () => {
     };
 
     useEffect(() => {
+        if (!user?._id && !user?.id && !localStorage.getItem('token')) return;
+        setOverviewData(null);
+        setCompanyData({ companies: [], opportunities: [] });
+        setAnalyticsData(null);
+        setReadinessData(null);
+        setStudentsData({ students: [], summary: {} });
+        setDrivesData([]);
+        setApprovalsData([]);
+        setApplicationsData([]);
+        setOffersData({ offers: [], metrics: {} });
+        setInterviewsData([]);
+        setTrainingData([]);
+        setAlumniData([]);
+        setReportsData(null);
+        setBroadcastsData([]);
         loadAllData();
         fetchMaintenance();
-    }, []);
+    }, [user?._id, user?.id]);
 
     // Company Verification Action (UC-26)
     const handleVerifyCompany = async (companyId, status) => {

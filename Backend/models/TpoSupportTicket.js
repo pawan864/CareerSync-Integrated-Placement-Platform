@@ -40,6 +40,16 @@ const TpoSupportTicketSchema = new mongoose.Schema({
         type: String,
         default: 'Ticket logged with TPO Technical Desk. Awaiting coordinator response.'
     },
+    institutionCode: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    college: {
+        type: String,
+        default: '',
+        trim: true
+    },
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User'

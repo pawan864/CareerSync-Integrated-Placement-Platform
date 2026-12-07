@@ -13,6 +13,11 @@ const TpoSettingsSchema = new mongoose.Schema({
         unique: true,
         trim: true
     },
+    college: {
+        type: String,
+        default: '',
+        trim: true
+    },
     minCgpaCutoff: {
         type: Number,
         default: 6.5

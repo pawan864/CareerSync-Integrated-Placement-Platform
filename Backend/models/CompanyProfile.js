@@ -22,6 +22,16 @@ const CompanyProfileSchema = new mongoose.Schema({
     description: String,
     contactEmail: String,
     locations: [String],
+    college: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    institutionCode: {
+        type: String,
+        default: '',
+        trim: true
+    },
     isVerified: {
         type: Boolean,
         default: false

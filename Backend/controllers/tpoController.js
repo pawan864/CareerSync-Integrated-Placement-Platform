@@ -41,16 +41,173 @@ const resolveBranchName = (rawBranch) => {
     return raw;
 };
 
+// ==========================================
+// MULTI-TENANT INSTITUTIONAL SCOPING HELPERS
+// ==========================================
+const normalizeTenantValue = (v) => String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+const resolveTpoTenant = async (req) => {
+    const allTpos = await User.find({ role: 'tpo' })
+        .sort({ createdAt: 1 })
+        .select('_id college institutionCode')
+        .lean();
+
+    const userId = req.user?._id;
+    const userIdStr = userId ? userId.toString() : '';
+    const firstTpoIdStr = allTpos[0]?._id ? allTpos[0]._id.toString() : '';
+
+    const rawCode = String(req.user?.institutionCode || '').trim();
+    const rawCollege = String(req.user?.college || '').trim();
+    const normCode = normalizeTenantValue(rawCode);
+    const normCollege = normalizeTenantValue(rawCollege);
+
+    const isLegacyPrimaryTpo =
+        (req.user?.role || '').toLowerCase() === 'admin' ||
+        normCode === 'default' ||
+        (!normCode && !normCollege) ||
+        (Boolean(firstTpoIdStr) && userIdStr === firstTpoIdStr);
+
+    const otherTpoCodes = new Set();
+    const otherTpoColleges = new Set();
+    allTpos.forEach(t => {
+        if (t._id.toString() === userIdStr) return;
+        const c = normalizeTenantValue(t.institutionCode);
+        const col = normalizeTenantValue(t.college);
+        if (c && c !== normCode && c !== 'default') otherTpoCodes.add(c);
+        if (col && col !== normCollege) otherTpoColleges.add(col);
+    });
+
+    const settingsKey = rawCode || (normCollege ? `COLLEGE_${normCollege.replace(/\s+/g, '_').toUpperCase()}` : 'DEFAULT');
+
+    return {
+        userId,
+        userIdStr,
+        rawCode,
+        rawCollege,
+        normCode,
+        normCollege,
+        isLegacyPrimaryTpo,
+        otherTpoCodes,
+        otherTpoColleges,
+        settingsKey
+    };
+};
+
+const stampTenantFields = (tenant) => ({
+    institutionCode: tenant.rawCode || '',
+    college: tenant.rawCollege || '',
+    createdBy: tenant.userId
+});
+
+const belongsToTenant = (doc, tenant, { extraCollege = '', ownerField = 'createdBy', ownerIdsSet = null } = {}) => {
+    if (!doc) return false;
+    const docCode = normalizeTenantValue(doc.institutionCode);
+    const docCollege = normalizeTenantValue(extraCollege || doc.college);
+    const creatorId = doc[ownerField] ? doc[ownerField].toString() : '';
+
+    if (creatorId && tenant.userIdStr && creatorId === tenant.userIdStr) return true;
+    if (ownerIdsSet && doc.user && ownerIdsSet.has(doc.user.toString())) return true;
+
+    const hasExplicitTag = Boolean(docCode || docCollege);
+    if (hasExplicitTag) {
+        if (tenant.normCode && docCode && tenant.normCode === docCode) return true;
+        if (tenant.normCollege && docCollege && tenant.normCollege === docCollege) return true;
+        if (tenant.isLegacyPrimaryTpo) {
+            // Legacy primary TPO inherits pre-existing records not owned by any newer college TPO
+            const ownedByOtherCollege =
+                (docCode && tenant.otherTpoCodes.has(docCode)) ||
+                (docCollege && tenant.otherTpoColleges.has(docCollege));
+            return !ownedByOtherCollege;
+        }
+        return false;
+    }
+
+    return Boolean(tenant.isLegacyPrimaryTpo);
+};
+
+const getScopedCollegeEntities = async (req, providedTenant = null) => {
+    const tenant = providedTenant || await resolveTpoTenant(req);
+    const [allStudents, allProfiles, allRecruiters, allCompanyProfiles, allOpportunities, allApplications] = await Promise.all([
+        User.find({ role: 'student' })
+            .select('name email phone college department branch studentId verificationStatus placementEligible eligibilityStatus isActive activeBacklogs institutionCode gender createdAt')
+            .sort({ createdAt: -1 })
+            .lean(),
+        StudentProfile.find().lean(),
+        User.find({ role: 'recruiter' })
+            .select('name email corporateEmail companyName website industryType companySize location registrationInfo verificationStatus rejectionReason createdAt phone college institutionCode')
+            .lean(),
+        CompanyProfile.find().populate('user').lean(),
+        Opportunity.find().populate('company').sort({ createdAt: -1 }).lean(),
+        Application.find()
+            .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId department branch college institutionCode gender' } })
+            .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName industryDomain website contactEmail college institutionCode' } })
+            .sort({ createdAt: -1 })
+            .lean()
+    ]);
+
+    const profileByUserId = new Map();
+    allProfiles.forEach(p => { if (p.user) profileByUserId.set(p.user.toString(), p); });
+
+    const companyProfileByUserId = new Map();
+    allCompanyProfiles.forEach(cp => { if (cp.user?._id) companyProfileByUserId.set(cp.user._id.toString(), cp); });
+
+    const students = allStudents.filter(s => {
+        const prof = profileByUserId.get(s._id.toString());
+        return belongsToTenant(s, tenant, { extraCollege: s.college || prof?.academicInfo?.college || '', ownerField: '_id' });
+    });
+    const studentUserIds = new Set(students.map(s => s._id.toString()));
+    const studentProfiles = allProfiles.filter(p => p.user && studentUserIds.has(p.user.toString()));
+    const studentProfileIds = new Set(studentProfiles.map(p => p._id.toString()));
+
+    const recruiters = allRecruiters.filter(r => {
+        const cp = companyProfileByUserId.get(r._id.toString());
+        return belongsToTenant(r, tenant, { extraCollege: r.college || cp?.college || '', ownerField: '_id' });
+    });
+    const recruiterUserIds = new Set(recruiters.map(r => r._id.toString()));
+    const companyProfiles = allCompanyProfiles.filter(cp =>
+        (cp.user?._id && recruiterUserIds.has(cp.user._id.toString())) || belongsToTenant(cp, tenant)
+    );
+    const companyProfileIds = new Set(companyProfiles.map(cp => cp._id.toString()));
+
+    const opportunities = allOpportunities.filter(o => {
+        const compId = o.company?._id?.toString() || o.company?.toString() || '';
+        return belongsToTenant(o, tenant) || (compId && companyProfileIds.has(compId));
+    });
+    const opportunityIds = new Set(opportunities.map(o => o._id.toString()));
+
+    const applications = allApplications.filter(a => {
+        const sid = a.student?._id?.toString() || a.student?.toString() || '';
+        const oid = a.opportunity?._id?.toString() || a.opportunity?.toString() || '';
+        return (sid && studentProfileIds.has(sid)) || (oid && opportunityIds.has(oid));
+    });
+
+    return {
+        tenant,
+        students,
+        studentUserIds,
+        studentProfiles,
+        studentProfileIds,
+        profileByUserId,
+        recruiters,
+        companyProfiles,
+        companyProfileByUserId,
+        opportunities,
+        applications
+    };
+};
+
 // Helper: Fetch or initialize institutional settings in MongoDB
-const getOrInitTpoSettings = async (req) => {
-    const code = req.user?.institutionCode || 'DEFAULT';
+const getOrInitTpoSettings = async (req, providedTenant = null) => {
+    const tenant = providedTenant || await resolveTpoTenant(req);
+    const code = tenant.settingsKey || 'DEFAULT';
     let settings = await TpoSettings.findOne({ institutionCode: code }).lean();
-    if (!settings) {
+    if (!settings && tenant.isLegacyPrimaryTpo && code !== 'DEFAULT') {
         settings = await TpoSettings.findOne({ institutionCode: 'DEFAULT' }).lean();
     }
     if (!settings) {
         const created = await TpoSettings.create({
             institutionCode: code,
+            college: tenant.rawCollege || '',
             supportEmail: req.user?.email || '',
             helplinePhone: req.user?.phone || '',
             officeLocation: req.user?.college || ''
@@ -101,28 +258,22 @@ const computeStudentSriScores = (prof, opportunitySkillsSet) => {
 // ==========================================
 exports.getDashboardOverview = async (req, res, next) => {
     try {
-        const [
-            students,
-            studentProfiles,
-            liveRecruiters,
-            liveOpportunities,
-            liveApplications,
-            liveEvents,
-            settings
-        ] = await Promise.all([
-            User.find({ role: 'student' }).select('placementEligible activeBacklogs').lean(),
-            StudentProfile.find().lean(),
-            User.find({ role: 'recruiter' }).select('_id').lean(),
-            Opportunity.find().lean(),
-            Application.find().populate('opportunity').lean(),
+        const tenant = await resolveTpoTenant(req);
+        const [scoped, allEvents, settings] = await Promise.all([
+            getScopedCollegeEntities(req, tenant),
             Event.find().sort({ eventDate: 1 }).lean(),
-            getOrInitTpoSettings(req)
+            getOrInitTpoSettings(req, tenant)
         ]);
 
-        const profileMap = new Map();
-        studentProfiles.forEach(p => {
-            if (p.user) profileMap.set(p.user.toString(), p);
-        });
+        const {
+            students,
+            studentProfiles,
+            profileByUserId,
+            recruiters: liveRecruiters,
+            opportunities: liveOpportunities,
+            applications: liveApplications
+        } = scoped;
+        const liveEvents = allEvents.filter(e => belongsToTenant(e, tenant));
 
         const totalStudents = students.length;
         const minCgpa = settings.minCgpaCutoff ?? 6.5;
@@ -131,7 +282,7 @@ exports.getDashboardOverview = async (req, res, next) => {
         let eligibleStudents = 0;
         students.forEach(s => {
             if (s.placementEligible === false) return;
-            const prof = profileMap.get(s._id.toString());
+            const prof = profileByUserId.get(s._id.toString());
             const cgpa = prof?.academicInfo?.cgpa;
             const backlogs = s.activeBacklogs ?? 0;
             const cgpaOk = cgpa === undefined || cgpa === null || cgpa >= minCgpa;
@@ -245,17 +396,7 @@ exports.getDashboardOverview = async (req, res, next) => {
 // ==========================================
 exports.getCompanyManagement = async (req, res, next) => {
     try {
-        const recruiters = await User.find({ role: 'recruiter' })
-            .select('name email corporateEmail companyName website industryType companySize location registrationInfo verificationStatus rejectionReason createdAt phone')
-            .lean();
-
-        const companyProfiles = await CompanyProfile.find().populate('user').lean();
-        const profileMap = new Map();
-        companyProfiles.forEach(cp => {
-            if (cp.user?._id) {
-                profileMap.set(cp.user._id.toString(), cp);
-            }
-        });
+        const { recruiters, companyProfileByUserId: profileMap, opportunities: liveOpps } = await getScopedCollegeEntities(req);
 
         const companyList = recruiters.map(r => {
             const profile = profileMap.get(r._id.toString()) || {};
@@ -277,7 +418,6 @@ exports.getCompanyManagement = async (req, res, next) => {
             };
         });
 
-        const liveOpps = await Opportunity.find().populate('company').sort({ createdAt: -1 }).lean();
         const opportunitiesList = liveOpps.map(o => ({
             id: o._id,
             _id: o._id,
@@ -478,8 +618,10 @@ exports.scheduleDrive = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Title, company, and event date are required' });
         }
 
+        const tenant = await resolveTpoTenant(req);
         const newEvent = await Event.create({
             ...buildDriveEventPayload(req.body),
+            ...stampTenantFields(tenant),
             currentRound: req.body.currentRound ? String(req.body.currentRound).trim() : 'Registration',
             status: 'Scheduled'
         });
@@ -501,6 +643,12 @@ exports.updateDrive = async (req, res, next) => {
         const { title, company, eventDate, status } = req.body;
         if (!title || !company || !eventDate) {
             return res.status(400).json({ success: false, error: 'Title, company, and event date are required' });
+        }
+
+        const tenant = await resolveTpoTenant(req);
+        const existingEvent = await Event.findById(id).lean();
+        if (!existingEvent || !belongsToTenant(existingEvent, tenant)) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
         }
 
         const updateFields = buildDriveEventPayload(req.body);
@@ -546,6 +694,8 @@ exports.communicateRecruiter = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Subject and message are required' });
         }
 
+        const { tenant, recruiters: allRecruiters } = await getScopedCollegeEntities(req);
+
         const isAllMode =
             recipientMode === 'all' &&
             (!Array.isArray(recipientIds) || recipientIds.length === 0) &&
@@ -555,7 +705,7 @@ exports.communicateRecruiter = async (req, res, next) => {
             !String(searchQuery || '').trim();
 
         if (isAllMode) {
-            const recruiterCount = await User.countDocuments({ role: 'recruiter' });
+            const recruiterCount = allRecruiters.length;
 
             await Notification.create({
                 title: `[TPO Broadcast] ${subject}`,
@@ -567,7 +717,8 @@ exports.communicateRecruiter = async (req, res, next) => {
                 visibleTo: ['recruiter', 'tpo'],
                 targetAudienceLabel: 'All Recruiters',
                 isTicker: urgency === 'High',
-                isActive: true
+                isActive: true,
+                ...stampTenantFields(tenant)
             });
 
             return res.status(200).json({
@@ -575,10 +726,6 @@ exports.communicateRecruiter = async (req, res, next) => {
                 message: `Circular dispatched to all ${recruiterCount} registered recruiters.`
             });
         }
-
-        const allRecruiters = await User.find({ role: 'recruiter' })
-            .select('name email corporateEmail companyName industryType location verificationStatus')
-            .lean();
 
         let matchedRecruiters = allRecruiters;
         if (Array.isArray(recipientIds) && recipientIds.length > 0) {
@@ -635,7 +782,8 @@ exports.communicateRecruiter = async (req, res, next) => {
             recipientEmails,
             targetAudienceLabel: computedLabel,
             isTicker: urgency === 'High',
-            isActive: true
+            isActive: true,
+            ...stampTenantFields(tenant)
         });
 
         res.status(200).json({
@@ -652,15 +800,7 @@ exports.communicateRecruiter = async (req, res, next) => {
 // ==========================================
 exports.getPlacementAnalytics = async (req, res, next) => {
     try {
-        const [students, studentProfiles, opportunities, applications] = await Promise.all([
-            User.find({ role: 'student' }).lean(),
-            StudentProfile.find().lean(),
-            Opportunity.find().populate('company').lean(),
-            Application.find()
-                .populate({ path: 'opportunity', populate: { path: 'company' } })
-                .populate('student')
-                .lean()
-        ]);
+        const { students, studentProfiles, opportunities, applications } = await getScopedCollegeEntities(req);
 
         const selectedApps = applications.filter(a => a.status === 'Selected');
 
@@ -903,11 +1043,7 @@ exports.getPlacementAnalytics = async (req, res, next) => {
 // ==========================================
 exports.getSkillReadinessIndex = async (req, res, next) => {
     try {
-        const [students, studentProfiles, opportunities] = await Promise.all([
-            User.find({ role: 'student' }).lean(),
-            StudentProfile.find().lean(),
-            Opportunity.find().lean()
-        ]);
+        const { students, studentProfiles, opportunities } = await getScopedCollegeEntities(req);
 
         const profileMap = new Map();
         studentProfiles.forEach(p => {
@@ -1039,17 +1175,12 @@ exports.getSkillReadinessIndex = async (req, res, next) => {
 // ==========================================
 exports.getStudentDirectory = async (req, res, next) => {
     try {
-        const [dbStudents, profiles, applications, settings] = await Promise.all([
-            User.find({ role: 'student' })
-                .select('name email phone college department branch studentId verificationStatus placementEligible eligibilityStatus isActive activeBacklogs createdAt')
-                .sort({ createdAt: -1 })
-                .lean(),
-            StudentProfile.find().lean(),
-            Application.find()
-                .populate({ path: 'opportunity', populate: { path: 'company' } })
-                .lean(),
-            getOrInitTpoSettings(req)
+        const tenant = await resolveTpoTenant(req);
+        const [scoped, settings] = await Promise.all([
+            getScopedCollegeEntities(req, tenant),
+            getOrInitTpoSettings(req, tenant)
         ]);
+        const { students: dbStudents, studentProfiles: profiles, applications } = scoped;
 
         const profileMap = {};
         profiles.forEach(p => { if (p.user) profileMap[p.user.toString()] = p; });
@@ -1157,8 +1288,9 @@ exports.toggleStudentEligibility = async (req, res, next) => {
         const { id } = req.params;
         const action = req.body?.action;
         const allowedActions = ['approved', 'eligible', 'disqualified', 'hold', 'blacklisted', 'blocked', 'active', 'inactive'];
+        const tenant = await resolveTpoTenant(req);
         const student = await User.findOne({ _id: id, role: 'student' });
-        if (!student) {
+        if (!student || !belongsToTenant(student, tenant, { ownerField: '_id' })) {
             return res.status(404).json({ success: false, error: 'Student not found' });
         }
 
@@ -1443,26 +1575,34 @@ const DEFAULT_DRIVE_ROUNDS = [
     'Final Selection'
 ];
 
-const ensureRoundInCatalog = async (req, roundName) => {
+const ensureRoundInCatalog = async (req, roundName, providedTenant = null) => {
     const clean = String(roundName || '').trim();
     if (!clean) return DEFAULT_DRIVE_ROUNDS;
-    const settings = await getOrInitTpoSettings(req);
-    const currentCatalog = Array.isArray(settings.driveRounds) && settings.driveRounds.length > 0
-        ? settings.driveRounds
+    const tenant = providedTenant || await resolveTpoTenant(req);
+    const settingsDoc = await getOrInitTpoSettings(req, tenant);
+    const currentCatalog = Array.isArray(settingsDoc.driveRounds) && settingsDoc.driveRounds.length > 0
+        ? settingsDoc.driveRounds
         : [...DEFAULT_DRIVE_ROUNDS];
     if (!currentCatalog.includes(clean)) {
-        settings.driveRounds = [...currentCatalog, clean];
-        await settings.save();
+        const nextRounds = [...currentCatalog, clean];
+        await TpoSettings.findOneAndUpdate(
+            { institutionCode: settingsDoc.institutionCode },
+            { $set: { driveRounds: nextRounds } },
+            { new: true }
+        );
+        return nextRounds;
     }
-    return settings.driveRounds;
+    return currentCatalog;
 };
 
 exports.getDrivesManagement = async (req, res, next) => {
     try {
-        const [events, settings] = await Promise.all([
+        const tenant = await resolveTpoTenant(req);
+        const [allEvents, settings] = await Promise.all([
             Event.find().sort({ createdAt: -1, eventDate: 1 }).lean(),
-            getOrInitTpoSettings(req)
+            getOrInitTpoSettings(req, tenant)
         ]);
+        const events = allEvents.filter(e => belongsToTenant(e, tenant));
         const { userById, profileByUserId } = await buildStudentLookupForEvents(events);
         const mappedDrives = events.map(e => mapDriveEventDto(e, userById, profileByUserId));
 
@@ -1489,6 +1629,12 @@ exports.updateDriveRound = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Round name is required' });
         }
 
+        const tenant = await resolveTpoTenant(req);
+        const existingEvent = await Event.findById(id).lean();
+        if (!existingEvent || !belongsToTenant(existingEvent, tenant)) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
+        }
+
         const updateQuery = {
             currentRound: cleanRound,
             $pull: { removedRounds: cleanRound }
@@ -1502,7 +1648,7 @@ exports.updateDriveRound = async (req, res, next) => {
             return res.status(404).json({ success: false, error: 'Drive not found' });
         }
 
-        const roundCatalog = await ensureRoundInCatalog(req, cleanRound);
+        const roundCatalog = await ensureRoundInCatalog(req, cleanRound, tenant);
         const { userById, profileByUserId } = await buildStudentLookupForEvents([updated]);
         const mapped = mapDriveEventDto(updated, userById, profileByUserId);
 
@@ -1529,8 +1675,9 @@ exports.removeDriveRound = async (req, res, next) => {
             return res.status(400).json({ success: false, error: '"Registration" is the base stage and cannot be removed' });
         }
 
+        const tenant = await resolveTpoTenant(req);
         const event = await Event.findById(id);
-        if (!event) {
+        if (!event || !belongsToTenant(event, tenant)) {
             return res.status(404).json({ success: false, error: 'Drive not found' });
         }
 
@@ -1569,36 +1716,46 @@ exports.removeGlobalDriveRound = async (req, res, next) => {
             return res.status(400).json({ success: false, error: '"Registration" is the base stage and cannot be removed' });
         }
 
-        const settings = await getOrInitTpoSettings(req);
-        const currentCatalog = Array.isArray(settings.driveRounds) && settings.driveRounds.length > 0
-            ? settings.driveRounds
+        const tenant = await resolveTpoTenant(req);
+        const settingsDoc = await getOrInitTpoSettings(req, tenant);
+        const currentCatalog = Array.isArray(settingsDoc.driveRounds) && settingsDoc.driveRounds.length > 0
+            ? settingsDoc.driveRounds
             : [...DEFAULT_DRIVE_ROUNDS];
-        settings.driveRounds = currentCatalog.filter(r => r !== cleanRound);
-        await settings.save();
+        const nextRounds = currentCatalog.filter(r => r !== cleanRound);
+        await TpoSettings.findOneAndUpdate(
+            { institutionCode: settingsDoc.institutionCode },
+            { $set: { driveRounds: nextRounds } }
+        );
 
-        await Promise.all([
-            Event.updateMany(
-                {},
-                {
-                    $pull: { customRounds: cleanRound },
-                    $addToSet: { removedRounds: cleanRound }
-                }
-            ),
-            Event.updateMany(
-                { currentRound: cleanRound },
-                { $set: { currentRound: 'Registration' } }
-            )
-        ]);
+        const allEvents = await Event.find().sort({ createdAt: -1, eventDate: 1 });
+        const ownedEvents = allEvents.filter(e => belongsToTenant(e, tenant));
+        const ownedIds = ownedEvents.map(e => e._id);
 
-        const events = await Event.find().sort({ createdAt: -1, eventDate: 1 }).lean();
-        const { userById, profileByUserId } = await buildStudentLookupForEvents(events);
-        const mappedDrives = events.map(e => mapDriveEventDto(e, userById, profileByUserId));
+        if (ownedIds.length > 0) {
+            await Promise.all([
+                Event.updateMany(
+                    { _id: { $in: ownedIds } },
+                    {
+                        $pull: { customRounds: cleanRound },
+                        $addToSet: { removedRounds: cleanRound }
+                    }
+                ),
+                Event.updateMany(
+                    { _id: { $in: ownedIds }, currentRound: cleanRound },
+                    { $set: { currentRound: 'Registration' } }
+                )
+            ]);
+        }
+
+        const refreshedAll = await Event.find({ _id: { $in: ownedIds } }).sort({ createdAt: -1, eventDate: 1 }).lean();
+        const { userById, profileByUserId } = await buildStudentLookupForEvents(refreshedAll);
+        const mappedDrives = refreshedAll.map(e => mapDriveEventDto(e, userById, profileByUserId));
 
         res.status(200).json({
             success: true,
             message: `Round "${cleanRound}" removed from filter and drives.`,
             data: mappedDrives,
-            roundCatalog: settings.driveRounds
+            roundCatalog: nextRounds
         });
     } catch (err) {
         next(err);
@@ -1618,8 +1775,9 @@ exports.shortlistDriveCandidates = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Please select at least one candidate' });
         }
 
+        const tenant = await resolveTpoTenant(req);
         const event = await Event.findById(id);
-        if (!event) {
+        if (!event || !belongsToTenant(event, tenant)) {
             return res.status(404).json({ success: false, error: 'Drive not found' });
         }
 
@@ -1678,7 +1836,8 @@ exports.shortlistDriveCandidates = async (req, res, next) => {
                     recipientEmails,
                     targetAudienceLabel: `${recipientEmails.length} ${shortlistStatus} Candidate(s)`,
                     isManual: true,
-                    isActive: true
+                    isActive: true,
+                    ...stampTenantFields(tenant)
                 });
             }
         }
@@ -1715,8 +1874,9 @@ exports.scheduleDriveNextProcess = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Next round name and scheduled date are required' });
         }
 
+        const tenant = await resolveTpoTenant(req);
         const event = await Event.findById(id);
-        if (!event) {
+        if (!event || !belongsToTenant(event, tenant)) {
             return res.status(404).json({ success: false, error: 'Drive not found' });
         }
 
@@ -1794,11 +1954,12 @@ exports.scheduleDriveNextProcess = async (req, res, next) => {
                 recipientEmails,
                 targetAudienceLabel: recipientEmails.length > 0 ? `${recipientEmails.length} Candidate(s)` : 'All Eligible Students',
                 isManual: true,
-                isActive: true
+                isActive: true,
+                ...stampTenantFields(tenant)
             });
         }
 
-        const roundCatalog = await ensureRoundInCatalog(req, cleanRound);
+        const roundCatalog = await ensureRoundInCatalog(req, cleanRound, tenant);
         const freshEvent = await Event.findById(id).lean();
         const { userById, profileByUserId } = await buildStudentLookupForEvents([freshEvent]);
         const mapped = mapDriveEventDto(freshEvent, userById, profileByUserId);
@@ -1822,10 +1983,12 @@ exports.updateDriveStatus = async (req, res, next) => {
         if (!cleanStatus || cleanStatus.startsWith('__') || cleanStatus.length > 80) {
             return res.status(400).json({ success: false, error: 'Please provide a valid drive status (1-80 characters)' });
         }
-        const updated = await Event.findByIdAndUpdate(id, { status: cleanStatus }, { new: true });
-        if (!updated) {
+        const tenant = await resolveTpoTenant(req);
+        const existingEvent = await Event.findById(id).lean();
+        if (!existingEvent || !belongsToTenant(existingEvent, tenant)) {
             return res.status(404).json({ success: false, error: 'Drive not found' });
         }
+        const updated = await Event.findByIdAndUpdate(id, { status: cleanStatus }, { new: true });
         res.status(200).json({ success: true, message: `Drive status updated to "${cleanStatus}"`, status: updated.status });
     } catch (err) {
         next(err);
@@ -1840,6 +2003,12 @@ exports.attachDriveJd = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'JD file content is required' });
         }
 
+        const tenant = await resolveTpoTenant(req);
+        const existingEvent = await Event.findById(id).lean();
+        if (!existingEvent || !belongsToTenant(existingEvent, tenant)) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
+        }
+
         const updatePayload = {
             jdFileName: jdFileName || 'Job_Description.pdf',
             jdFileData,
@@ -1850,9 +2019,6 @@ exports.attachDriveJd = async (req, res, next) => {
         }
 
         const updated = await Event.findByIdAndUpdate(id, updatePayload, { new: true });
-        if (!updated) {
-            return res.status(404).json({ success: false, error: 'Drive not found' });
-        }
 
         res.status(200).json({
             success: true,
@@ -1872,10 +2038,12 @@ exports.attachDriveJd = async (req, res, next) => {
 exports.deleteDrive = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const deleted = await Event.findByIdAndDelete(id);
-        if (!deleted) {
+        const tenant = await resolveTpoTenant(req);
+        const existingEvent = await Event.findById(id).lean();
+        if (!existingEvent || !belongsToTenant(existingEvent, tenant)) {
             return res.status(404).json({ success: false, error: 'Drive not found' });
         }
+        await Event.findByIdAndDelete(id);
         res.status(200).json({
             success: true,
             message: 'Drive removed permanently.'
@@ -1890,7 +2058,7 @@ exports.deleteDrive = async (req, res, next) => {
 // ==========================================
 exports.getOpportunityApprovals = async (req, res, next) => {
     try {
-        const opps = await Opportunity.find().populate('company').sort({ createdAt: -1 }).lean();
+        const { opportunities: opps } = await getScopedCollegeEntities(req);
 
         const mappedOpps = opps.map(o => ({
             id: o._id.toString(),
@@ -1932,9 +2100,10 @@ const parseCompositeDriveRowId = (rawId) => {
     return { driveId: parts[1], studentId: parts.slice(2).join('_') };
 };
 
-const upsertDriveRegistrationFields = async (driveId, studentId, fields = {}) => {
+const upsertDriveRegistrationFields = async (driveId, studentId, fields = {}, tenant = null) => {
     const event = await Event.findById(driveId);
     if (!event) return null;
+    if (tenant && !belongsToTenant(event, tenant)) return null;
 
     if (!Array.isArray(event.registrations)) event.registrations = [];
     if (!Array.isArray(event.attendees)) event.attendees = [];
@@ -1972,14 +2141,13 @@ const upsertDriveRegistrationFields = async (driveId, studentId, fields = {}) =>
 
 exports.getApplicationsTracker = async (req, res, next) => {
     try {
-        const [apps, events] = await Promise.all([
-            Application.find()
-                .sort({ createdAt: -1 })
-                .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId department branch' } })
-                .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
-                .lean(),
+        const tenant = await resolveTpoTenant(req);
+        const [scoped, allEvents] = await Promise.all([
+            getScopedCollegeEntities(req, tenant),
             Event.find().sort({ createdAt: -1 }).lean()
         ]);
+        const apps = scoped.applications;
+        const events = allEvents.filter(e => belongsToTenant(e, tenant));
 
         const mappedOppApps = apps.map(a => {
             const ts = formatTimestampParts(a.createdAt);
@@ -2063,11 +2231,12 @@ exports.updateApplicationStage = async (req, res, next) => {
                 Rejected: 'Rejected',
                 'Not Selected': 'Rejected'
             };
+            const tenant = await resolveTpoTenant(req);
             const targetShortlistStatus = driveStatusMap[status || stage] || 'Registered';
             const updatedReg = await upsertDriveRegistrationFields(composite.driveId, composite.studentId, {
                 shortlistStatus: targetShortlistStatus,
                 round: round || (targetShortlistStatus === 'Shortlisted' ? stage : undefined)
-            });
+            }, tenant);
             if (!updatedReg) {
                 return res.status(404).json({ success: false, error: 'Drive registration not found' });
             }
@@ -2108,11 +2277,8 @@ exports.updateApplicationStage = async (req, res, next) => {
 // ==========================================
 exports.getOffersHub = async (req, res, next) => {
     try {
-        const selectedApps = await Application.find({ status: 'Selected' })
-            .sort({ updatedAt: -1 })
-            .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId' } })
-            .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
-            .lean();
+        const { applications } = await getScopedCollegeEntities(req);
+        const selectedApps = applications.filter(a => a.status === 'Selected');
 
         const offers = selectedApps.map(a => ({
             id: a._id.toString(),
@@ -2185,14 +2351,13 @@ exports.verifyOffer = async (req, res, next) => {
 // ==========================================
 exports.getInterviewSlots = async (req, res, next) => {
     try {
-        const [interviewApps, events] = await Promise.all([
-            Application.find({ status: { $in: ['Interview', 'Shortlisted', 'Selected'] } })
-                .sort({ updatedAt: -1 })
-                .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId department branch' } })
-                .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
-                .lean(),
+        const tenant = await resolveTpoTenant(req);
+        const [scoped, allEvents] = await Promise.all([
+            getScopedCollegeEntities(req, tenant),
             Event.find().sort({ createdAt: -1 }).lean()
         ]);
+        const interviewApps = scoped.applications.filter(a => ['Interview', 'Shortlisted', 'Selected'].includes(a.status));
+        const events = allEvents.filter(e => belongsToTenant(e, tenant));
 
         const appSlots = interviewApps.map(a => {
             const prof = a.student;
@@ -2283,7 +2448,8 @@ exports.markInterviewAttendance = async (req, res, next) => {
 
         const composite = parseCompositeDriveRowId(id);
         if (composite) {
-            const updatedReg = await upsertDriveRegistrationFields(composite.driveId, composite.studentId, { attendance });
+            const tenant = await resolveTpoTenant(req);
+            const updatedReg = await upsertDriveRegistrationFields(composite.driveId, composite.studentId, { attendance }, tenant);
             if (!updatedReg) {
                 return res.status(404).json({ success: false, error: 'Drive registration not found' });
             }
@@ -2335,8 +2501,9 @@ exports.bulkMarkInterviewAttendance = async (req, res, next) => {
             tasks.push(Application.updateMany({ _id: { $in: appIds } }, { $set: { interviewAttendance: attendance } }));
         }
         if (driveUpdates.length > 0) {
+            const tenant = await resolveTpoTenant(req);
             driveUpdates.forEach(({ driveId, studentId }) => {
-                tasks.push(upsertDriveRegistrationFields(driveId, studentId, { attendance }));
+                tasks.push(upsertDriveRegistrationFields(driveId, studentId, { attendance }, tenant));
             });
         }
 
@@ -2356,7 +2523,9 @@ exports.bulkMarkInterviewAttendance = async (req, res, next) => {
 // ==========================================
 exports.getTrainingBootcamps = async (req, res, next) => {
     try {
-        const bootcamps = await TrainingBootcamp.find().sort({ createdAt: -1 }).lean();
+        const tenant = await resolveTpoTenant(req);
+        const allBootcamps = await TrainingBootcamp.find().sort({ createdAt: -1 }).lean();
+        const bootcamps = allBootcamps.filter(b => belongsToTenant(b, tenant));
         const mapped = bootcamps.map(b => ({
             id: b._id.toString(),
             title: b.title,
@@ -2381,6 +2550,7 @@ exports.createBootcamp = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Bootcamp title and trainer are required.' });
         }
 
+        const tenant = await resolveTpoTenant(req);
         const today = new Date().toISOString().split('T')[0];
         const created = await TrainingBootcamp.create({
             title,
@@ -2391,7 +2561,7 @@ exports.createBootcamp = async (req, res, next) => {
             endDate: endDate || today,
             status: 'Scheduled',
             targetBatch: targetBatch || 'All Batches',
-            createdBy: req.user?._id
+            ...stampTenantFields(tenant)
         });
 
         res.status(201).json({
@@ -2418,14 +2588,16 @@ exports.updateBootcampStatus = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { status } = req.body;
+        const tenant = await resolveTpoTenant(req);
+        const existing = await TrainingBootcamp.findById(id).lean();
+        if (!existing || !belongsToTenant(existing, tenant)) {
+            return res.status(404).json({ success: false, error: 'Bootcamp not found.' });
+        }
         const updated = await TrainingBootcamp.findByIdAndUpdate(
             id,
             { status },
             { new: true }
         );
-        if (!updated) {
-            return res.status(404).json({ success: false, error: 'Bootcamp not found.' });
-        }
         res.status(200).json({
             success: true,
             message: `Bootcamp status updated to ${updated.status}.`,
@@ -2441,33 +2613,32 @@ exports.updateBootcampStatus = async (req, res, next) => {
 // ==========================================
 exports.getAlumniDirectory = async (req, res, next) => {
     try {
-        const studentProfiles = await StudentProfile.find({
-            'academicInfo.graduationYear': { $exists: true, $ne: null }
-        }).populate('user', 'name email college branch department').lean();
-
-        const alumniApps = await Application.find({ status: 'Selected' })
-            .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
-            .lean();
+        const { students, profileByUserId, applications } = await getScopedCollegeEntities(req);
+        const alumniApps = applications.filter(a => a.status === 'Selected');
 
         const selectedByProfile = new Map();
         alumniApps.forEach(a => {
-            if (a.student) selectedByProfile.set(a.student.toString(), a);
+            if (a.student) {
+                const pid = a.student._id?.toString() || a.student.toString();
+                selectedByProfile.set(pid, a);
+            }
         });
 
         const alumniList = [];
-        studentProfiles.forEach(sp => {
-            if (!sp.user) return;
+        students.forEach(u => {
+            const sp = profileByUserId.get(u._id.toString());
+            if (!sp?.academicInfo?.graduationYear) return;
             const offer = selectedByProfile.get(sp._id.toString());
             alumniList.push({
-                id: sp.user._id.toString(),
-                name: sp.user.name,
+                id: u._id.toString(),
+                name: u.name,
                 batch: sp.academicInfo?.graduationYear ? String(sp.academicInfo.graduationYear) : '',
                 currentCompany: offer?.opportunity?.company?.companyName || sp.careerInterests?.targetRoles?.[0] || 'Industry Professional',
                 role: offer?.opportunity?.title || 'Alumni Mentor',
-                domain: sp.academicInfo?.department || sp.user.branch || sp.user.department || '',
+                domain: sp.academicInfo?.department || u.branch || u.department || '',
                 activeMenteeCount: 0,
                 referralsCount: 0,
-                email: sp.user.email,
+                email: u.email,
                 willingToRefer: true
             });
         });
@@ -2481,8 +2652,9 @@ exports.getAlumniDirectory = async (req, res, next) => {
 exports.connectAlumni = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const alumnus = await User.findById(id).select('name email');
-        if (!alumnus) {
+        const tenant = await resolveTpoTenant(req);
+        const alumnus = await User.findById(id).select('name email college institutionCode');
+        if (!alumnus || !belongsToTenant(alumnus, tenant, { ownerField: '_id' })) {
             return res.status(404).json({ success: false, error: 'Alumnus record not found.' });
         }
 
@@ -2496,7 +2668,8 @@ exports.connectAlumni = async (req, res, next) => {
             recipientEmail: alumnus.email ? alumnus.email.toLowerCase().trim() : '',
             visibleTo: ['student', 'tpo'],
             isTicker: false,
-            isActive: true
+            isActive: true,
+            ...stampTenantFields(tenant)
         });
 
         res.status(200).json({
@@ -2513,15 +2686,8 @@ exports.connectAlumni = async (req, res, next) => {
 // ==========================================
 exports.getInstitutionalAuditReports = async (req, res, next) => {
     try {
-        const [students, selectedApps, recruiters, opportunities] = await Promise.all([
-            User.find({ role: 'student' }).select('gender createdAt').lean(),
-            Application.find({ status: 'Selected' })
-                .populate({ path: 'student', populate: { path: 'user', select: 'gender' } })
-                .populate('opportunity')
-                .lean(),
-            User.find({ role: 'recruiter' }).select('verificationStatus').lean(),
-            Opportunity.find().lean()
-        ]);
+        const { students, applications, recruiters, opportunities } = await getScopedCollegeEntities(req);
+        const selectedApps = applications.filter(a => a.status === 'Selected');
 
         const graduatingBatchCount = students.length;
         const uniquePlacedUserIds = new Set();
@@ -2605,11 +2771,16 @@ exports.getInstitutionalAuditReports = async (req, res, next) => {
 // ==========================================
 exports.getBroadcastCirculars = async (req, res, next) => {
     try {
+        const tenant = await resolveTpoTenant(req);
         const liveNotifs = await Notification.find({
             $or: [{ senderRole: 'TPO' }, { visibleTo: 'tpo' }, { category: 'notices' }]
-        }).sort({ createdAt: -1 }).limit(30).lean();
+        }).sort({ createdAt: -1 }).limit(60).lean();
 
-        const mappedLive = liveNotifs.map(n => ({
+        const scopedNotifs = liveNotifs
+            .filter(n => belongsToTenant(n, tenant))
+            .slice(0, 30);
+
+        const mappedLive = scopedNotifs.map(n => ({
             id: n._id.toString(),
             title: n.title,
             audience: n.targetAudienceLabel || (Array.isArray(n.visibleTo) && n.visibleTo.length > 0 ? n.visibleTo.join(', ') : 'Campus Users'),
@@ -2633,6 +2804,7 @@ exports.publishCircular = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Title and announcement message are required.' });
         }
 
+        const tenant = await resolveTpoTenant(req);
         const created = await Notification.create({
             title: `[TPO Official Notice] ${title}`,
             description: message,
@@ -2642,7 +2814,8 @@ exports.publishCircular = async (req, res, next) => {
             priority: urgency === 'High' ? 'high' : 'normal',
             visibleTo: ['home', 'student', 'recruiter', 'tpo'],
             isTicker: true,
-            isActive: true
+            isActive: true,
+            ...stampTenantFields(tenant)
         });
 
         const responseNotice = {
@@ -2680,7 +2853,8 @@ exports.getInstitutionalSettings = async (req, res, next) => {
 
 exports.updateInstitutionalSettings = async (req, res, next) => {
     try {
-        const code = req.user?.institutionCode || 'DEFAULT';
+        const tenant = await resolveTpoTenant(req);
+        const code = tenant.settingsKey || 'DEFAULT';
         const allowedFields = [
             'minCgpaCutoff',
             'maxActiveBacklogs',
@@ -2727,10 +2901,12 @@ exports.updateInstitutionalSettings = async (req, res, next) => {
 // ==========================================
 exports.getSupportDesk = async (req, res, next) => {
     try {
-        const [settings, dbTickets] = await Promise.all([
-            getOrInitTpoSettings(req),
+        const tenant = await resolveTpoTenant(req);
+        const [settings, allDbTickets] = await Promise.all([
+            getOrInitTpoSettings(req, tenant),
             TpoSupportTicket.find().sort({ createdAt: -1 }).lean()
         ]);
+        const dbTickets = allDbTickets.filter(t => belongsToTenant(t, tenant));
 
         const contactInfo = {
             helplinePhone: settings.helplinePhone || req.user?.phone || 'Not Configured',
@@ -2770,8 +2946,9 @@ exports.createSupportTicket = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Subject and description are required.' });
         }
 
+        const tenant = await resolveTpoTenant(req);
         const count = await TpoSupportTicket.countDocuments();
-        const ticketId = `HD-${new Date().getFullYear()}-${String(count + 1).padStart(3, '0')}`;
+        const ticketId = `HD-${new Date().getFullYear()}-${String(count + 1).padStart(3, '0')}-${Date.now().toString().slice(-3)}`;
 
         const created = await TpoSupportTicket.create({
             ticketId,
@@ -2780,7 +2957,7 @@ exports.createSupportTicket = async (req, res, next) => {
             priority: priority || 'Medium',
             description,
             status: 'Open',
-            createdBy: req.user?._id
+            ...stampTenantFields(tenant)
         });
 
         res.status(201).json({
@@ -2807,7 +2984,12 @@ exports.createSupportTicket = async (req, res, next) => {
 // ==========================================
 exports.getGrievances = async (req, res, next) => {
     try {
-        const tickets = await GrievanceTicket.find().sort({ createdAt: -1 }).lean();
+        const tenant = await resolveTpoTenant(req);
+        const [{ studentUserIds }, allTickets] = await Promise.all([
+            getScopedCollegeEntities(req, tenant),
+            GrievanceTicket.find().sort({ createdAt: -1 }).lean()
+        ]);
+        const tickets = allTickets.filter(t => belongsToTenant(t, tenant, { ownerField: 'createdBy', ownerIdsSet: studentUserIds }));
 
         const grievances = tickets.map(t => ({
             id: t._id.toString(),
@@ -2852,8 +3034,12 @@ exports.updateGrievanceStatus = async (req, res, next) => {
         const { id } = req.params;
         const { status, resolutionRemarks } = req.body;
 
-        const ticket = await GrievanceTicket.findById(id);
-        if (!ticket) {
+        const tenant = await resolveTpoTenant(req);
+        const [{ studentUserIds }, ticket] = await Promise.all([
+            getScopedCollegeEntities(req, tenant),
+            GrievanceTicket.findById(id)
+        ]);
+        if (!ticket || !belongsToTenant(ticket, tenant, { ownerField: 'createdBy', ownerIdsSet: studentUserIds })) {
             return res.status(404).json({ success: false, error: 'Grievance ticket not found' });
         }
 
@@ -2907,6 +3093,7 @@ exports.fileGrievance = async (req, res, next) => {
             ? 'recruiter'
             : 'student';
 
+        const tenant = await resolveTpoTenant(req);
         const created = await GrievanceTicket.create({
             ticketNumber,
             ticketCode,
@@ -2915,6 +3102,8 @@ exports.fileGrievance = async (req, res, next) => {
             userEmail: req.user?.email || 'tpo-logged@careersync.edu',
             userRole: normalizedRole,
             college: req.user?.college || '',
+            institutionCode: tenant.rawCode || '',
+            createdBy: req.user?._id,
             category: category || 'General Placement Dispute',
             subject: subject.trim(),
             description: (description || subject).trim(),

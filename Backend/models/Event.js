@@ -196,6 +196,20 @@ const EventSchema = new mongoose.Schema({
         trim: true,
         maxlength: [80, 'Drive status cannot exceed 80 characters'],
         default: 'Upcoming'
+    },
+    institutionCode: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    college: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    createdBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User'
     }
 }, { timestamps: true });
 

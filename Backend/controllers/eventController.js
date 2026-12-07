@@ -15,8 +15,21 @@ exports.getEvents = async (req, res, next) => {
         const userId = req.user ? String(req.user.id || req.user._id || '') : null;
         const userRole = req.user?.role;
 
+        const normStr = (v) => String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const studentCollege = normStr(req.user?.college);
+        const studentCode = normStr(req.user?.institutionCode);
+
         const visibleEvents = userRole === 'student' && userId
             ? events.filter(ev => {
+                const evCollege = normStr(ev.college);
+                const evCode = normStr(ev.institutionCode);
+                if (evCollege || evCode) {
+                    const codeMatch = studentCode && evCode && studentCode === evCode;
+                    const collegeMatch = studentCollege && evCollege && studentCollege === evCollege;
+                    if ((studentCode || studentCollege) && !codeMatch && !collegeMatch) {
+                        return false;
+                    }
+                }
                 if (ev.visibilityMode !== 'filtered') return true;
                 const allowedIds = Array.isArray(ev.visibleStudentIds)
                     ? ev.visibleStudentIds.map(id => id.toString())

@@ -43,6 +43,16 @@ const TrainingBootcampSchema = new mongoose.Schema({
         type: String,
         default: 'All Batches'
     },
+    institutionCode: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    college: {
+        type: String,
+        default: '',
+        trim: true
+    },
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User'

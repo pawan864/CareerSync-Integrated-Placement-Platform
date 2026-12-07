@@ -67,6 +67,16 @@ const OpportunitySchema = new mongoose.Schema({
     moderatedAt: {
         type: Date,
         default: Date.now
+    },
+    college: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    institutionCode: {
+        type: String,
+        default: '',
+        trim: true
     }
 }, { timestamps: true });
 

@@ -77,6 +77,20 @@ const NotificationSchema = new mongoose.Schema({
         default: '',
         trim: true
     },
+    institutionCode: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    college: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    createdBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User'
+    },
     readBy: {
         type: [String],
         default: []
