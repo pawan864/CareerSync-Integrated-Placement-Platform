@@ -75,6 +75,19 @@ const TpoSettingsSchema = new mongoose.Schema({
     officeLocation: {
         type: String,
         default: ''
+    },
+    driveRounds: {
+        type: [String],
+        default: [
+            'Registration',
+            'Pre-Placement Talk',
+            'Round 1: Online Assessment',
+            'Round 2: Coding / Technical Test',
+            'Round 3: Group Discussion',
+            'Round 4: Technical Interview',
+            'Round 5: HR Interview',
+            'Final Selection'
+        ]
     }
 }, { timestamps: true });
 

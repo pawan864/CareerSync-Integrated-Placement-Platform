@@ -25,7 +25,10 @@ const StudentProfileSchema = new mongoose.Schema({
         department: String,
         semester: Number,
         graduationYear: Number,
-        cgpa: Number
+        cgpa: Number,
+        graduationPercent: Number,
+        tenthPercent: Number,
+        twelfthPercent: Number
     },
     skills: [{
         name: {

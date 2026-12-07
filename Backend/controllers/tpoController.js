@@ -392,26 +392,95 @@ exports.moderateOpportunity = async (req, res, next) => {
     }
 };
 
+// Shared builder for creating/updating a campus recruitment drive Event
+const buildDriveEventPayload = (body) => {
+    const {
+        title,
+        company,
+        type,
+        format,
+        employmentType,
+        stipend,
+        ctc,
+        eventDate,
+        registrationDeadline,
+        location,
+        companyLocation,
+        tenthPercent,
+        twelfthPercent,
+        graduationMetric,
+        graduationScore,
+        maxBacklogs,
+        assignedTpoName,
+        assignedTpoContact,
+        bondDetails,
+        description,
+        jdFileName,
+        jdFileData,
+        jdFileType,
+        externalLink,
+        package: pkg,
+        eligibleBranches,
+        visibilityMode,
+        visibleStudentIds,
+        visibilityStatusFilter,
+        visibilityBranchFilter
+    } = body;
+
+    const formattedPackage = pkg || (
+        ctc && stipend
+            ? `CTC: ${ctc} | Stipend: ${stipend}`
+            : ctc || stipend || ''
+    );
+
+    return {
+        title,
+        organizer: company,
+        type: type || 'Campus Drive',
+        format: format || 'In-Person',
+        employmentType: ['Full Time', 'Internship', 'Part Time'].includes(employmentType) ? employmentType : 'Full Time',
+        stipend: stipend || '',
+        ctc: ctc || '',
+        eventDate,
+        registrationDeadline: registrationDeadline || '',
+        location: location || 'Campus Auditorium',
+        companyLocation: companyLocation || '',
+        eligibility: {
+            tenthPercent: tenthPercent || '',
+            twelfthPercent: twelfthPercent || '',
+            graduationMetric: graduationMetric === 'Percentage' ? 'Percentage' : 'CGPA',
+            graduationScore: graduationScore || '',
+            maxBacklogs: maxBacklogs !== undefined && maxBacklogs !== '' ? String(maxBacklogs) : '0'
+        },
+        assignedTpoName: assignedTpoName || '',
+        assignedTpoContact: assignedTpoContact || '',
+        bondDetails: bondDetails || '',
+        description: description || 'Official campus recruitment drive organized by TPO Cell.',
+        jdFileName: jdFileName || '',
+        jdFileData: jdFileData || '',
+        jdFileType: jdFileType || '',
+        externalLink: externalLink || '',
+        package: formattedPackage,
+        eligibleBranches: Array.isArray(eligibleBranches) ? eligibleBranches : [],
+        visibilityMode: visibilityMode === 'filtered' ? 'filtered' : 'all',
+        visibleStudentIds: Array.isArray(visibleStudentIds) ? visibleStudentIds : [],
+        visibilityStatusFilter: visibilityStatusFilter || 'all',
+        visibilityBranchFilter: visibilityBranchFilter || 'all',
+        ...(body.currentRound ? { currentRound: String(body.currentRound).trim() } : {})
+    };
+};
+
 // Schedule Drive or Interview
 exports.scheduleDrive = async (req, res, next) => {
     try {
-        const { title, company, type, format, eventDate, location, description, externalLink, package: pkg, eligibleBranches } = req.body;
-
+        const { title, company, eventDate } = req.body;
         if (!title || !company || !eventDate) {
             return res.status(400).json({ success: false, error: 'Title, company, and event date are required' });
         }
 
         const newEvent = await Event.create({
-            title,
-            organizer: company,
-            type: type || 'Campus Drive',
-            format: format || 'In-Person',
-            eventDate,
-            location: location || 'Campus Auditorium',
-            description: description || 'Official campus recruitment drive organized by TPO Cell.',
-            externalLink: externalLink || '',
-            package: pkg || '',
-            eligibleBranches: Array.isArray(eligibleBranches) ? eligibleBranches : [],
+            ...buildDriveEventPayload(req.body),
+            currentRound: req.body.currentRound ? String(req.body.currentRound).trim() : 'Registration',
             status: 'Scheduled'
         });
 
@@ -425,15 +494,134 @@ exports.scheduleDrive = async (req, res, next) => {
     }
 };
 
-// Communicate with Recruiters (Notification Broadcast)
+// Update an existing Campus Drive (all fields & JD file)
+exports.updateDrive = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { title, company, eventDate, status } = req.body;
+        if (!title || !company || !eventDate) {
+            return res.status(400).json({ success: false, error: 'Title, company, and event date are required' });
+        }
+
+        const updateFields = buildDriveEventPayload(req.body);
+        if (status && typeof status === 'string') {
+            const cleanStatus = status.trim();
+            if (cleanStatus && !cleanStatus.startsWith('__') && cleanStatus.length <= 80) {
+                updateFields.status = cleanStatus;
+            }
+        }
+
+        const updated = await Event.findByIdAndUpdate(id, updateFields, { new: true });
+        if (!updated) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: 'Drive details updated successfully',
+            data: updated
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// Communicate with Recruiters (All or Filtered/Selected)
 exports.communicateRecruiter = async (req, res, next) => {
     try {
-        const { subject, message, urgency } = req.body;
+        const {
+            subject,
+            message,
+            urgency,
+            recipientMode = 'all',
+            recipientIds = [],
+            statusFilter = 'all',
+            domainFilter = 'all',
+            locationFilter = 'all',
+            searchQuery = '',
+            targetLabel = ''
+        } = req.body;
+
         if (!subject || !message) {
             return res.status(400).json({ success: false, error: 'Subject and message are required' });
         }
 
-        const recruiterCount = await User.countDocuments({ role: 'recruiter' });
+        const isAllMode =
+            recipientMode === 'all' &&
+            (!Array.isArray(recipientIds) || recipientIds.length === 0) &&
+            statusFilter === 'all' &&
+            domainFilter === 'all' &&
+            locationFilter === 'all' &&
+            !String(searchQuery || '').trim();
+
+        if (isAllMode) {
+            const recruiterCount = await User.countDocuments({ role: 'recruiter' });
+
+            await Notification.create({
+                title: `[TPO Broadcast] ${subject}`,
+                description: message,
+                sender: req.user?.name || 'TPO Office',
+                senderRole: 'TPO',
+                category: 'notices',
+                priority: urgency === 'High' ? 'high' : 'normal',
+                visibleTo: ['recruiter', 'tpo'],
+                targetAudienceLabel: 'All Recruiters',
+                isTicker: urgency === 'High',
+                isActive: true
+            });
+
+            return res.status(200).json({
+                success: true,
+                message: `Circular dispatched to all ${recruiterCount} registered recruiters.`
+            });
+        }
+
+        const allRecruiters = await User.find({ role: 'recruiter' })
+            .select('name email corporateEmail companyName industryType location verificationStatus')
+            .lean();
+
+        let matchedRecruiters = allRecruiters;
+        if (Array.isArray(recipientIds) && recipientIds.length > 0) {
+            const idSet = new Set(recipientIds.map(id => String(id)));
+            matchedRecruiters = matchedRecruiters.filter(r => idSet.has(r._id.toString()));
+        } else {
+            const q = String(searchQuery || '').toLowerCase().trim();
+            matchedRecruiters = matchedRecruiters.filter(r => {
+                const status = r.verificationStatus || 'pending';
+                const matchStatus = statusFilter === 'all' || status === statusFilter;
+                const matchDomain = domainFilter === 'all' || (r.industryType || 'Not Specified') === domainFilter;
+                const matchLoc = locationFilter === 'all' || (r.location || 'Not Specified') === locationFilter;
+                const matchQ = !q ||
+                    (r.companyName || '').toLowerCase().includes(q) ||
+                    (r.name || '').toLowerCase().includes(q) ||
+                    (r.location || '').toLowerCase().includes(q) ||
+                    (r.industryType || '').toLowerCase().includes(q) ||
+                    (r.corporateEmail || r.email || '').toLowerCase().includes(q);
+                return matchStatus && matchDomain && matchLoc && matchQ;
+            });
+        }
+
+        if (matchedRecruiters.length === 0) {
+            return res.status(400).json({
+                success: false,
+                error: 'No matching recruiters found for the selected filter.'
+            });
+        }
+
+        const recipientEmails = Array.from(
+            new Set(
+                matchedRecruiters
+                    .flatMap(r => [r.corporateEmail, r.email])
+                    .filter(Boolean)
+                    .map(e => String(e).toLowerCase().trim())
+            )
+        );
+
+        const computedLabel = targetLabel || (
+            matchedRecruiters.length <= 2
+                ? matchedRecruiters.map(r => r.companyName || r.name).join(', ')
+                : `${matchedRecruiters.length} Filtered Companies`
+        );
 
         await Notification.create({
             title: `[TPO Broadcast] ${subject}`,
@@ -443,13 +631,16 @@ exports.communicateRecruiter = async (req, res, next) => {
             category: 'notices',
             priority: urgency === 'High' ? 'high' : 'normal',
             visibleTo: ['recruiter', 'tpo'],
+            recipientEmail: recipientEmails.length === 1 ? recipientEmails[0] : '',
+            recipientEmails,
+            targetAudienceLabel: computedLabel,
             isTicker: urgency === 'High',
             isActive: true
         });
 
         res.status(200).json({
             success: true,
-            message: `Circular dispatched to ${recruiterCount} registered recruiters.`
+            message: `Circular dispatched to ${matchedRecruiters.length} selected recruiter(s) (${computedLabel}).`
         });
     } catch (err) {
         next(err);
@@ -850,7 +1041,7 @@ exports.getStudentDirectory = async (req, res, next) => {
     try {
         const [dbStudents, profiles, applications, settings] = await Promise.all([
             User.find({ role: 'student' })
-                .select('name email phone college department branch studentId verificationStatus placementEligible eligibilityStatus activeBacklogs createdAt')
+                .select('name email phone college department branch studentId verificationStatus placementEligible eligibilityStatus isActive activeBacklogs createdAt')
                 .sort({ createdAt: -1 })
                 .lean(),
             StudentProfile.find().lean(),
@@ -898,9 +1089,12 @@ exports.getStudentDirectory = async (req, res, next) => {
                 pkg = activeApp.opportunity?.stipendOrSalary || 'In Process';
             }
 
+            const isActiveStudent = u.isActive !== false && u.eligibilityStatus !== 'inactive';
             const meetsCriteria = (cgpa === null || cgpa >= minCgpa) && backlogs <= maxBacklogs;
-            const eligible = u.placementEligible !== false && meetsCriteria;
-            const eligibilityStatus = u.placementEligible === false
+            const eligible = isActiveStudent && u.placementEligible !== false && meetsCriteria;
+            const eligibilityStatus = !isActiveStudent
+                ? 'inactive'
+                : u.placementEligible === false
                 ? (['disqualified', 'hold', 'blacklisted', 'blocked'].includes(u.eligibilityStatus) ? u.eligibilityStatus : 'disqualified')
                 : (eligible ? 'approved' : 'disqualified');
 
@@ -914,6 +1108,9 @@ exports.getStudentDirectory = async (req, res, next) => {
                 branch: resolveBranchName(prof?.academicInfo?.department || u.department || u.branch),
                 semester: prof?.academicInfo?.semester ?? null,
                 graduationYear: prof?.academicInfo?.graduationYear ?? null,
+                tenthPercent: prof?.academicInfo?.tenthPercent ?? null,
+                twelfthPercent: prof?.academicInfo?.twelfthPercent ?? null,
+                graduationPercent: prof?.academicInfo?.graduationPercent ?? (cgpa !== null ? Number((cgpa * 9.5).toFixed(1)) : null),
                 address: prof?.personalInfo?.address || '',
                 portfolioUrl: prof?.personalInfo?.portfolioUrl || '',
                 githubUrl: prof?.personalInfo?.githubUrl || '',
@@ -933,6 +1130,7 @@ exports.getStudentDirectory = async (req, res, next) => {
                 company,
                 package: pkg,
                 eligible,
+                isActive: isActiveStudent,
                 eligibilityStatus,
                 verified: u.verificationStatus === 'approved'
             };
@@ -958,7 +1156,7 @@ exports.toggleStudentEligibility = async (req, res, next) => {
     try {
         const { id } = req.params;
         const action = req.body?.action;
-        const allowedActions = ['approved', 'eligible', 'disqualified', 'hold', 'blacklisted', 'blocked'];
+        const allowedActions = ['approved', 'eligible', 'disqualified', 'hold', 'blacklisted', 'blocked', 'active', 'inactive'];
         const student = await User.findOne({ _id: id, role: 'student' });
         if (!student) {
             return res.status(404).json({ success: false, error: 'Student not found' });
@@ -968,20 +1166,37 @@ exports.toggleStudentEligibility = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Invalid student action' });
         }
 
-        const normalizedAction = action === 'eligible' ? 'approved' : action;
-        const nextEligible = normalizedAction
-            ? normalizedAction === 'approved'
-            : !(student.placementEligible !== false);
-        const nextStatus = normalizedAction || (nextEligible ? 'approved' : 'disqualified');
+        const normalizedAction = (action === 'eligible' || action === 'active') ? 'approved' : action;
+        let nextIsActive = student.isActive !== false;
+        let nextEligible;
+        let nextStatus;
 
+        if (action === 'inactive') {
+            nextIsActive = false;
+            nextEligible = false;
+            nextStatus = 'inactive';
+        } else if (normalizedAction) {
+            if (action === 'active' || normalizedAction === 'approved') {
+                nextIsActive = true;
+            }
+            nextEligible = normalizedAction === 'approved';
+            nextStatus = normalizedAction;
+        } else {
+            nextIsActive = true;
+            nextEligible = !(student.placementEligible !== false);
+            nextStatus = nextEligible ? 'approved' : 'disqualified';
+        }
+
+        student.isActive = nextIsActive;
         student.placementEligible = nextEligible;
         student.eligibilityStatus = nextStatus;
         await student.save();
 
         res.status(200).json({
             success: true,
-            message: `Student status updated to ${nextStatus === 'approved' ? 'Eligible' : nextStatus}.`,
+            message: `Student status updated to ${nextStatus === 'approved' ? 'Eligible (Active)' : nextStatus}.`,
             eligible: nextEligible,
+            isActive: nextIsActive,
             eligibilityStatus: nextStatus
         });
     } catch (err) {
@@ -992,23 +1207,608 @@ exports.toggleStudentEligibility = async (req, res, next) => {
 // ==========================================
 // 6. CAMPUS DRIVES & CALENDAR
 // ==========================================
+const formatTimestampParts = (dateInput) => {
+    const parsed = dateInput ? new Date(dateInput) : null;
+    if (!parsed || Number.isNaN(parsed.getTime())) {
+        return { iso: '', date: 'N/A', day: 'N/A', time: 'N/A' };
+    }
+    return {
+        iso: parsed.toISOString(),
+        date: parsed.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            timeZone: 'Asia/Kolkata'
+        }),
+        day: parsed.toLocaleDateString('en-IN', {
+            weekday: 'long',
+            timeZone: 'Asia/Kolkata'
+        }),
+        time: parsed.toLocaleTimeString('en-IN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true,
+            timeZone: 'Asia/Kolkata'
+        }).toUpperCase()
+    };
+};
+
+const getDayNameFromDateString = (dateStr) => {
+    if (!dateStr || typeof dateStr !== 'string') return '';
+    const trimmed = dateStr.trim();
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+        ? new Date(`${trimmed}T00:00:00+05:30`)
+        : new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) return '';
+    return parsed.toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' });
+};
+
+const formatTime12Hour = (timeStr) => {
+    if (!timeStr || typeof timeStr !== 'string') return '';
+    const m = /^(\d{1,2}):(\d{2})$/.exec(timeStr.trim());
+    if (!m) return timeStr.trim();
+    const hours = Number(m[1]);
+    const mins = m[2];
+    if (Number.isNaN(hours) || hours < 0 || hours > 23) return timeStr.trim();
+    const suffix = hours >= 12 ? 'PM' : 'AM';
+    const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+    return `${String(hour12).padStart(2, '0')}:${mins} ${suffix}`;
+};
+
+const buildStudentLookupForEvents = async (events) => {
+    const userIdSet = new Set();
+    events.forEach(e => {
+        if (Array.isArray(e.attendees)) {
+            e.attendees.forEach(id => { if (id) userIdSet.add(id.toString()); });
+        }
+        if (Array.isArray(e.registrations)) {
+            e.registrations.forEach(r => { if (r?.student) userIdSet.add(r.student.toString()); });
+        }
+    });
+
+    const userIds = Array.from(userIdSet);
+    if (userIds.length === 0) {
+        return { userById: new Map(), profileByUserId: new Map() };
+    }
+
+    const [users, profiles] = await Promise.all([
+        User.find({ _id: { $in: userIds } })
+            .select('name email studentId department branch activeBacklogs eligibilityStatus isActive placementEligible')
+            .lean(),
+        StudentProfile.find({ user: { $in: userIds } }).lean()
+    ]);
+
+    const userById = new Map(users.map(u => [u._id.toString(), u]));
+    const profileByUserId = new Map();
+    profiles.forEach(p => { if (p.user) profileByUserId.set(p.user.toString(), p); });
+    return { userById, profileByUserId };
+};
+
+const mapDriveEventDto = (e, userById, profileByUserId) => {
+    const regMap = new Map();
+
+    if (Array.isArray(e.registrations)) {
+        e.registrations.forEach(r => {
+            if (!r?.student) return;
+            const uid = r.student.toString();
+            regMap.set(uid, {
+                studentId: uid,
+                registeredAt: r.registeredAt || e.createdAt || new Date(),
+                round: r.round || e.currentRound || 'Registration',
+                shortlistStatus: r.shortlistStatus || 'Registered',
+                attendance: r.attendance || 'Scheduled',
+                attendanceMarkedAt: r.attendanceMarkedAt || null,
+                notes: r.notes || ''
+            });
+        });
+    }
+
+    if (Array.isArray(e.attendees)) {
+        e.attendees.forEach(id => {
+            if (!id) return;
+            const uid = id.toString();
+            if (!regMap.has(uid)) {
+                regMap.set(uid, {
+                    studentId: uid,
+                    registeredAt: e.createdAt || e.updatedAt || new Date(),
+                    round: e.currentRound || 'Registration',
+                    shortlistStatus: 'Registered',
+                    attendance: 'Scheduled',
+                    attendanceMarkedAt: null,
+                    notes: ''
+                });
+            }
+        });
+    }
+
+    const registeredCandidates = Array.from(regMap.values())
+        .map(reg => {
+            const u = userById.get(reg.studentId);
+            const prof = profileByUserId.get(reg.studentId);
+            const cgpaVal = prof?.academicInfo?.cgpa ?? null;
+            const ts = formatTimestampParts(reg.registeredAt);
+            const attTs = reg.attendanceMarkedAt ? formatTimestampParts(reg.attendanceMarkedAt) : null;
+            return {
+                studentId: reg.studentId,
+                name: u?.name || 'Registered Student',
+                email: u?.email || '',
+                rollNo: u?.studentId || 'N/A',
+                branch: resolveBranchName(prof?.academicInfo?.department || u?.department || u?.branch),
+                cgpa: cgpaVal !== null ? Number(Number(cgpaVal).toFixed(2)) : 'N/A',
+                tenthPercent: prof?.academicInfo?.tenthPercent ?? null,
+                twelfthPercent: prof?.academicInfo?.twelfthPercent ?? null,
+                backlogs: u?.activeBacklogs ?? 0,
+                registeredAt: ts.iso,
+                registeredDate: ts.date,
+                registeredDay: ts.day,
+                registeredTime: ts.time,
+                round: reg.round || e.currentRound || 'Registration',
+                shortlistStatus: reg.shortlistStatus || 'Registered',
+                attendance: reg.attendance || 'Scheduled',
+                attendanceMarkedTime: attTs ? `${attTs.date} • ${attTs.time}` : '',
+                notes: reg.notes || ''
+            };
+        })
+        .sort((a, b) => new Date(b.registeredAt || 0) - new Date(a.registeredAt || 0));
+
+    const driveDateIso = e.eventDate ? new Date(e.eventDate).toISOString().split('T')[0] : '';
+    const nextProc = e.nextProcess && (e.nextProcess.roundName || e.nextProcess.scheduledDate)
+        ? {
+            roundName: e.nextProcess.roundName || '',
+            scheduledDate: e.nextProcess.scheduledDate || '',
+            scheduledDay: e.nextProcess.scheduledDay || getDayNameFromDateString(e.nextProcess.scheduledDate),
+            scheduledTime: e.nextProcess.scheduledTime || '',
+            scheduledTimeDisplay: formatTime12Hour(e.nextProcess.scheduledTime || ''),
+            venue: e.nextProcess.venue || '',
+            instructions: e.nextProcess.instructions || '',
+            notifyShortlistedOnly: e.nextProcess.notifyShortlistedOnly !== false
+        }
+        : null;
+
+    return {
+        id: e._id.toString(),
+        company: e.organizer,
+        role: e.title,
+        employmentType: e.employmentType || 'Full Time',
+        stipend: e.stipend || '',
+        ctc: e.ctc || '',
+        package: e.package || (e.ctc && e.stipend ? `CTC: ${e.ctc} | Stipend: ${e.stipend}` : e.ctc || e.stipend || 'Not Disclosed'),
+        date: driveDateIso,
+        dateDay: getDayNameFromDateString(driveDateIso),
+        registrationDeadline: e.registrationDeadline ? new Date(e.registrationDeadline).toISOString().split('T')[0] : '',
+        venue: e.location || 'Campus Venue',
+        companyLocation: e.companyLocation || '',
+        format: e.format || 'In-Person',
+        externalLink: e.externalLink || '',
+        eligibility: {
+            tenthPercent: e.eligibility?.tenthPercent || '',
+            twelfthPercent: e.eligibility?.twelfthPercent || '',
+            graduationMetric: e.eligibility?.graduationMetric || 'CGPA',
+            graduationScore: e.eligibility?.graduationScore || '',
+            maxBacklogs: e.eligibility?.maxBacklogs || '0'
+        },
+        assignedTpoName: e.assignedTpoName || '',
+        assignedTpoContact: e.assignedTpoContact || '',
+        bondDetails: e.bondDetails || '',
+        description: e.description || '',
+        jdFileName: e.jdFileName || '',
+        jdFileData: e.jdFileData || '',
+        jdFileType: e.jdFileType || '',
+        currentRound: e.currentRound || 'Registration',
+        customRounds: Array.isArray(e.customRounds) ? e.customRounds : [],
+        removedRounds: Array.isArray(e.removedRounds) ? e.removedRounds : [],
+        nextProcess: nextProc,
+        processHistory: Array.isArray(e.processHistory)
+            ? e.processHistory.map(ph => ({
+                roundName: ph.roundName || '',
+                scheduledDate: ph.scheduledDate || '',
+                scheduledDay: ph.scheduledDay || getDayNameFromDateString(ph.scheduledDate),
+                scheduledTime: ph.scheduledTime || '',
+                scheduledTimeDisplay: formatTime12Hour(ph.scheduledTime || ''),
+                venue: ph.venue || '',
+                instructions: ph.instructions || '',
+                createdAt: ph.createdAt
+            }))
+            : [],
+        registeredStudents: registeredCandidates.length,
+        shortlistedCount: registeredCandidates.filter(c => c.shortlistStatus === 'Shortlisted' || c.shortlistStatus === 'Selected').length,
+        selectedCount: registeredCandidates.filter(c => c.shortlistStatus === 'Selected').length,
+        latestRegistration: registeredCandidates[0]
+            ? {
+                date: registeredCandidates[0].registeredDate,
+                day: registeredCandidates[0].registeredDay,
+                time: registeredCandidates[0].registeredTime,
+                iso: registeredCandidates[0].registeredAt
+            }
+            : null,
+        registeredCandidates,
+        status: e.status || 'Scheduled',
+        eligibleBranches: Array.isArray(e.eligibleBranches) ? e.eligibleBranches : [],
+        visibilityMode: e.visibilityMode || 'all',
+        visibleStudentsCount: Array.isArray(e.visibleStudentIds) ? e.visibleStudentIds.length : 0,
+        visibleStudentIds: Array.isArray(e.visibleStudentIds) ? e.visibleStudentIds.map(id => id.toString()) : [],
+        visibilityStatusFilter: e.visibilityStatusFilter || 'all',
+        visibilityBranchFilter: e.visibilityBranchFilter || 'all'
+    };
+};
+
+const DEFAULT_DRIVE_ROUNDS = [
+    'Registration',
+    'Pre-Placement Talk',
+    'Round 1: Online Assessment',
+    'Round 2: Coding / Technical Test',
+    'Round 3: Group Discussion',
+    'Round 4: Technical Interview',
+    'Round 5: HR Interview',
+    'Final Selection'
+];
+
+const ensureRoundInCatalog = async (req, roundName) => {
+    const clean = String(roundName || '').trim();
+    if (!clean) return DEFAULT_DRIVE_ROUNDS;
+    const settings = await getOrInitTpoSettings(req);
+    const currentCatalog = Array.isArray(settings.driveRounds) && settings.driveRounds.length > 0
+        ? settings.driveRounds
+        : [...DEFAULT_DRIVE_ROUNDS];
+    if (!currentCatalog.includes(clean)) {
+        settings.driveRounds = [...currentCatalog, clean];
+        await settings.save();
+    }
+    return settings.driveRounds;
+};
+
 exports.getDrivesManagement = async (req, res, next) => {
     try {
-        const events = await Event.find().sort({ eventDate: 1 }).lean();
-        const mappedDrives = events.map(e => ({
-            id: e._id.toString(),
-            company: e.organizer,
-            role: e.title,
-            package: e.package || 'Not Disclosed',
-            date: e.eventDate ? new Date(e.eventDate).toISOString().split('T')[0] : '',
-            venue: e.location || 'Campus Venue',
-            format: e.format || 'In-Person',
-            registeredStudents: Array.isArray(e.attendees) ? e.attendees.length : 0,
-            status: e.status || 'Scheduled',
-            eligibleBranches: Array.isArray(e.eligibleBranches) ? e.eligibleBranches : []
-        }));
+        const [events, settings] = await Promise.all([
+            Event.find().sort({ createdAt: -1, eventDate: 1 }).lean(),
+            getOrInitTpoSettings(req)
+        ]);
+        const { userById, profileByUserId } = await buildStudentLookupForEvents(events);
+        const mappedDrives = events.map(e => mapDriveEventDto(e, userById, profileByUserId));
 
-        res.status(200).json({ success: true, data: mappedDrives });
+        const baseCatalog = Array.isArray(settings?.driveRounds) && settings.driveRounds.length > 0
+            ? settings.driveRounds
+            : [...DEFAULT_DRIVE_ROUNDS];
+        const roundCatalog = Array.from(new Set([
+            ...baseCatalog,
+            ...events.flatMap(e => [...(e.customRounds || []), e.currentRound].filter(Boolean))
+        ]));
+
+        res.status(200).json({ success: true, data: mappedDrives, roundCatalog });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.updateDriveRound = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { currentRound } = req.body;
+        const cleanRound = currentRound ? String(currentRound).trim() : '';
+        if (!cleanRound) {
+            return res.status(400).json({ success: false, error: 'Round name is required' });
+        }
+
+        const updateQuery = {
+            currentRound: cleanRound,
+            $pull: { removedRounds: cleanRound }
+        };
+        if (!DEFAULT_DRIVE_ROUNDS.includes(cleanRound)) {
+            updateQuery.$addToSet = { customRounds: cleanRound };
+        }
+
+        const updated = await Event.findByIdAndUpdate(id, updateQuery, { new: true }).lean();
+        if (!updated) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
+        }
+
+        const roundCatalog = await ensureRoundInCatalog(req, cleanRound);
+        const { userById, profileByUserId } = await buildStudentLookupForEvents([updated]);
+        const mapped = mapDriveEventDto(updated, userById, profileByUserId);
+
+        res.status(200).json({
+            success: true,
+            message: `Drive round updated to ${mapped.currentRound}`,
+            data: mapped,
+            roundCatalog
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.removeDriveRound = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const roundName = req.body?.roundName || req.query?.roundName;
+        const cleanRound = roundName ? String(roundName).trim() : '';
+        if (!cleanRound) {
+            return res.status(400).json({ success: false, error: 'Round name is required' });
+        }
+        if (cleanRound === 'Registration') {
+            return res.status(400).json({ success: false, error: '"Registration" is the base stage and cannot be removed' });
+        }
+
+        const event = await Event.findById(id);
+        if (!event) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
+        }
+
+        event.customRounds = (event.customRounds || []).filter(r => r !== cleanRound);
+        if (!Array.isArray(event.removedRounds)) event.removedRounds = [];
+        if (!event.removedRounds.includes(cleanRound)) {
+            event.removedRounds.push(cleanRound);
+        }
+        if (event.currentRound === cleanRound) {
+            event.currentRound = 'Registration';
+        }
+        await event.save();
+
+        const freshEvent = await Event.findById(id).lean();
+        const { userById, profileByUserId } = await buildStudentLookupForEvents([freshEvent]);
+        const mapped = mapDriveEventDto(freshEvent, userById, profileByUserId);
+
+        res.status(200).json({
+            success: true,
+            message: `Round "${cleanRound}" removed from ${event.organizer}.`,
+            data: mapped
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.removeGlobalDriveRound = async (req, res, next) => {
+    try {
+        const roundName = req.body?.roundName || req.query?.roundName;
+        const cleanRound = roundName ? String(roundName).trim() : '';
+        if (!cleanRound) {
+            return res.status(400).json({ success: false, error: 'Round name is required' });
+        }
+        if (cleanRound === 'Registration') {
+            return res.status(400).json({ success: false, error: '"Registration" is the base stage and cannot be removed' });
+        }
+
+        const settings = await getOrInitTpoSettings(req);
+        const currentCatalog = Array.isArray(settings.driveRounds) && settings.driveRounds.length > 0
+            ? settings.driveRounds
+            : [...DEFAULT_DRIVE_ROUNDS];
+        settings.driveRounds = currentCatalog.filter(r => r !== cleanRound);
+        await settings.save();
+
+        await Promise.all([
+            Event.updateMany(
+                {},
+                {
+                    $pull: { customRounds: cleanRound },
+                    $addToSet: { removedRounds: cleanRound }
+                }
+            ),
+            Event.updateMany(
+                { currentRound: cleanRound },
+                { $set: { currentRound: 'Registration' } }
+            )
+        ]);
+
+        const events = await Event.find().sort({ createdAt: -1, eventDate: 1 }).lean();
+        const { userById, profileByUserId } = await buildStudentLookupForEvents(events);
+        const mappedDrives = events.map(e => mapDriveEventDto(e, userById, profileByUserId));
+
+        res.status(200).json({
+            success: true,
+            message: `Round "${cleanRound}" removed from filter and drives.`,
+            data: mappedDrives,
+            roundCatalog: settings.driveRounds
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.shortlistDriveCandidates = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { studentIds, shortlistStatus = 'Shortlisted', round, notes = '', updateDriveRound = false, notifyStudents = false } = req.body;
+
+        const allowedShortlistStatuses = ['Registered', 'Shortlisted', 'Selected', 'Rejected', 'On Hold'];
+        if (!allowedShortlistStatuses.includes(shortlistStatus)) {
+            return res.status(400).json({ success: false, error: 'Invalid shortlist status' });
+        }
+        if (!Array.isArray(studentIds) || studentIds.length === 0) {
+            return res.status(400).json({ success: false, error: 'Please select at least one candidate' });
+        }
+
+        const event = await Event.findById(id);
+        if (!event) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
+        }
+
+        if (!Array.isArray(event.registrations)) event.registrations = [];
+        if (!Array.isArray(event.attendees)) event.attendees = [];
+
+        const targetRound = (round && String(round).trim()) || event.currentRound || 'Registration';
+        const now = new Date();
+        const existingAttendeeSet = new Set(event.attendees.map(a => a.toString()));
+
+        studentIds.forEach(rawSid => {
+            if (!rawSid) return;
+            const sid = String(rawSid);
+
+            if (!existingAttendeeSet.has(sid)) {
+                event.attendees.push(sid);
+                existingAttendeeSet.add(sid);
+            }
+
+            const existingReg = event.registrations.find(r => r.student && r.student.toString() === sid);
+            if (existingReg) {
+                existingReg.shortlistStatus = shortlistStatus;
+                existingReg.round = targetRound;
+                if (notes !== undefined && notes !== '') existingReg.notes = String(notes);
+                existingReg.updatedAt = now;
+            } else {
+                event.registrations.push({
+                    student: sid,
+                    registeredAt: now,
+                    round: targetRound,
+                    shortlistStatus,
+                    notes: notes ? String(notes) : '',
+                    updatedAt: now
+                });
+            }
+        });
+
+        if (updateDriveRound && targetRound) {
+            event.currentRound = targetRound;
+        }
+
+        await event.save();
+
+        if (notifyStudents && (shortlistStatus === 'Shortlisted' || shortlistStatus === 'Selected')) {
+            const matchedUsers = await User.find({ _id: { $in: studentIds } }).select('email').lean();
+            const recipientEmails = matchedUsers.map(u => u.email).filter(Boolean);
+            if (recipientEmails.length > 0) {
+                await Notification.create({
+                    title: `${event.organizer}: ${shortlistStatus} for ${targetRound}`,
+                    description: `Congratulations! You have been marked "${shortlistStatus}" for ${event.title} at ${event.organizer} (${targetRound}). Check your Events & Drives schedule for next process updates.`,
+                    category: 'drives',
+                    sender: 'Training & Placement Office',
+                    senderRole: 'Campus Drive Shortlist',
+                    priority: 'high',
+                    visibleTo: ['student', 'tpo'],
+                    recipientEmails,
+                    targetAudienceLabel: `${recipientEmails.length} ${shortlistStatus} Candidate(s)`,
+                    isManual: true,
+                    isActive: true
+                });
+            }
+        }
+
+        const freshEvent = await Event.findById(id).lean();
+        const { userById, profileByUserId } = await buildStudentLookupForEvents([freshEvent]);
+        const mapped = mapDriveEventDto(freshEvent, userById, profileByUserId);
+
+        res.status(200).json({
+            success: true,
+            message: `${studentIds.length} candidate(s) updated to ${shortlistStatus} (${targetRound}).`,
+            data: mapped
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.scheduleDriveNextProcess = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const {
+            roundName,
+            scheduledDate,
+            scheduledTime = '',
+            venue = '',
+            instructions = '',
+            updateCurrentRound = true,
+            promoteShortlisted = true,
+            notifyStudents = true
+        } = req.body;
+
+        if (!roundName || !String(roundName).trim() || !scheduledDate) {
+            return res.status(400).json({ success: false, error: 'Next round name and scheduled date are required' });
+        }
+
+        const event = await Event.findById(id);
+        if (!event) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
+        }
+
+        const cleanRound = String(roundName).trim();
+        const scheduledDay = getDayNameFromDateString(scheduledDate);
+        const now = new Date();
+
+        const processEntry = {
+            roundName: cleanRound,
+            scheduledDate,
+            scheduledDay,
+            scheduledTime,
+            venue: venue || event.location || 'Campus Venue',
+            instructions: instructions || '',
+            notifyShortlistedOnly: true,
+            updatedAt: now
+        };
+
+        event.nextProcess = processEntry;
+        if (!Array.isArray(event.processHistory)) event.processHistory = [];
+        event.processHistory.push({
+            roundName: cleanRound,
+            scheduledDate,
+            scheduledDay,
+            scheduledTime,
+            venue: processEntry.venue,
+            instructions: processEntry.instructions,
+            createdAt: now
+        });
+
+        if (updateCurrentRound) {
+            event.currentRound = cleanRound;
+        }
+        if (!DEFAULT_DRIVE_ROUNDS.includes(cleanRound)) {
+            if (!Array.isArray(event.customRounds)) event.customRounds = [];
+            if (!event.customRounds.includes(cleanRound)) {
+                event.customRounds.push(cleanRound);
+            }
+        }
+        if (Array.isArray(event.removedRounds)) {
+            event.removedRounds = event.removedRounds.filter(r => r !== cleanRound);
+        }
+
+        const shortlistedIds = [];
+        if (Array.isArray(event.registrations)) {
+            event.registrations.forEach(reg => {
+                if (reg.shortlistStatus === 'Shortlisted') {
+                    if (promoteShortlisted) {
+                        reg.round = cleanRound;
+                        reg.updatedAt = now;
+                    }
+                    if (reg.student) shortlistedIds.push(reg.student);
+                }
+            });
+        }
+
+        await event.save();
+
+        if (notifyStudents) {
+            const targetUserIds = shortlistedIds.length > 0 ? shortlistedIds : (event.attendees || []);
+            const matchedUsers = targetUserIds.length > 0
+                ? await User.find({ _id: { $in: targetUserIds } }).select('email').lean()
+                : [];
+            const recipientEmails = matchedUsers.map(u => u.email).filter(Boolean);
+            const timeDisp = formatTime12Hour(scheduledTime);
+
+            await Notification.create({
+                title: `Next Round Scheduled: ${event.organizer} — ${cleanRound}`,
+                description: `${event.title} (${event.organizer}) next process "${cleanRound}" is scheduled on ${scheduledDate}${scheduledDay ? ` (${scheduledDay})` : ''}${timeDisp ? ` at ${timeDisp}` : ''} • Venue: ${processEntry.venue}.${instructions ? ` Instructions: ${instructions}` : ''}`,
+                category: 'drives',
+                sender: 'Training & Placement Office',
+                senderRole: 'Next Process Schedule',
+                priority: 'high',
+                visibleTo: ['student', 'tpo'],
+                recipientEmails,
+                targetAudienceLabel: recipientEmails.length > 0 ? `${recipientEmails.length} Candidate(s)` : 'All Eligible Students',
+                isManual: true,
+                isActive: true
+            });
+        }
+
+        const roundCatalog = await ensureRoundInCatalog(req, cleanRound);
+        const freshEvent = await Event.findById(id).lean();
+        const { userById, profileByUserId } = await buildStudentLookupForEvents([freshEvent]);
+        const mapped = mapDriveEventDto(freshEvent, userById, profileByUserId);
+
+        res.status(200).json({
+            success: true,
+            message: `Next process "${cleanRound}" scheduled for ${scheduledDate}${scheduledDay ? ` (${scheduledDay})` : ''}.`,
+            data: mapped,
+            roundCatalog
+        });
     } catch (err) {
         next(err);
     }
@@ -1018,11 +1818,68 @@ exports.updateDriveStatus = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { status } = req.body;
-        const updated = await Event.findByIdAndUpdate(id, { status }, { new: true });
+        const cleanStatus = typeof status === 'string' ? status.trim() : '';
+        if (!cleanStatus || cleanStatus.startsWith('__') || cleanStatus.length > 80) {
+            return res.status(400).json({ success: false, error: 'Please provide a valid drive status (1-80 characters)' });
+        }
+        const updated = await Event.findByIdAndUpdate(id, { status: cleanStatus }, { new: true });
         if (!updated) {
             return res.status(404).json({ success: false, error: 'Drive not found' });
         }
-        res.status(200).json({ success: true, message: `Drive status updated to ${status}`, status: updated.status });
+        res.status(200).json({ success: true, message: `Drive status updated to "${cleanStatus}"`, status: updated.status });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.attachDriveJd = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { jdFileName, jdFileData, jdFileType, description } = req.body;
+        if (!jdFileData) {
+            return res.status(400).json({ success: false, error: 'JD file content is required' });
+        }
+
+        const updatePayload = {
+            jdFileName: jdFileName || 'Job_Description.pdf',
+            jdFileData,
+            jdFileType: jdFileType || 'application/pdf'
+        };
+        if (description) {
+            updatePayload.description = description;
+        }
+
+        const updated = await Event.findByIdAndUpdate(id, updatePayload, { new: true });
+        if (!updated) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: 'JD PDF attached and saved.',
+            data: {
+                jdFileName: updated.jdFileName,
+                jdFileData: updated.jdFileData,
+                jdFileType: updated.jdFileType,
+                description: updated.description
+            }
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.deleteDrive = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const deleted = await Event.findByIdAndDelete(id);
+        if (!deleted) {
+            return res.status(404).json({ success: false, error: 'Drive not found' });
+        }
+        res.status(200).json({
+            success: true,
+            message: 'Drive removed permanently.'
+        });
     } catch (err) {
         next(err);
     }
@@ -1068,27 +1925,122 @@ exports.getOpportunityApprovals = async (req, res, next) => {
 // ==========================================
 // 8. LIVE APPLICATIONS TRACKER
 // ==========================================
+const parseCompositeDriveRowId = (rawId) => {
+    if (!rawId || typeof rawId !== 'string' || !rawId.startsWith('drive_')) return null;
+    const parts = rawId.split('_');
+    if (parts.length < 3) return null;
+    return { driveId: parts[1], studentId: parts.slice(2).join('_') };
+};
+
+const upsertDriveRegistrationFields = async (driveId, studentId, fields = {}) => {
+    const event = await Event.findById(driveId);
+    if (!event) return null;
+
+    if (!Array.isArray(event.registrations)) event.registrations = [];
+    if (!Array.isArray(event.attendees)) event.attendees = [];
+    const sidStr = String(studentId);
+    if (!event.attendees.some(a => a && a.toString() === sidStr)) {
+        event.attendees.push(sidStr);
+    }
+
+    const now = new Date();
+    let reg = event.registrations.find(r => r.student && r.student.toString() === sidStr);
+    if (!reg) {
+        reg = {
+            student: sidStr,
+            registeredAt: event.createdAt || now,
+            round: event.currentRound || 'Registration',
+            shortlistStatus: 'Registered',
+            attendance: 'Scheduled',
+            notes: '',
+            updatedAt: now
+        };
+        event.registrations.push(reg);
+        reg = event.registrations[event.registrations.length - 1];
+    }
+
+    if (fields.shortlistStatus) reg.shortlistStatus = fields.shortlistStatus;
+    if (fields.round) reg.round = fields.round;
+    if (fields.attendance) {
+        reg.attendance = fields.attendance;
+        reg.attendanceMarkedAt = fields.attendance === 'Scheduled' ? null : now;
+    }
+    reg.updatedAt = now;
+    await event.save();
+    return reg;
+};
+
 exports.getApplicationsTracker = async (req, res, next) => {
     try {
-        const apps = await Application.find()
-            .sort({ createdAt: -1 })
-            .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId' } })
-            .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
-            .lean();
+        const [apps, events] = await Promise.all([
+            Application.find()
+                .sort({ createdAt: -1 })
+                .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId department branch' } })
+                .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
+                .lean(),
+            Event.find().sort({ createdAt: -1 }).lean()
+        ]);
 
-        const mappedApps = apps.map(a => ({
-            id: a._id.toString(),
-            studentName: a.student?.user?.name || 'Unknown Candidate',
-            rollNo: a.student?.user?.studentId || 'N/A',
-            company: a.opportunity?.company?.companyName || 'Corporate Partner',
-            role: a.opportunity?.title || 'Role',
-            appliedDate: a.createdAt ? new Date(a.createdAt).toISOString().split('T')[0] : '',
-            stage: a.currentStage || a.status || 'Applied',
-            score: a.matchScore ?? 0,
-            status: a.status || 'Applied'
-        }));
+        const mappedOppApps = apps.map(a => {
+            const ts = formatTimestampParts(a.createdAt);
+            const prof = a.student;
+            const u = prof?.user;
+            return {
+                id: a._id.toString(),
+                sourceType: 'application',
+                studentId: u?._id?.toString() || '',
+                studentName: u?.name || 'Unknown Candidate',
+                email: u?.email || '',
+                rollNo: u?.studentId || 'N/A',
+                branch: resolveBranchName(prof?.academicInfo?.department || u?.department || u?.branch),
+                cgpa: prof?.academicInfo?.cgpa ?? 'N/A',
+                company: a.opportunity?.company?.companyName || 'Corporate Partner',
+                role: a.opportunity?.title || 'Role',
+                driveStatus: 'Active',
+                appliedAt: ts.iso,
+                appliedDate: ts.date,
+                appliedDay: ts.day,
+                appliedTime: ts.time,
+                round: a.interviewRound || a.currentStage || a.status || 'Applied',
+                stage: a.currentStage || a.status || 'Applied',
+                score: a.matchScore ?? 0,
+                status: a.status || 'Applied',
+                attendance: a.interviewAttendance || 'Scheduled'
+            };
+        });
 
-        res.status(200).json({ success: true, data: mappedApps });
+        const { userById, profileByUserId } = await buildStudentLookupForEvents(events);
+        const mappedDriveEntries = events.flatMap(e => {
+            const dto = mapDriveEventDto(e, userById, profileByUserId);
+            return (dto.registeredCandidates || []).map(c => ({
+                id: `drive_${dto.id}_${c.studentId}`,
+                sourceType: 'drive',
+                driveId: dto.id,
+                studentId: c.studentId,
+                studentName: c.name,
+                email: c.email,
+                rollNo: c.rollNo,
+                branch: c.branch,
+                cgpa: c.cgpa,
+                company: dto.company,
+                role: dto.role,
+                driveStatus: dto.status,
+                appliedAt: c.registeredAt,
+                appliedDate: c.registeredDate,
+                appliedDay: c.registeredDay,
+                appliedTime: c.registeredTime,
+                round: c.round || dto.currentRound || 'Registration',
+                stage: c.round || dto.currentRound || 'Registration',
+                score: null,
+                status: c.shortlistStatus || 'Registered',
+                attendance: c.attendance || 'Scheduled'
+            }));
+        });
+
+        const combined = [...mappedDriveEntries, ...mappedOppApps]
+            .sort((a, b) => new Date(b.appliedAt || 0) - new Date(a.appliedAt || 0));
+
+        res.status(200).json({ success: true, data: combined });
     } catch (err) {
         next(err);
     }
@@ -1097,11 +2049,42 @@ exports.getApplicationsTracker = async (req, res, next) => {
 exports.updateApplicationStage = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const { stage, status } = req.body;
+        const { stage, status, round } = req.body;
 
-        const updatePayload = { currentStage: stage };
+        const composite = parseCompositeDriveRowId(id);
+        if (composite) {
+            const driveStatusMap = {
+                Applied: 'Registered',
+                Registered: 'Registered',
+                Shortlisted: 'Shortlisted',
+                Interview: 'Shortlisted',
+                Selected: 'Selected',
+                'On Hold': 'On Hold',
+                Rejected: 'Rejected',
+                'Not Selected': 'Rejected'
+            };
+            const targetShortlistStatus = driveStatusMap[status || stage] || 'Registered';
+            const updatedReg = await upsertDriveRegistrationFields(composite.driveId, composite.studentId, {
+                shortlistStatus: targetShortlistStatus,
+                round: round || (targetShortlistStatus === 'Shortlisted' ? stage : undefined)
+            });
+            if (!updatedReg) {
+                return res.status(404).json({ success: false, error: 'Drive registration not found' });
+            }
+            return res.status(200).json({
+                success: true,
+                message: `Drive candidate status updated to ${updatedReg.shortlistStatus}`,
+                stage: updatedReg.round,
+                status: updatedReg.shortlistStatus
+            });
+        }
+
+        const updatePayload = { currentStage: stage || status };
         if (status && ['Applied', 'Shortlisted', 'Interview', 'Selected', 'Not Selected'].includes(status)) {
             updatePayload.status = status;
+        }
+        if (round) {
+            updatePayload.interviewRound = round;
         }
 
         const updated = await Application.findByIdAndUpdate(id, updatePayload, { new: true });
@@ -1111,7 +2094,7 @@ exports.updateApplicationStage = async (req, res, next) => {
 
         res.status(200).json({
             success: true,
-            message: `Application progressed to ${stage}`,
+            message: `Application progressed to ${stage || status}`,
             stage: updated.currentStage,
             status: updated.status
         });
@@ -1198,30 +2181,93 @@ exports.verifyOffer = async (req, res, next) => {
 };
 
 // ==========================================
-// 10. INTERVIEW ROUNDS & ATTENDANCE LOG
+// 10. INTERVIEW ROUNDS & DRIVE ATTENDANCE LOG
 // ==========================================
 exports.getInterviewSlots = async (req, res, next) => {
     try {
-        const interviewApps = await Application.find({ status: { $in: ['Interview', 'Shortlisted'] } })
-            .sort({ updatedAt: -1 })
-            .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId' } })
-            .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
-            .lean();
+        const [interviewApps, events] = await Promise.all([
+            Application.find({ status: { $in: ['Interview', 'Shortlisted', 'Selected'] } })
+                .sort({ updatedAt: -1 })
+                .populate({ path: 'student', populate: { path: 'user', select: 'name email studentId department branch' } })
+                .populate({ path: 'opportunity', populate: { path: 'company', select: 'companyName' } })
+                .lean(),
+            Event.find().sort({ createdAt: -1 }).lean()
+        ]);
 
-        const slots = interviewApps.map(a => ({
-            id: a._id.toString(),
-            company: a.opportunity?.company?.companyName || 'Corporate Partner',
-            studentName: a.student?.user?.name || 'Unknown Candidate',
-            rollNo: a.student?.user?.studentId || 'N/A',
-            round: a.interviewRound || a.currentStage || a.status,
-            time: a.interviewTime || 'TBD',
-            date: a.interviewDate || (a.updatedAt ? new Date(a.updatedAt).toISOString().split('T')[0] : ''),
-            panelName: a.interviewPanel || 'Assigned Panel',
-            venue: a.interviewVenue || a.opportunity?.workMode || 'Campus / Virtual',
-            attendance: a.interviewAttendance || 'Scheduled'
-        }));
+        const appSlots = interviewApps.map(a => {
+            const prof = a.student;
+            const u = prof?.user;
+            const rawDate = a.interviewDate || (a.updatedAt ? new Date(a.updatedAt).toISOString().split('T')[0] : '');
+            const ts = formatTimestampParts(a.createdAt);
+            return {
+                id: a._id.toString(),
+                sourceType: 'application',
+                studentId: u?._id?.toString() || '',
+                company: a.opportunity?.company?.companyName || 'Corporate Partner',
+                role: a.opportunity?.title || 'Role',
+                studentName: u?.name || 'Unknown Candidate',
+                email: u?.email || '',
+                rollNo: u?.studentId || 'N/A',
+                branch: resolveBranchName(prof?.academicInfo?.department || u?.department || u?.branch),
+                cgpa: prof?.academicInfo?.cgpa ?? 'N/A',
+                round: a.interviewRound || a.currentStage || a.status,
+                shortlistStatus: a.status,
+                time: a.interviewTime || 'TBD',
+                date: rawDate,
+                day: getDayNameFromDateString(rawDate) || ts.day,
+                registeredDate: ts.date,
+                registeredDay: ts.day,
+                registeredTime: ts.time,
+                registeredAt: ts.iso,
+                panelName: a.interviewPanel || 'Assigned Panel',
+                venue: a.interviewVenue || a.opportunity?.workMode || 'Campus / Virtual',
+                attendance: a.interviewAttendance || 'Scheduled',
+                attendanceMarkedTime: ''
+            };
+        });
 
-        res.status(200).json({ success: true, data: slots });
+        const { userById, profileByUserId } = await buildStudentLookupForEvents(events);
+        const driveAttendanceSlots = events.flatMap(e => {
+            const dto = mapDriveEventDto(e, userById, profileByUserId);
+            const activeScheduleDate = dto.nextProcess?.scheduledDate || dto.date || '';
+            const activeScheduleDay = dto.nextProcess?.scheduledDay || dto.dateDay || '';
+            const activeScheduleTime = dto.nextProcess?.scheduledTimeDisplay || dto.nextProcess?.scheduledTime || '';
+            const activeVenue = dto.nextProcess?.venue || dto.venue || 'Campus Venue';
+            const panelLabel = dto.assignedTpoName || 'TPO Placement Cell';
+
+            return (dto.registeredCandidates || []).map(c => ({
+                id: `drive_${dto.id}_${c.studentId}`,
+                sourceType: 'drive',
+                driveId: dto.id,
+                studentId: c.studentId,
+                company: dto.company,
+                role: dto.role,
+                driveStatus: dto.status,
+                studentName: c.name,
+                email: c.email,
+                rollNo: c.rollNo,
+                branch: c.branch,
+                cgpa: c.cgpa,
+                round: c.round || dto.currentRound || 'Registration',
+                shortlistStatus: c.shortlistStatus || 'Registered',
+                date: activeScheduleDate || c.registeredDate,
+                day: activeScheduleDay || c.registeredDay,
+                time: activeScheduleTime || c.registeredTime,
+                registeredDate: c.registeredDate,
+                registeredDay: c.registeredDay,
+                registeredTime: c.registeredTime,
+                registeredAt: c.registeredAt,
+                panelName: panelLabel,
+                venue: activeVenue,
+                attendance: c.attendance || 'Scheduled',
+                attendanceMarkedTime: c.attendanceMarkedTime || ''
+            }));
+        });
+
+        const combinedSlots = [...driveAttendanceSlots, ...appSlots]
+            .sort((a, b) => new Date(b.registeredAt || 0) - new Date(a.registeredAt || 0));
+
+        res.status(200).json({ success: true, data: combinedSlots });
     } catch (err) {
         next(err);
     }
@@ -1231,15 +2277,75 @@ exports.markInterviewAttendance = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { attendance } = req.body;
+        if (!['Scheduled', 'Present', 'Absent'].includes(attendance)) {
+            return res.status(400).json({ success: false, error: 'Invalid attendance status' });
+        }
+
+        const composite = parseCompositeDriveRowId(id);
+        if (composite) {
+            const updatedReg = await upsertDriveRegistrationFields(composite.driveId, composite.studentId, { attendance });
+            if (!updatedReg) {
+                return res.status(404).json({ success: false, error: 'Drive registration not found' });
+            }
+            return res.status(200).json({
+                success: true,
+                message: `Drive attendance marked as ${attendance}`,
+                attendance: updatedReg.attendance
+            });
+        }
+
         const updated = await Application.findByIdAndUpdate(
             id,
             { interviewAttendance: attendance },
             { new: true }
         );
         if (!updated) {
-            return res.status(404).json({ success: false, error: 'Interview slot not found' });
+            return res.status(404).json({ success: false, error: 'Attendance record not found' });
         }
         res.status(200).json({ success: true, message: `Attendance marked as ${attendance}`, attendance });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.bulkMarkInterviewAttendance = async (req, res, next) => {
+    try {
+        const { slotIds, attendance } = req.body;
+        if (!Array.isArray(slotIds) || slotIds.length === 0) {
+            return res.status(400).json({ success: false, error: 'Please select at least one candidate' });
+        }
+        if (!['Scheduled', 'Present', 'Absent'].includes(attendance)) {
+            return res.status(400).json({ success: false, error: 'Invalid attendance status' });
+        }
+
+        const appIds = [];
+        const driveUpdates = [];
+
+        slotIds.forEach(rawId => {
+            const composite = parseCompositeDriveRowId(String(rawId));
+            if (composite) {
+                driveUpdates.push(composite);
+            } else {
+                appIds.push(rawId);
+            }
+        });
+
+        const tasks = [];
+        if (appIds.length > 0) {
+            tasks.push(Application.updateMany({ _id: { $in: appIds } }, { $set: { interviewAttendance: attendance } }));
+        }
+        if (driveUpdates.length > 0) {
+            driveUpdates.forEach(({ driveId, studentId }) => {
+                tasks.push(upsertDriveRegistrationFields(driveId, studentId, { attendance }));
+            });
+        }
+
+        await Promise.all(tasks);
+
+        res.status(200).json({
+            success: true,
+            message: `${slotIds.length} candidate(s) attendance marked as ${attendance}.`
+        });
     } catch (err) {
         next(err);
     }
@@ -1506,7 +2612,7 @@ exports.getBroadcastCirculars = async (req, res, next) => {
         const mappedLive = liveNotifs.map(n => ({
             id: n._id.toString(),
             title: n.title,
-            audience: Array.isArray(n.visibleTo) && n.visibleTo.length > 0 ? n.visibleTo.join(', ') : 'Campus Users',
+            audience: n.targetAudienceLabel || (Array.isArray(n.visibleTo) && n.visibleTo.length > 0 ? n.visibleTo.join(', ') : 'Campus Users'),
             category: n.category || 'notices',
             date: n.createdAt ? new Date(n.createdAt).toISOString().split('T')[0] : '',
             urgency: n.priority === 'high' ? 'High' : 'Normal',

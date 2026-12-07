@@ -63,6 +63,15 @@ const NotificationSchema = new mongoose.Schema({
         default: '',
         trim: true
     },
+    recipientEmails: {
+        type: [String],
+        default: []
+    },
+    targetAudienceLabel: {
+        type: String,
+        default: '',
+        trim: true
+    },
     targetTab: {
         type: String,
         default: '',

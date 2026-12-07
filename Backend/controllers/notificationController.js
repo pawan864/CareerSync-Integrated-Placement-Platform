@@ -145,12 +145,33 @@ exports.getNotifications = async (req, res) => {
                     { visibleTo: { $size: 0 } }
                 ];
             } else if (VALID_AUDIENCES.includes(aud)) {
-                filter.$or = [
+                const audOrConditions = [
                     { visibleTo: aud },
                     { visibleTo: 'home' },
                     { visibleTo: { $exists: false } },
                     { visibleTo: { $size: 0 } }
                 ];
+
+                if (req.query.email) {
+                    const cleanEmail = String(req.query.email).toLowerCase().trim();
+                    filter.$and = [
+                        { $or: audOrConditions },
+                        {
+                            $or: [
+                                {
+                                    $and: [
+                                        { $or: [{ recipientEmail: '' }, { recipientEmail: { $exists: false } }] },
+                                        { $or: [{ recipientEmails: { $exists: false } }, { recipientEmails: { $size: 0 } }] }
+                                    ]
+                                },
+                                { recipientEmail: cleanEmail },
+                                { recipientEmails: cleanEmail }
+                            ]
+                        }
+                    ];
+                } else {
+                    filter.$or = audOrConditions;
+                }
             }
         }
 

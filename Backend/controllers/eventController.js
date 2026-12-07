@@ -12,9 +12,20 @@ const Event = require('../models/Event');
 exports.getEvents = async (req, res, next) => {
     try {
         const events = await Event.find().sort({ createdAt: -1 });
-        const userId = req.user ? req.user.id : null;
+        const userId = req.user ? String(req.user.id || req.user._id || '') : null;
+        const userRole = req.user?.role;
 
-        const formatted = events.map(ev => {
+        const visibleEvents = userRole === 'student' && userId
+            ? events.filter(ev => {
+                if (ev.visibilityMode !== 'filtered') return true;
+                const allowedIds = Array.isArray(ev.visibleStudentIds)
+                    ? ev.visibleStudentIds.map(id => id.toString())
+                    : [];
+                return allowedIds.includes(userId);
+            })
+            : events;
+
+        const formatted = visibleEvents.map(ev => {
             const evObj = ev.toObject();
             evObj.attendeesCount = ev.attendees ? ev.attendees.length : 0;
             evObj.isRsvp = userId && ev.attendees ? ev.attendees.some(id => id.toString() === userId) : false;
@@ -37,13 +48,26 @@ exports.rsvpEvent = async (req, res, next) => {
             return res.status(404).json({ success: false, error: 'Event not found' });
         }
 
-        const userId = req.user.id;
-        const alreadyRsvpd = event.attendees.some(id => id.toString() === userId);
+        const userId = String(req.user.id || req.user._id);
+        const alreadyRsvpd = event.attendees.some(id => id.toString() === userId) ||
+            (Array.isArray(event.registrations) && event.registrations.some(r => r.student && r.student.toString() === userId));
+
+        if (!Array.isArray(event.registrations)) {
+            event.registrations = [];
+        }
 
         if (alreadyRsvpd) {
             event.attendees = event.attendees.filter(id => id.toString() !== userId);
+            event.registrations = event.registrations.filter(r => r.student && r.student.toString() !== userId);
         } else {
             event.attendees.push(userId);
+            event.registrations.push({
+                student: userId,
+                registeredAt: new Date(),
+                round: event.currentRound || 'Registration',
+                shortlistStatus: 'Registered',
+                updatedAt: new Date()
+            });
         }
 
         await event.save();

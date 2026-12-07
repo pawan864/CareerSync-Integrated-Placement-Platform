@@ -55,9 +55,13 @@ const UserSchema = new mongoose.Schema({
         type: Boolean,
         default: true
     },
+    isActive: {
+        type: Boolean,
+        default: true
+    },
     eligibilityStatus: {
         type: String,
-        enum: ['approved', 'disqualified', 'hold', 'blacklisted', 'blocked'],
+        enum: ['approved', 'disqualified', 'hold', 'blacklisted', 'blocked', 'inactive'],
         default: 'approved'
     },
     activeBacklogs: {

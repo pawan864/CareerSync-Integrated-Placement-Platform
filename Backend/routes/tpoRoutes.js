@@ -17,7 +17,15 @@ const {
     getStudentDirectory,
     toggleStudentEligibility,
     getDrivesManagement,
+    updateDrive,
     updateDriveStatus,
+    updateDriveRound,
+    removeDriveRound,
+    removeGlobalDriveRound,
+    shortlistDriveCandidates,
+    scheduleDriveNextProcess,
+    attachDriveJd,
+    deleteDrive,
     getOpportunityApprovals,
     getApplicationsTracker,
     updateApplicationStage,
@@ -25,6 +33,7 @@ const {
     verifyOffer,
     getInterviewSlots,
     markInterviewAttendance,
+    bulkMarkInterviewAttendance,
     getTrainingBootcamps,
     createBootcamp,
     updateBootcampStatus,
@@ -60,7 +69,15 @@ router.get('/students', protect, authorize('tpo', 'admin'), getStudentDirectory)
 router.patch('/students/:id/eligibility', protect, authorize('tpo', 'admin'), toggleStudentEligibility);
 
 router.get('/drives/list', protect, authorize('tpo', 'admin'), getDrivesManagement);
+router.delete('/drives/rounds', protect, authorize('tpo', 'admin'), removeGlobalDriveRound);
+router.put('/drives/:id', protect, authorize('tpo', 'admin'), updateDrive);
 router.patch('/drives/:id/status', protect, authorize('tpo', 'admin'), updateDriveStatus);
+router.patch('/drives/:id/round', protect, authorize('tpo', 'admin'), updateDriveRound);
+router.delete('/drives/:id/rounds', protect, authorize('tpo', 'admin'), removeDriveRound);
+router.post('/drives/:id/shortlist', protect, authorize('tpo', 'admin'), shortlistDriveCandidates);
+router.post('/drives/:id/next-process', protect, authorize('tpo', 'admin'), scheduleDriveNextProcess);
+router.patch('/drives/:id/jd', protect, authorize('tpo', 'admin'), attachDriveJd);
+router.delete('/drives/:id', protect, authorize('tpo', 'admin'), deleteDrive);
 
 router.get('/approvals', protect, authorize('tpo', 'admin'), getOpportunityApprovals);
 
@@ -71,6 +88,7 @@ router.get('/offers', protect, authorize('tpo', 'admin'), getOffersHub);
 router.patch('/offers/:id/verify', protect, authorize('tpo', 'admin'), verifyOffer);
 
 router.get('/interviews', protect, authorize('tpo', 'admin'), getInterviewSlots);
+router.patch('/interviews/bulk/attendance', protect, authorize('tpo', 'admin'), bulkMarkInterviewAttendance);
 router.patch('/interviews/:id/attendance', protect, authorize('tpo', 'admin'), markInterviewAttendance);
 
 router.get('/training', protect, authorize('tpo', 'admin'), getTrainingBootcamps);
