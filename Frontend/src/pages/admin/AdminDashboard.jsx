@@ -9,7 +9,8 @@ import {
     GraduationCap, Briefcase, Globe, BookOpen,
     Phone, Mail, Calendar, CheckSquare, Square, RotateCcw, Filter, UserX, UserPlus, Info, CheckCheck,
     ArrowRight, ExternalLink, MapPin, Flag, Server, Download, Copy, HardDrive,
-    Lock, Unlock, ChevronRight, ChevronDown, Sliders, ToggleLeft, ToggleRight, PlusCircle, EyeOff, Layers, Shield, Play, Sparkles, Monitor, Smartphone, HelpCircle
+    Lock, Unlock, ChevronRight, ChevronDown, Sliders, ToggleLeft, ToggleRight, PlusCircle, EyeOff, Layers, Shield, Play, Sparkles, Monitor, Smartphone, HelpCircle,
+    Sun, Moon
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import NavbarCMSModule from './NavbarCMSModule';
@@ -716,6 +717,333 @@ const OverviewModule = ({ onNavigate }) => {
     );
 };
 
+const getStudentPolicySummary = (policy) => {
+    const mode = policy?.mode || 'default';
+    const selectedCount = Array.isArray(policy?.allowedStudentIds) ? policy.allowedStudentIds.length : 0;
+    const maxLimit = policy?.maxStudents !== null && policy?.maxStudents !== undefined ? Number(policy.maxStudents) : null;
+    const capSuffix = maxLimit !== null ? ` • Max ${maxLimit}` : '';
+
+    if (mode === 'all') {
+        return {
+            label: `All Students (Pure)${capSuffix}`,
+            style: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+        };
+    }
+    if (mode === 'selected') {
+        return {
+            label: `Selected (${selectedCount})${capSuffix}`,
+            style: 'bg-purple-500/15 text-purple-300 border-purple-500/30'
+        };
+    }
+    if (mode === 'none') {
+        return {
+            label: 'Hidden (0 Students)',
+            style: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+        };
+    }
+    return {
+        label: maxLimit !== null ? `Default • Max ${maxLimit}` : 'Default (Role Standard)',
+        style: 'bg-blue-500/10 text-blue-300 border-blue-500/30'
+    };
+};
+
+const StudentVisibilityConfigModal = ({ targetManager, studentsPool = [], onClose, onSaved }) => {
+    const initialPolicy = targetManager?.studentAccessPolicy || {};
+    const [mode, setMode] = React.useState(initialPolicy.mode || 'default');
+    const [selectedIds, setSelectedIds] = React.useState(
+        Array.isArray(initialPolicy.allowedStudentIds) ? initialPolicy.allowedStudentIds.map(String) : []
+    );
+    const [maxStudents, setMaxStudents] = React.useState(
+        initialPolicy.maxStudents !== null && initialPolicy.maxStudents !== undefined ? String(initialPolicy.maxStudents) : ''
+    );
+    const [searchQuery, setSearchQuery] = React.useState('');
+    const [collegeFilter, setCollegeFilter] = React.useState('all');
+    const [saving, setSaving] = React.useState(false);
+    const [errorMsg, setErrorMsg] = React.useState('');
+
+    if (!targetManager) return null;
+
+    const colleges = Array.from(new Set(studentsPool.map(s => s.college).filter(Boolean)));
+    const q = searchQuery.toLowerCase().trim();
+    const filteredStudents = studentsPool.filter(s => {
+        const matchCollege = collegeFilter === 'all' || s.college === collegeFilter;
+        const matchSearch = !q ||
+            (s.name || '').toLowerCase().includes(q) ||
+            (s.email || '').toLowerCase().includes(q) ||
+            (s.rollNo || '').toLowerCase().includes(q) ||
+            (s.college || '').toLowerCase().includes(q) ||
+            (s.branch || '').toLowerCase().includes(q);
+        return matchCollege && matchSearch;
+    });
+
+    const selectedSet = new Set(selectedIds);
+    const visibleIds = filteredStudents.map(s => String(s.id || s._id));
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedSet.has(id));
+
+    const toggleStudent = (sid) => {
+        const idStr = String(sid);
+        setSelectedIds(prev => (prev.includes(idStr) ? prev.filter(x => x !== idStr) : [...prev, idStr]));
+    };
+
+    const toggleSelectAllVisible = () => {
+        if (allVisibleSelected) {
+            const visibleSet = new Set(visibleIds);
+            setSelectedIds(prev => prev.filter(id => !visibleSet.has(id)));
+        } else {
+            setSelectedIds(prev => Array.from(new Set([...prev, ...visibleIds])));
+        }
+    };
+
+    const handleSave = async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        setErrorMsg('');
+        try {
+            const managerId = targetManager.id || targetManager._id;
+            const res = await api.put(`/admin/student-visibility/${managerId}`, {
+                mode,
+                allowedStudentIds: selectedIds,
+                maxStudents: maxStudents.trim() === '' ? null : Number(maxStudents)
+            });
+            if (res.data?.success) {
+                onSaved?.(res.data.data, res.data.message);
+                onClose();
+            }
+        } catch (err) {
+            setErrorMsg(err.response?.data?.error || 'Failed to save student visibility policy.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm overflow-y-auto" onClick={onClose}>
+            <div
+                onClick={(e) => e.stopPropagation()}
+                className="bg-[#121212] border border-gray-800 rounded-2xl p-5 sm:p-6 w-full max-w-2xl max-h-[92dvh] overflow-y-auto my-auto shadow-2xl space-y-4"
+            >
+                <div className="flex items-start justify-between gap-3 border-b border-gray-800 pb-3">
+                    <div>
+                        <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                            Admin Student Access Power ({targetManager.role?.toUpperCase()})
+                        </span>
+                        <h3 className="text-base font-bold text-white mt-1.5">
+                            Configure Visible Students — {targetManager.name}
+                        </h3>
+                        <p className="text-xs text-gray-400">
+                            {targetManager.email}
+                            {targetManager.college ? ` • College: ${targetManager.college}` : ''}
+                            {targetManager.companyName ? ` • Company: ${targetManager.companyName}` : ''}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="p-1.5 text-gray-400 hover:text-white rounded-lg hover:bg-white/5 cursor-pointer"
+                    >
+                        <X className="w-5 h-5" />
+                    </button>
+                </div>
+
+                {errorMsg && (
+                    <div className="p-3 rounded-xl bg-red-950/50 border border-red-700/50 text-xs text-red-300">
+                        {errorMsg}
+                    </div>
+                )}
+
+                <form onSubmit={handleSave} className="space-y-4 text-xs">
+                    {/* 4 Visibility Modes */}
+                    <div className="space-y-2">
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-gray-300 block">
+                            1. Select Student Visibility Scope
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {[
+                                {
+                                    key: 'default',
+                                    title: 'Default (Role Standard)',
+                                    desc: 'TPO sees own college students; Faculty & Recruiter see standard access.'
+                                },
+                                {
+                                    key: 'all',
+                                    title: `Pure / All Students (${studentsPool.length})`,
+                                    desc: 'Grant full access to every student across the entire platform.'
+                                },
+                                {
+                                    key: 'selected',
+                                    title: `Selected Students Only (${selectedIds.length})`,
+                                    desc: 'Pick exact students below that this account is permitted to see.'
+                                },
+                                {
+                                    key: 'none',
+                                    title: 'None (Hide All — 0 Students)',
+                                    desc: 'Restrict account so zero student profiles or metrics are visible.'
+                                }
+                            ].map((opt) => (
+                                <button
+                                    key={opt.key}
+                                    type="button"
+                                    onClick={() => setMode(opt.key)}
+                                    className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                                        mode === opt.key
+                                            ? 'bg-red-600/15 border-red-500 text-white shadow-sm'
+                                            : 'bg-[#0a0a0a] border-gray-800 text-gray-300 hover:border-gray-700'
+                                    }`}
+                                >
+                                    <div className="font-bold text-xs flex items-center justify-between">
+                                        <span>{opt.title}</span>
+                                        {mode === opt.key && <CheckCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />}
+                                    </div>
+                                    <p className="text-[11px] text-gray-400 mt-1">{opt.desc}</p>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Max Student Count Cap */}
+                    <div className="p-3.5 rounded-xl bg-[#0a0a0a] border border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <label className="font-bold text-gray-200 block">
+                                2. Max Student Count Limit (Kitne Students Dikhenge)
+                            </label>
+                            <p className="text-[11px] text-gray-500 mt-0.5">
+                                Leave blank for unlimited, or enter a number (e.g. 5, 10, 25) to cap visible student count.
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <input
+                                type="number"
+                                min="0"
+                                placeholder="Unlimited"
+                                value={maxStudents}
+                                onChange={(e) => setMaxStudents(e.target.value)}
+                                className="w-28 px-3 py-1.5 bg-[#161616] border border-gray-700 rounded-lg text-white text-xs focus:outline-none focus:border-red-500"
+                            />
+                            {maxStudents !== '' && (
+                                <button
+                                    type="button"
+                                    onClick={() => setMaxStudents('')}
+                                    className="px-2 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-[11px] cursor-pointer"
+                                >
+                                    Clear
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Specific Student Picker (always usable when mode === 'selected', or shown with prompt) */}
+                    {mode === 'selected' && (
+                        <div className="space-y-2.5 p-3.5 rounded-xl bg-[#0a0a0a] border border-purple-500/30">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-bold text-purple-300">
+                                    3. Pick Specific Students ({selectedIds.length} Selected)
+                                </span>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={toggleSelectAllVisible}
+                                        className="px-2.5 py-1 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 rounded-lg text-[11px] font-semibold cursor-pointer"
+                                    >
+                                        {allVisibleSelected ? 'Deselect Visible' : `Select All Visible (${visibleIds.length})`}
+                                    </button>
+                                    {selectedIds.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedIds([])}
+                                            className="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-[11px] font-semibold cursor-pointer"
+                                        >
+                                            Clear All
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div className="relative">
+                                    <Search className="w-3.5 h-3.5 text-gray-500 absolute left-3 top-2.5" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search student name, roll, email, college..."
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        className="w-full pl-8 pr-3 py-1.5 bg-[#151515] border border-gray-800 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
+                                    />
+                                </div>
+                                <select
+                                    value={collegeFilter}
+                                    onChange={(e) => setCollegeFilter(e.target.value)}
+                                    className="px-3 py-1.5 bg-[#151515] border border-gray-800 rounded-lg text-gray-200 focus:outline-none focus:border-purple-500"
+                                >
+                                    <option value="all">All Colleges ({studentsPool.length})</option>
+                                    {colleges.map((c) => (
+                                        <option key={c} value={c}>{c}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="max-h-60 overflow-y-auto divide-y divide-gray-800/80 border border-gray-800 rounded-xl bg-[#121212]">
+                                {filteredStudents.map((s) => {
+                                    const sid = String(s.id || s._id);
+                                    const checked = selectedSet.has(sid);
+                                    return (
+                                        <label
+                                            key={sid}
+                                            className={`px-3 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                                                checked ? 'bg-purple-950/30' : 'hover:bg-white/5'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={checked}
+                                                    onChange={() => toggleStudent(sid)}
+                                                    className="rounded border-gray-600 text-purple-600 cursor-pointer"
+                                                />
+                                                <div className="min-w-0">
+                                                    <div className="font-bold text-white truncate">{s.name}</div>
+                                                    <div className="text-[11px] text-gray-400 truncate">
+                                                        {s.rollNo} • {s.branch} • {s.college} • CGPA: {s.cgpa}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                                checked ? 'bg-purple-500/20 text-purple-300' : 'bg-gray-800 text-gray-400'
+                                            }`}>
+                                                {checked ? 'Allowed' : 'Click to Add'}
+                                            </span>
+                                        </label>
+                                    );
+                                })}
+                                {filteredStudents.length === 0 && (
+                                    <div className="py-6 text-center text-gray-500">No matching students found.</div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="pt-3 border-t border-gray-800 flex items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="px-4 py-2 rounded-xl border border-gray-800 text-gray-300 hover:text-white font-semibold cursor-pointer"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={saving}
+                            className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-bold cursor-pointer inline-flex items-center gap-1.5 shadow-lg shadow-red-600/30"
+                        >
+                            {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
+                            <span>{saving ? 'Saving...' : 'Save Student Visibility'}</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+};
+
 
 const VerificationModule = () => {
     const [users, setUsers] = React.useState([]);
@@ -738,6 +1066,24 @@ const VerificationModule = () => {
     const [rejectionReasonInput, setRejectionReasonInput] = React.useState('');
     const [isProcessing, setIsProcessing] = React.useState(false);
     const [lastSyncTime, setLastSyncTime] = React.useState(new Date());
+    const [visibilityTargetUser, setVisibilityTargetUser] = React.useState(null);
+    const [visibilityStudentsPool, setVisibilityStudentsPool] = React.useState([]);
+
+    const handleOpenUserVisibilityModal = async (targetUser) => {
+        setVisibilityTargetUser(targetUser);
+        try {
+            const res = await api.get('/admin/student-visibility');
+            if (res.data?.success && res.data.data) {
+                setVisibilityStudentsPool(res.data.data.students || []);
+                const freshTarget = (res.data.data.managers || []).find(m => m.id === String(targetUser._id));
+                if (freshTarget) {
+                    setVisibilityTargetUser(freshTarget);
+                }
+            }
+        } catch (err) {
+            console.error('Failed to load student visibility pool:', err);
+        }
+    };
 
     const showToast = (msg) => {
         setFeedback(msg);
@@ -1362,6 +1708,22 @@ const VerificationModule = () => {
 
                                     {/* Right: Touch-Friendly Responsive Actions */}
                                     <div className="flex items-center gap-1.5 self-stretch sm:self-auto justify-end shrink-0 pt-2 md:pt-0 border-t border-gray-900 md:border-0">
+                                        {['tpo', 'faculty', 'recruiter'].includes(u.role) && (() => {
+                                            const visBadge = getStudentPolicySummary(u.studentAccessPolicy);
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOpenUserVisibilityModal(u)}
+                                                    className={`p-2 sm:px-2.5 sm:py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 ${visBadge.style}`}
+                                                    title={`Configure visible students (${visBadge.label})`}
+                                                >
+                                                    <Users className="w-3.5 h-3.5" />
+                                                    <span className="hidden lg:inline">{visBadge.label}</span>
+                                                    <span className="lg:hidden">Students</span>
+                                                </button>
+                                            );
+                                        })()}
+
                                         <button
                                             type="button"
                                             onClick={() => setDetailUser(u)}
@@ -1702,6 +2064,21 @@ const VerificationModule = () => {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {visibilityTargetUser && (
+                <StudentVisibilityConfigModal
+                    targetManager={visibilityTargetUser}
+                    studentsPool={visibilityStudentsPool}
+                    onClose={() => setVisibilityTargetUser(null)}
+                    onSaved={(updated, msg) => {
+                        if (updated?.id) {
+                            setUsers(prev => prev.map(u => (String(u._id) === updated.id ? { ...u, studentAccessPolicy: updated.studentAccessPolicy } : u)));
+                        }
+                        showToast(msg || 'Student visibility policy updated.');
+                        fetchVerifications(true);
+                    }}
+                />
             )}
         </div>
     );
@@ -5692,6 +6069,14 @@ const AccessControlModule = () => {
     const [resetModalOpen, setResetModalOpen] = useState(false);
     const [resetTargetRole, setResetTargetRole] = useState('all');
 
+    // Admin Student Visibility Matrix state
+    const [visManagers, setVisManagers] = useState([]);
+    const [visStudents, setVisStudents] = useState([]);
+    const [visRoleFilter, setVisRoleFilter] = useState('all');
+    const [visSearch, setVisSearch] = useState('');
+    const [visLoading, setVisLoading] = useState(false);
+    const [visTargetManager, setVisTargetManager] = useState(null);
+
     // Policy & Permissions edit draft
     const [policyForm, setPolicyForm] = useState({
         sessionTimeoutMinutes: 60,
@@ -5770,8 +6155,24 @@ const AccessControlModule = () => {
         }
     };
 
+    const fetchStudentVisibilityMatrix = async () => {
+        setVisLoading(true);
+        try {
+            const res = await api.get('/admin/student-visibility');
+            if (res.data?.success && res.data.data) {
+                setVisManagers(res.data.data.managers || []);
+                setVisStudents(res.data.data.students || []);
+            }
+        } catch (err) {
+            console.error('Error fetching student visibility matrix:', err);
+        } finally {
+            setVisLoading(false);
+        }
+    };
+
     useEffect(() => {
         fetchAccessControlData();
+        fetchStudentVisibilityMatrix();
     }, []);
 
     // Current selected role config
@@ -6443,7 +6844,22 @@ const AccessControlModule = () => {
                             }`}
                         >
                             <Settings className="w-3.5 h-3.5" />
-                            <span>Session & Security Policies</span>
+                            <span>Session &amp; Security Policies</span>
+                        </button>
+
+                        <button
+                            onClick={() => {
+                                setActiveSubTab('student_visibility');
+                                fetchStudentVisibilityMatrix();
+                            }}
+                            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center space-x-2 whitespace-nowrap cursor-pointer ${
+                                activeSubTab === 'student_visibility'
+                                    ? 'bg-red-600 text-white shadow-lg shadow-red-600/30'
+                                    : 'text-gray-400 hover:text-white hover:bg-white/5'
+                            }`}
+                        >
+                            <Users className="w-3.5 h-3.5" />
+                            <span>Student Visibility (TPO / Faculty / Recruiter)</span>
                         </button>
                     </div>
 
@@ -6881,7 +7297,124 @@ const AccessControlModule = () => {
                             </div>
                         </div>
                     )}
+
+                    {/* TAB 4: STUDENT VISIBILITY CONTROL FOR TPO, FACULTY & RECRUITERS */}
+                    {activeSubTab === 'student_visibility' && (() => {
+                        const qv = visSearch.toLowerCase().trim();
+                        const filteredManagers = visManagers.filter(m => {
+                            const matchRole = visRoleFilter === 'all' || m.role === visRoleFilter;
+                            const matchQ = !qv ||
+                                (m.name || '').toLowerCase().includes(qv) ||
+                                (m.email || '').toLowerCase().includes(qv) ||
+                                (m.college || '').toLowerCase().includes(qv) ||
+                                (m.companyName || '').toLowerCase().includes(qv) ||
+                                (m.institutionCode || '').toLowerCase().includes(qv);
+                            return matchRole && matchQ;
+                        });
+                        return (
+                            <div className="space-y-4">
+                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-gray-950/60 p-3.5 rounded-2xl border border-gray-800/80">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {[
+                                            { key: 'all', label: `All (${visManagers.length})` },
+                                            { key: 'tpo', label: `TPO Officers (${visManagers.filter(m => m.role === 'tpo').length})` },
+                                            { key: 'faculty', label: `Faculty (${visManagers.filter(m => m.role === 'faculty').length})` },
+                                            { key: 'recruiter', label: `Recruiters (${visManagers.filter(m => m.role === 'recruiter').length})` }
+                                        ].map(tab => (
+                                            <button
+                                                key={tab.key}
+                                                type="button"
+                                                onClick={() => setVisRoleFilter(tab.key)}
+                                                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                                    visRoleFilter === tab.key
+                                                        ? 'bg-red-600 text-white shadow-sm'
+                                                        : 'bg-[#141414] text-gray-400 hover:text-white border border-gray-800'
+                                                }`}
+                                            >
+                                                {tab.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <div className="relative">
+                                            <Search className="w-3.5 h-3.5 text-gray-500 absolute left-3 top-2.5" />
+                                            <input
+                                                type="text"
+                                                placeholder="Search name, college, company..."
+                                                value={visSearch}
+                                                onChange={(e) => setVisSearch(e.target.value)}
+                                                className="pl-8 pr-3 py-1.5 bg-[#121212] border border-gray-800 rounded-xl text-xs text-white placeholder-gray-500 focus:outline-none focus:border-red-500/50"
+                                            />
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={fetchStudentVisibilityMatrix}
+                                            className="p-2 bg-[#141414] hover:bg-gray-800 border border-gray-800 text-gray-300 rounded-xl cursor-pointer"
+                                            title="Refresh List"
+                                        >
+                                            <RefreshCw className={`w-3.5 h-3.5 ${visLoading ? 'animate-spin' : ''}`} />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2.5">
+                                    {filteredManagers.map((m) => {
+                                        const badge = getStudentPolicySummary(m.studentAccessPolicy);
+                                        return (
+                                            <div key={m.id} className="p-4 rounded-2xl bg-[#121212] border border-gray-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-gray-700 transition-colors">
+                                                <div className="min-w-0 space-y-1">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span className="font-bold text-sm text-white">{m.name}</span>
+                                                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-white/5 border border-gray-700 text-gray-300">
+                                                            {m.role}
+                                                        </span>
+                                                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${badge.style}`}>
+                                                            {badge.label}
+                                                        </span>
+                                                    </div>
+                                                    <div className="text-xs text-gray-400 truncate">
+                                                        {m.email}
+                                                        {m.college ? ` • College: ${m.college}` : ''}
+                                                        {m.institutionCode ? ` (${m.institutionCode})` : ''}
+                                                        {m.companyName ? ` • Company: ${m.companyName}` : ''}
+                                                        {m.department ? ` • Dept: ${m.department}` : ''}
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setVisTargetManager(m)}
+                                                    className="px-4 py-2 rounded-xl bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/30 text-xs font-bold inline-flex items-center space-x-1.5 cursor-pointer transition-all shrink-0"
+                                                >
+                                                    <Sliders className="w-3.5 h-3.5" />
+                                                    <span>Configure Students</span>
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
+                                    {filteredManagers.length === 0 && (
+                                        <div className="py-10 text-center text-gray-500 text-xs border border-dashed border-gray-800 rounded-2xl">
+                                            No TPO, Faculty, or Recruiter accounts match the selected filter.
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </div>
+            )}
+
+            {visTargetManager && (
+                <StudentVisibilityConfigModal
+                    targetManager={visTargetManager}
+                    studentsPool={visStudents}
+                    onClose={() => setVisTargetManager(null)}
+                    onSaved={(updated, msg) => {
+                        if (updated?.id) {
+                            setVisManagers(prev => prev.map(m => (m.id === updated.id ? { ...m, studentAccessPolicy: updated.studentAccessPolicy } : m)));
+                        }
+                        notify('success', msg || 'Student visibility permissions saved.');
+                    }}
+                />
             )}
 
             {/* =========================================================
@@ -7290,6 +7823,20 @@ const AdminDashboard = () => {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [adminVisibleItemIds, setAdminVisibleItemIds] = useState(null);
+    const [isDarkMode, setIsDarkMode] = useState(() => {
+        try {
+            const saved = localStorage.getItem('careersync_admin_dark_mode');
+            return saved === null ? true : saved === 'true';
+        } catch {
+            return true;
+        }
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('careersync_admin_dark_mode', String(isDarkMode));
+        } catch {}
+    }, [isDarkMode]);
 
     // Live Admin Notification Center
     const [adminNotifs, setAdminNotifs] = useState([]);
@@ -7445,7 +7992,9 @@ const AdminDashboard = () => {
     };
 
     return (
-        <div className="h-screen w-full max-w-[100vw] overflow-hidden bg-[#050505] flex">
+        <div className={`h-screen w-full max-w-[100vw] overflow-hidden flex transition-colors duration-200 ${
+            isDarkMode ? 'admin-dark-theme bg-[#050505]' : 'admin-light-theme bg-slate-50 text-slate-900'
+        }`}>
             {/* Background elements */}
             <div className="fixed inset-0 pointer-events-none z-0">
                 <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-red-900/10 rounded-full blur-[120px]"></div>
@@ -7668,7 +8217,22 @@ const AdminDashboard = () => {
                                 )}
                             </AnimatePresence>
                         </div>
-                        <div className="flex items-center space-x-3 pl-6 border-l border-gray-800">
+                        {/* Admin Dark / Light Mode Toggle */}
+                        <button
+                            type="button"
+                            onClick={() => setIsDarkMode(prev => !prev)}
+                            className={`p-2 sm:px-3 sm:py-2 rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 text-xs font-semibold shrink-0 ${
+                                isDarkMode
+                                    ? 'bg-[#121212] border-gray-800 text-amber-400 hover:bg-gray-800 hover:text-amber-300'
+                                    : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
+                            }`}
+                            title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                            aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                        >
+                            {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                            <span className="hidden sm:inline">{isDarkMode ? 'Light Mode' : 'Dark Mode'}</span>
+                        </button>
+                        <div className="flex items-center space-x-3 pl-4 md:pl-6 border-l border-gray-800">
                             <div className="text-right hidden md:block">
                                 <p className="text-sm font-bold text-white leading-none">Super Admin</p>
                                 <p className="text-[10px] text-red-400 font-medium">System Administrator</p>

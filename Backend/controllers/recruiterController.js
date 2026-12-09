@@ -20,6 +20,7 @@ const CompanyProfile = require('../models/CompanyProfile');
 const Opportunity = require('../models/Opportunity');
 const Application = require('../models/Application');
 const Event = require('../models/Event');
+const { applyAdminStudentVisibilityPolicy } = require('../utils/studentVisibility');
 
 // In-Memory Storage for dynamic UC features (Skill mappings, Partnerships, Mentorship, Problem Statements, Curriculum feedback)
 let customSkillMappings = [
@@ -200,16 +201,23 @@ let customProblemStatements = [
 // ==========================================
 exports.getRecruiterOverview = async (req, res, next) => {
     try {
-        const liveOpportunities = await Opportunity.find().lean();
-        const liveApplications = await Application.find().lean();
-        const liveStudentsCount = await User.countDocuments({ role: 'student' });
+        const [liveOpportunities, liveApplications, allStudents] = await Promise.all([
+            Opportunity.find().lean(),
+            Application.find().lean(),
+            User.find({ role: 'student' }).select('_id college institutionCode').lean()
+        ]);
 
-        const activePostings = liveOpportunities.length > 0 ? liveOpportunities.length : 8;
-        const totalApplicants = Math.max(liveApplications.length, 142);
-        const shortlistedCandidates = Math.max(liveApplications.filter(a => a.status === 'Shortlisted').length, 48);
-        const interviewsScheduled = Math.max(liveApplications.filter(a => a.status === 'Interview').length, 19);
-        const offersExtended = Math.max(liveApplications.filter(a => a.status === 'Selected').length, 8);
-        const totalTalentPool = Math.max(liveStudentsCount * 65, 390);
+        const { students: visibleStudents } = applyAdminStudentVisibilityPolicy({
+            viewerUser: req.user,
+            students: allStudents
+        });
+
+        const activePostings = liveOpportunities.length;
+        const totalApplicants = liveApplications.length;
+        const shortlistedCandidates = liveApplications.filter(a => a.status === 'Shortlisted').length;
+        const interviewsScheduled = liveApplications.filter(a => a.status === 'Interview').length;
+        const offersExtended = liveApplications.filter(a => a.status === 'Selected').length;
+        const totalTalentPool = visibleStudents.length;
 
         res.status(200).json({
             success: true,
@@ -451,129 +459,90 @@ exports.searchTalentPool = async (req, res, next) => {
     try {
         const { skill, branch, minCgpa, certification, gradYear } = req.query;
 
-        // Query real profiles or provide rich verified institutional talent pool
-        let talentPool = [
-            {
-                id: 'cand-01',
-                candidateId: 'CS-2026-084',
-                department: 'Computer Science & Engineering',
-                college: 'Apex Institute of Technology',
-                graduationYear: 2026,
-                cgpa: 8.84,
-                backlogs: 0,
-                skills: [
-                    { name: 'Python', level: 'Advanced' },
-                    { name: 'SQL', level: 'Advanced' },
-                    { name: 'Power BI', level: 'Intermediate' },
-                    { name: 'Machine Learning', level: 'Intermediate' }
-                ],
-                certifications: ['AWS Certified Cloud Practitioner', 'Google Data Analytics Professional'],
-                projectsCount: 4,
-                topProject: 'Real-Time Financial Sentiment Tracker with BERT',
-                skillReadinessIndex: 91,
-                consentGiven: true,
-                status: 'Available'
-            },
-            {
-                id: 'cand-02',
-                candidateId: 'CS-2026-112',
-                department: 'Information Technology',
-                college: 'Apex Institute of Technology',
-                graduationYear: 2026,
-                cgpa: 8.42,
-                backlogs: 0,
-                skills: [
-                    { name: 'React.js', level: 'Advanced' },
-                    { name: 'Node.js', level: 'Advanced' },
-                    { name: 'TypeScript', level: 'Intermediate' },
-                    { name: 'Docker', level: 'Intermediate' }
-                ],
-                certifications: ['Meta Full-Stack Developer Certificate'],
-                projectsCount: 5,
-                topProject: 'Collaborative Code Workspace with WebSockets',
-                skillReadinessIndex: 88,
-                consentGiven: true,
-                status: 'Shortlisted'
-            },
-            {
-                id: 'cand-03',
-                candidateId: 'CS-2026-049',
-                department: 'Electronics & Communication',
-                college: 'NITM',
-                graduationYear: 2026,
-                cgpa: 7.95,
-                backlogs: 0,
-                skills: [
-                    { name: 'Python', level: 'Intermediate' },
-                    { name: 'AWS', level: 'Intermediate' },
-                    { name: 'Linux', level: 'Advanced' },
-                    { name: 'Kubernetes', level: 'Intermediate' }
-                ],
-                certifications: ['CKA: Certified Kubernetes Administrator'],
-                projectsCount: 3,
-                topProject: 'Microservices Deployment Automation on EKS',
-                skillReadinessIndex: 84,
-                consentGiven: true,
-                status: 'Interview Scheduled'
-            },
-            {
-                id: 'cand-04',
-                candidateId: 'CS-2027-018',
-                department: 'Computer Science & Engineering',
-                college: 'Apex Institute of Technology',
-                graduationYear: 2027,
-                cgpa: 9.15,
-                backlogs: 0,
-                skills: [
-                    { name: 'Python', level: 'Advanced' },
-                    { name: 'SQL', level: 'Intermediate' },
-                    { name: 'Data Structures', level: 'Advanced' },
-                    { name: 'C++', level: 'Advanced' }
-                ],
-                certifications: ['LeetCode Top 5% Global Badge'],
-                projectsCount: 3,
-                topProject: 'Distributed KV Store with Raft Consensus',
-                skillReadinessIndex: 93,
-                consentGiven: true,
-                status: 'Available'
-            },
-            {
-                id: 'cand-05',
-                candidateId: 'CS-2026-177',
-                department: 'Information Technology',
-                college: 'Global School of Computing',
-                graduationYear: 2026,
-                cgpa: 7.62,
-                backlogs: 0,
-                skills: [
-                    { name: 'SQL', level: 'Advanced' },
-                    { name: 'Excel', level: 'Advanced' },
-                    { name: 'Tableau', level: 'Intermediate' },
-                    { name: 'Python', level: 'Beginner' }
-                ],
-                certifications: ['IBM Data Analyst Professional'],
-                projectsCount: 2,
-                topProject: 'Healthcare Patient Admission Dashboard',
-                skillReadinessIndex: 78,
-                consentGiven: true,
-                status: 'Applied'
-            }
-        ];
+        const [allStudents, allProfiles, applications] = await Promise.all([
+            User.find({ role: 'student' })
+                .select('name email studentId college branch department semester activeBacklogs placementEligible eligibilityStatus institutionCode isActive createdAt')
+                .sort({ createdAt: -1 })
+                .lean(),
+            StudentProfile.find().lean(),
+            Application.find().lean()
+        ]);
 
-        // Apply filters
+        const { students: visibleStudents, profileByUserId: scopedProfileMap, policyMode } = (() => {
+            const pMap = new Map();
+            allProfiles.forEach(p => { if (p.user) pMap.set(p.user.toString(), p); });
+            const resPolicy = applyAdminStudentVisibilityPolicy({
+                viewerUser: req.user,
+                students: allStudents,
+                studentProfiles: allProfiles
+            });
+            return { students: resPolicy.students, profileByUserId: pMap, policyMode: resPolicy.policyMode };
+        })();
+
+        const appStatusByProfile = new Map();
+        applications.forEach(a => {
+            if (a.student) appStatusByProfile.set(a.student.toString(), a.status);
+        });
+
+        let talentPool = visibleStudents.map((u, idx) => {
+            const prof = scopedProfileMap.get(u._id.toString());
+            const skillsList = Array.isArray(prof?.skills) && prof.skills.length > 0
+                ? prof.skills.map(sk => ({ name: sk.name, level: sk.level || 'Intermediate' }))
+                : [];
+            const certsList = Array.isArray(prof?.certifications)
+                ? prof.certifications.map(c => c.name).filter(Boolean)
+                : [];
+            const projectsList = Array.isArray(prof?.projects) ? prof.projects : [];
+            const cgpaNum = prof?.academicInfo?.cgpa ?? null;
+            const sri = Math.min(
+                100,
+                Math.round(
+                    (cgpaNum ? (Number(cgpaNum) / 10) * 40 : 25) +
+                    Math.min(skillsList.length * 10, 30) +
+                    Math.min(projectsList.length * 10, 20) +
+                    Math.min(certsList.length * 5, 10)
+                )
+            );
+            const appStatus = prof ? appStatusByProfile.get(prof._id.toString()) : null;
+
+            return {
+                id: u._id.toString(),
+                candidateId: u.studentId || `CS-${u._id.toString().slice(-6).toUpperCase()}`,
+                name: u.name || 'Candidate',
+                department: prof?.academicInfo?.department || u.department || u.branch || 'Engineering',
+                college: prof?.academicInfo?.college || u.college || 'Campus Institution',
+                graduationYear: prof?.academicInfo?.graduationYear || new Date().getFullYear(),
+                cgpa: cgpaNum !== null ? Number(Number(cgpaNum).toFixed(2)) : 0,
+                backlogs: u.activeBacklogs ?? 0,
+                skills: skillsList,
+                certifications: certsList,
+                projectsCount: projectsList.length,
+                topProject: projectsList[0]?.title || 'Campus Academic Project',
+                skillReadinessIndex: sri,
+                consentGiven: true,
+                status: appStatus || 'Available'
+            };
+        });
+
+        // Apply search filters
         let filtered = talentPool.filter(c => {
-            if (branch && branch !== 'all' && !c.department.toLowerCase().includes(branch.toLowerCase())) return false;
-            if (minCgpa && c.cgpa < parseFloat(minCgpa)) return false;
-            if (gradYear && gradYear !== 'all' && c.graduationYear !== parseInt(gradYear)) return false;
+            if (branch && branch !== 'all' && !(c.department || '').toLowerCase().includes(branch.toLowerCase())) return false;
+            if (minCgpa && Number(c.cgpa || 0) < parseFloat(minCgpa)) return false;
+            if (gradYear && gradYear !== 'all' && Number(c.graduationYear) !== parseInt(gradYear, 10)) return false;
             if (skill && skill !== 'all') {
-                const hasSkill = c.skills.some(s => s.name.toLowerCase().includes(skill.toLowerCase()));
+                const hasSkill = (c.skills || []).some(s => (s.name || '').toLowerCase().includes(skill.toLowerCase()));
                 if (!hasSkill) return false;
+            }
+            if (certification && certification.trim()) {
+                const hasCert = (c.certifications || []).some(cert => cert.toLowerCase().includes(certification.trim().toLowerCase()));
+                if (!hasCert) return false;
             }
             return true;
         });
 
         res.status(200).json({
             success: true,
+            policyMode,
             totalFound: filtered.length,
             data: filtered,
             criteriaExample: {

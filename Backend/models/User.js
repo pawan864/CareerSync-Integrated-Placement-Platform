@@ -51,6 +51,28 @@ const UserSchema = new mongoose.Schema({
     registrationInfo: String,
     tpoId: String,
     institutionCode: String,
+    studentAccessPolicy: {
+        mode: {
+            type: String,
+            enum: ['default', 'all', 'selected', 'none'],
+            default: 'default'
+        },
+        allowedStudentIds: [{
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User'
+        }],
+        maxStudents: {
+            type: Number,
+            default: null
+        },
+        updatedBy: {
+            type: String,
+            default: ''
+        },
+        updatedAt: {
+            type: Date
+        }
+    },
     placementEligible: {
         type: Boolean,
         default: true

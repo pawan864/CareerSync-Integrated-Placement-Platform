@@ -1083,7 +1083,8 @@ const EmployerDashboard = () => {
                                                     <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
                                                         ID: {cand.candidateId}
                                                     </span>
-                                                    <h3 className="font-extrabold text-sm text-gray-900 mt-1.5">{cand.department}</h3>
+                                                    {cand.name && <h4 className="font-extrabold text-sm text-gray-900 mt-1.5">{cand.name}</h4>}
+                                                    <h3 className={`font-bold text-xs text-indigo-800 ${cand.name ? 'mt-0.5' : 'mt-1.5 text-sm font-extrabold text-gray-900'}`}>{cand.department}</h3>
                                                     <p className="text-[11px] text-gray-500">{cand.college} • Batch {cand.graduationYear}</p>
                                                 </div>
                                                 <div className="text-right">
@@ -1134,6 +1135,11 @@ const EmployerDashboard = () => {
                                             </div>
                                         </div>
                                     ))}
+                                    {filteredTalent.length === 0 && (
+                                        <div className="col-span-full bg-white rounded-2xl border border-gray-200 p-8 text-center text-gray-400 text-xs">
+                                            No students are currently visible under your recruiter visibility permissions or selected filters.
+                                        </div>
+                                    )}
                                 </div>
                                 </motion.div>
                             )}

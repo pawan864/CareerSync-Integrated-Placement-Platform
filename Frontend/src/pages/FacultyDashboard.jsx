@@ -17,6 +17,8 @@ const FacultyDashboard = () => {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [visibleItemIds, setVisibleItemIds] = useState(null);
+    const [visibleStudents, setVisibleStudents] = useState([]);
+    const [studentsLoading, setStudentsLoading] = useState(true);
 
     useEffect(() => {
         const token = localStorage.getItem('token');
@@ -43,9 +45,24 @@ const FacultyDashboard = () => {
         }
     };
 
+    const fetchFacultyStudents = async () => {
+        setStudentsLoading(true);
+        try {
+            const res = await api.get('/profile');
+            if (res.data?.success) {
+                setVisibleStudents(Array.isArray(res.data.data) ? res.data.data : []);
+            }
+        } catch (e) {
+            setVisibleStudents([]);
+        } finally {
+            setStudentsLoading(false);
+        }
+    };
+
     useEffect(() => {
         fetchNav();
-    }, []);
+        fetchFacultyStudents();
+    }, [user?._id, user?.id]);
 
     const handleDisableMaintenance = async () => {
         try {
@@ -84,9 +101,9 @@ const FacultyDashboard = () => {
     const renderContent = () => {
         switch (activeTab) {
             case 'Overview':
-                return <OverviewModule />;
+                return <OverviewModule students={visibleStudents} />;
             case 'Student Management':
-                return <StudentManagementModule />;
+                return <StudentManagementModule students={visibleStudents} loading={studentsLoading} onRefresh={fetchFacultyStudents} />;
             case 'Curriculum & Mapping':
                 return <CurriculumModule />;
             default:
@@ -271,11 +288,11 @@ const FacultyDashboard = () => {
                         </button>
                         <div className="flex items-center space-x-3 pl-6 border-l border-gray-200">
                             <div className="text-right hidden md:block">
-                                <p className="text-sm font-bold text-gray-800 leading-none">Dr. Smith</p>
-                                <p className="text-[10px] text-[#1e3a8a] font-semibold">Computer Science</p>
+                                <p className="text-sm font-bold text-gray-800 leading-none">{user?.name || 'Faculty'}</p>
+                                <p className="text-[10px] text-[#1e3a8a] font-semibold">{user?.department || user?.college || 'Academic Portal'}</p>
                             </div>
-                            <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-800 font-bold border-2 border-blue-200">
-                                DS
+                            <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-800 font-bold border-2 border-blue-200 uppercase">
+                                {(user?.name || 'F').charAt(0)}
                             </div>
                         </div>
                     </div>
@@ -302,14 +319,14 @@ const FacultyDashboard = () => {
     );
 };
 
-const OverviewModule = () => (
+const OverviewModule = ({ students = [] }) => (
     <div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
             {[
-                { label: 'Assigned Students', value: '142', icon: Users, color: 'bg-blue-100', text: 'text-blue-900' },
+                { label: 'Visible Students', value: String(students.length), icon: Users, color: 'bg-blue-100', text: 'text-blue-900' },
                 { label: 'Courses Taught', value: '4', icon: BookOpen, color: 'bg-blue-100', text: 'text-blue-900' },
-                { label: 'Pending Reviews', value: '12', icon: MessageSquare, color: 'bg-amber-100', text: 'text-amber-600' },
-                { label: 'Avg Skill Match', value: '78%', icon: TrendingUp, color: 'bg-purple-100', text: 'text-purple-600' }
+                { label: 'Pending Reviews', value: '0', icon: MessageSquare, color: 'bg-amber-100', text: 'text-amber-600' },
+                { label: 'Avg CGPA', value: students.filter(s => s.cgpa && s.cgpa !== 'N/A').length > 0 ? (students.filter(s => s.cgpa && s.cgpa !== 'N/A').reduce((a, b) => a + Number(b.cgpa), 0) / students.filter(s => s.cgpa && s.cgpa !== 'N/A').length).toFixed(2) : 'N/A', icon: TrendingUp, color: 'bg-purple-100', text: 'text-purple-600' }
             ].map((stat, i) => (
                 <div key={i} className="bg-white border border-gray-100 shadow-sm p-6 rounded-2xl hover:shadow-md transition-shadow">
                     <div className="flex items-center justify-between mb-4">
@@ -323,60 +340,116 @@ const OverviewModule = () => (
             ))}
         </div>
         <div className="bg-white border border-gray-100 shadow-sm rounded-2xl p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-4">Recent Mentorship Activity</h3>
-            <div className="space-y-4">
-                {[1, 2, 3].map(i => (
-                    <div key={i} className="flex items-center justify-between p-4 border border-gray-100 rounded-xl hover:border-blue-200 transition-colors">
+            <h3 className="text-lg font-bold text-gray-800 mb-4">Assigned Students Overview</h3>
+            <div className="space-y-3">
+                {students.slice(0, 5).map((s) => (
+                    <div key={s.id} className="flex items-center justify-between p-4 border border-gray-100 rounded-xl hover:border-blue-200 transition-colors">
                         <div className="flex items-center space-x-4">
-                            <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 font-bold">
-                                S{i}
+                            <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-800 font-bold uppercase">
+                                {(s.name || 'S').charAt(0)}
                             </div>
                             <div>
-                                <p className="text-gray-800 font-medium text-sm">Student Name {i}</p>
-                                <p className="text-gray-500 text-xs">Submitted Project Phase {i} for Review</p>
+                                <p className="text-gray-800 font-semibold text-sm">{s.name}</p>
+                                <p className="text-gray-500 text-xs">{s.rollNo} &bull; {s.branch} &bull; {s.college}</p>
                             </div>
                         </div>
-                        <button className="px-3 py-1.5 text-blue-900 border border-blue-200 rounded-lg text-xs font-medium hover:bg-blue-50 transition-colors">
-                            Review
-                        </button>
+                        <span className="px-3 py-1 bg-blue-50 text-blue-900 border border-blue-200 rounded-lg text-xs font-semibold">
+                            CGPA: {s.cgpa ?? 'N/A'}
+                        </span>
                     </div>
                 ))}
+                {students.length === 0 && (
+                    <p className="text-sm text-gray-400 text-center py-6">No students currently visible to your account.</p>
+                )}
             </div>
         </div>
     </div>
 );
 
-const StudentManagementModule = () => (
-    <div className="bg-white border border-gray-100 shadow-sm rounded-2xl p-6">
-        <h3 className="text-lg font-bold text-gray-800 mb-6">Student Assessment & Evaluation</h3>
-        <p className="text-gray-500 text-sm mb-6">Filter and review student performance records.</p>
-        
-        <div className="space-y-4">
-            {[1, 2, 3, 4].map(i => (
-                <div key={i} className="flex items-center justify-between p-4 border border-gray-100 rounded-xl hover:border-blue-200 transition-colors">
-                    <div className="flex items-center space-x-4">
-                        <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 font-bold uppercase">
-                            S{i}
-                        </div>
-                        <div>
-                            <p className="text-gray-800 font-medium text-sm">John Doe {i} <span className="text-blue-900 text-[10px] uppercase ml-2 bg-blue-50 px-1.5 py-0.5 rounded font-bold">Top 10%</span></p>
-                            <p className="text-gray-500 text-xs">CS Department &bull; Semester 6</p>
-                        </div>
-                    </div>
-                    <div className="flex items-center space-x-6">
-                        <div className="text-right">
-                            <p className="text-xs text-gray-500">Skill Score</p>
-                            <p className="text-sm font-bold text-gray-800">{85 + i}%</p>
-                        </div>
-                        <button className="px-3 py-1.5 bg-blue-900 text-white rounded-lg text-xs font-medium hover:bg-blue-800 transition-colors">
-                            Evaluate
-                        </button>
-                    </div>
+const StudentManagementModule = ({ students = [], loading = false, onRefresh }) => {
+    const [searchQuery, setSearchQuery] = useState('');
+    const q = searchQuery.toLowerCase().trim();
+    const filtered = students.filter(s =>
+        !q ||
+        (s.name || '').toLowerCase().includes(q) ||
+        (s.rollNo || '').toLowerCase().includes(q) ||
+        (s.branch || '').toLowerCase().includes(q) ||
+        (s.college || '').toLowerCase().includes(q)
+    );
+
+    return (
+        <div className="bg-white border border-gray-100 shadow-sm rounded-2xl p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h3 className="text-lg font-bold text-gray-800">Student Assessment &amp; Evaluation ({filtered.length})</h3>
+                    <p className="text-gray-500 text-xs mt-0.5">Students permitted for your faculty account by Platform Administration.</p>
                 </div>
-            ))}
+                <div className="flex items-center gap-2">
+                    <div className="relative">
+                        <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                        <input
+                            type="text"
+                            placeholder="Search name, roll no, branch..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="pl-9 pr-3 py-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                    </div>
+                    {onRefresh && (
+                        <button
+                            type="button"
+                            onClick={onRefresh}
+                            className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl cursor-pointer"
+                            title="Refresh Students"
+                        >
+                            <RefreshCw className="w-4 h-4" />
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            {loading ? (
+                <div className="py-12 text-center text-gray-400 text-sm">Loading visible students...</div>
+            ) : filtered.length === 0 ? (
+                <div className="py-12 text-center text-gray-400 text-sm border border-dashed border-gray-200 rounded-xl">
+                    No students are currently visible under your Admin visibility permissions.
+                </div>
+            ) : (
+                <div className="space-y-3">
+                    {filtered.map((s) => (
+                        <div key={s.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border border-gray-100 rounded-xl hover:border-blue-200 transition-colors">
+                            <div className="flex items-center space-x-4 min-w-0">
+                                <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-800 font-bold uppercase shrink-0">
+                                    {(s.name || 'S').charAt(0)}
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-gray-800 font-semibold text-sm truncate">
+                                        {s.name}
+                                        <span className="text-blue-900 text-[10px] uppercase ml-2 bg-blue-50 px-1.5 py-0.5 rounded font-bold">{s.rollNo}</span>
+                                    </p>
+                                    <p className="text-gray-500 text-xs truncate">
+                                        {s.branch} &bull; {s.college}{s.semester ? ` • Sem ${s.semester}` : ''}
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex items-center space-x-4 shrink-0">
+                                <div className="text-right">
+                                    <p className="text-[10px] text-gray-500 uppercase font-semibold">CGPA</p>
+                                    <p className="text-sm font-bold text-gray-900">{s.cgpa ?? 'N/A'}</p>
+                                </div>
+                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase ${
+                                    s.eligibilityStatus === 'approved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                }`}>
+                                    {s.eligibilityStatus || 'approved'}
+                                </span>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
         </div>
-    </div>
-);
+    );
+};
 
 const CurriculumModule = () => (
     <div className="bg-white border border-gray-100 shadow-sm rounded-2xl p-6">

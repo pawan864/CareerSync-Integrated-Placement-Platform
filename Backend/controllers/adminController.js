@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const StudentProfile = require('../models/StudentProfile');
 const Opportunity = require('../models/Opportunity');
 const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
@@ -1526,6 +1527,153 @@ exports.getPublicRoleNav = async (req, res) => {
     } catch (error) {
         console.error('Error fetching public role nav:', error);
         res.status(500).json({ success: false, error: 'Server error retrieving navigation' });
+    }
+};
+
+// ==========================================
+// ADMIN STUDENT VISIBILITY POWER (TPO, FACULTY, RECRUITER)
+// ==========================================
+
+// GET /api/admin/student-visibility - Fetch managers (TPO, Faculty, Recruiter) and Student pool
+exports.getStudentVisibilityMatrix = async (req, res) => {
+    try {
+        const [managers, students, profiles] = await Promise.all([
+            User.find({ role: { $in: ['tpo', 'faculty', 'recruiter'] } })
+                .select('name email role college institutionCode tpoId facultyId department companyName verificationStatus studentAccessPolicy createdAt')
+                .sort({ createdAt: -1 })
+                .lean(),
+            User.find({ role: 'student' })
+                .select('name email studentId college branch department semester institutionCode verificationStatus isActive createdAt')
+                .sort({ createdAt: -1 })
+                .lean(),
+            StudentProfile.find().select('user academicInfo').lean()
+        ]);
+
+        const profileMap = new Map();
+        profiles.forEach(p => { if (p.user) profileMap.set(p.user.toString(), p); });
+
+        const mappedManagers = managers.map(m => {
+            const policy = m.studentAccessPolicy || {};
+            const allowedIds = Array.isArray(policy.allowedStudentIds) ? policy.allowedStudentIds.map(id => id.toString()) : [];
+            return {
+                id: m._id.toString(),
+                _id: m._id.toString(),
+                name: m.name,
+                email: m.email,
+                role: m.role,
+                college: m.college || '',
+                institutionCode: m.institutionCode || '',
+                tpoId: m.tpoId || '',
+                facultyId: m.facultyId || '',
+                department: m.department || '',
+                companyName: m.companyName || '',
+                verificationStatus: m.verificationStatus || 'pending',
+                studentAccessPolicy: {
+                    mode: policy.mode || 'default',
+                    allowedStudentIds: allowedIds,
+                    maxStudents: policy.maxStudents !== undefined && policy.maxStudents !== null ? Number(policy.maxStudents) : null,
+                    updatedBy: policy.updatedBy || '',
+                    updatedAt: policy.updatedAt || null
+                }
+            };
+        });
+
+        const mappedStudents = students.map(s => {
+            const prof = profileMap.get(s._id.toString());
+            return {
+                id: s._id.toString(),
+                _id: s._id.toString(),
+                name: s.name || 'Unnamed Student',
+                email: s.email || '',
+                rollNo: s.studentId || 'N/A',
+                college: prof?.academicInfo?.college || s.college || 'Not Specified',
+                branch: prof?.academicInfo?.department || s.department || s.branch || 'Unspecified',
+                semester: prof?.academicInfo?.semester ?? s.semester ?? '',
+                cgpa: prof?.academicInfo?.cgpa ?? 'N/A',
+                verificationStatus: s.verificationStatus || 'pending',
+                isActive: s.isActive !== false
+            };
+        });
+
+        res.status(200).json({
+            success: true,
+            data: {
+                managers: mappedManagers,
+                students: mappedStudents
+            }
+        });
+    } catch (error) {
+        console.error('Error fetching student visibility matrix:', error);
+        res.status(500).json({ success: false, error: 'Server error retrieving student visibility matrix' });
+    }
+};
+
+// PUT /api/admin/student-visibility/:id - Configure student visibility for a specific TPO, Faculty, or Recruiter
+exports.updateStudentVisibilityPolicy = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { mode = 'default', allowedStudentIds = [], maxStudents = null } = req.body;
+
+        const allowedModes = ['default', 'all', 'selected', 'none'];
+        if (!allowedModes.includes(mode)) {
+            return res.status(400).json({ success: false, error: 'Invalid visibility mode' });
+        }
+
+        const targetUser = await User.findById(id).select('-password');
+        if (!targetUser || !['tpo', 'faculty', 'recruiter'].includes(targetUser.role)) {
+            return res.status(404).json({ success: false, error: 'Target TPO, Faculty, or Recruiter account not found' });
+        }
+
+        const cleanStudentIds = Array.isArray(allowedStudentIds)
+            ? Array.from(new Set(allowedStudentIds.filter(sid => mongoose.Types.ObjectId.isValid(String(sid))).map(sid => String(sid))))
+            : [];
+
+        const parsedMax =
+            maxStudents !== null && maxStudents !== undefined && String(maxStudents).trim() !== ''
+                ? Math.max(0, Math.floor(Number(maxStudents)))
+                : null;
+        if (parsedMax !== null && Number.isNaN(parsedMax)) {
+            return res.status(400).json({ success: false, error: 'Invalid max student limit' });
+        }
+
+        targetUser.studentAccessPolicy = {
+            mode,
+            allowedStudentIds: mode === 'selected' ? cleanStudentIds : cleanStudentIds,
+            maxStudents: parsedMax,
+            updatedBy: req.user?.name || req.user?.email || 'Administrator',
+            updatedAt: new Date()
+        };
+        await targetUser.save();
+
+        try {
+            await AuditLog.create({
+                user: targetUser.email,
+                role: targetUser.role,
+                action: `STUDENT_VISIBILITY_${mode.toUpperCase()}`,
+                details: `Admin set student visibility for ${targetUser.name} (${targetUser.role}) to "${mode}" (selected=${cleanStudentIds.length}, max=${parsedMax ?? 'unlimited'})`
+            });
+        } catch (auditErr) {
+            // Do not fail policy update if audit log fails
+        }
+
+        const policy = targetUser.studentAccessPolicy;
+        res.status(200).json({
+            success: true,
+            message: `Student visibility updated for ${targetUser.name} (${targetUser.role.toUpperCase()}).`,
+            data: {
+                id: targetUser._id.toString(),
+                studentAccessPolicy: {
+                    mode: policy.mode,
+                    allowedStudentIds: (policy.allowedStudentIds || []).map(x => x.toString()),
+                    maxStudents: policy.maxStudents ?? null,
+                    updatedBy: policy.updatedBy,
+                    updatedAt: policy.updatedAt
+                }
+            }
+        });
+    } catch (error) {
+        console.error('Error updating student visibility policy:', error);
+        res.status(500).json({ success: false, error: 'Server error saving student visibility policy' });
     }
 };
 

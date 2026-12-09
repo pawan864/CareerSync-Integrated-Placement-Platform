@@ -16,6 +16,7 @@ const GrievanceTicket = require('../models/GrievanceTicket');
 const TpoSettings = require('../models/TpoSettings');
 const TrainingBootcamp = require('../models/TrainingBootcamp');
 const TpoSupportTicket = require('../models/TpoSupportTicket');
+const { applyAdminStudentVisibilityPolicy } = require('../utils/studentVisibility');
 
 // Helper: Parse salary string to LPA number
 const parseSalaryInLpa = (salaryStr) => {
@@ -151,12 +152,18 @@ const getScopedCollegeEntities = async (req, providedTenant = null) => {
     const companyProfileByUserId = new Map();
     allCompanyProfiles.forEach(cp => { if (cp.user?._id) companyProfileByUserId.set(cp.user._id.toString(), cp); });
 
-    const students = allStudents.filter(s => {
-        const prof = profileByUserId.get(s._id.toString());
-        return belongsToTenant(s, tenant, { extraCollege: s.college || prof?.academicInfo?.college || '', ownerField: '_id' });
+    const visibilityResult = applyAdminStudentVisibilityPolicy({
+        viewerUser: req.user,
+        students: allStudents,
+        studentProfiles: allProfiles,
+        applyDefaultFilterFn: (s) => {
+            const prof = profileByUserId.get(s._id.toString());
+            return belongsToTenant(s, tenant, { extraCollege: s.college || prof?.academicInfo?.college || '', ownerField: '_id' });
+        }
     });
-    const studentUserIds = new Set(students.map(s => s._id.toString()));
-    const studentProfiles = allProfiles.filter(p => p.user && studentUserIds.has(p.user.toString()));
+    const students = visibilityResult.students;
+    const studentUserIds = visibilityResult.allowedStudentUserIds;
+    const studentProfiles = visibilityResult.studentProfiles;
     const studentProfileIds = new Set(studentProfiles.map(p => p._id.toString()));
 
     const recruiters = allRecruiters.filter(r => {
@@ -1288,9 +1295,9 @@ exports.toggleStudentEligibility = async (req, res, next) => {
         const { id } = req.params;
         const action = req.body?.action;
         const allowedActions = ['approved', 'eligible', 'disqualified', 'hold', 'blacklisted', 'blocked', 'active', 'inactive'];
-        const tenant = await resolveTpoTenant(req);
+        const { studentUserIds } = await getScopedCollegeEntities(req);
         const student = await User.findOne({ _id: id, role: 'student' });
-        if (!student || !belongsToTenant(student, tenant, { ownerField: '_id' })) {
+        if (!student || !studentUserIds.has(id.toString())) {
             return res.status(404).json({ success: false, error: 'Student not found' });
         }
 

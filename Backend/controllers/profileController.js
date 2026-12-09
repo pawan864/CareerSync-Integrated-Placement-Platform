@@ -4,10 +4,12 @@
  * @module Backend/Controllers/profileController
  * @description Express controller for profileController functionality in the MERN stack.
  */
+const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const Application = require('../models/Application');
 const Event = require('../models/Event');
 const IndustryRole = require('../models/IndustryRole');
+const { applyAdminStudentVisibilityPolicy, normalizePolicyText } = require('../utils/studentVisibility');
 
 // @desc    Get current user's profile
 // @route   GET /api/profile/me
@@ -71,13 +73,69 @@ exports.createOrUpdateProfile = async (req, res, next) => {
     }
 };
 
-// @desc    Get all student profiles (for Industry/Faculty/TPO)
+// @desc    Get visible student profiles (enforces Admin Student Visibility Policy for Faculty/TPO/Recruiter)
 // @route   GET /api/profile
 // @access  Private (Faculty, Industry, TPO, Admin)
 exports.getProfiles = async (req, res, next) => {
     try {
-        const profiles = await StudentProfile.find().populate('user', ['name', 'email']);
-        res.status(200).json({ success: true, count: profiles.length, data: profiles });
+        const [allStudents, allProfiles] = await Promise.all([
+            User.find({ role: 'student' })
+                .select('name email studentId college branch department semester activeBacklogs placementEligible eligibilityStatus institutionCode isActive')
+                .sort({ createdAt: -1 })
+                .lean(),
+            StudentProfile.find().populate('user', ['name', 'email']).lean()
+        ]);
+
+        const profileByUserId = new Map();
+        allProfiles.forEach(p => {
+            const uid = p.user?._id ? p.user._id.toString() : p.user?.toString();
+            if (uid) profileByUserId.set(uid, p);
+        });
+
+        const viewerCollege = normalizePolicyText(req.user?.college);
+        const viewerCode = normalizePolicyText(req.user?.institutionCode);
+
+        const visibilityResult = applyAdminStudentVisibilityPolicy({
+            viewerUser: req.user,
+            students: allStudents,
+            studentProfiles: allProfiles,
+            applyDefaultFilterFn: (s) => {
+                if (!viewerCollege && !viewerCode) return true;
+                const prof = profileByUserId.get(s._id.toString());
+                const sCode = normalizePolicyText(s.institutionCode);
+                const sCollege = normalizePolicyText(prof?.academicInfo?.college || s.college);
+                if (viewerCode && sCode && viewerCode === sCode) return true;
+                if (viewerCollege && sCollege && viewerCollege === sCollege) return true;
+                return !sCode && !sCollege;
+            }
+        });
+
+        const formatted = visibilityResult.students.map(s => {
+            const prof = profileByUserId.get(s._id.toString());
+            return {
+                ...(prof || {}),
+                id: s._id.toString(),
+                _id: prof?._id || s._id,
+                user: { _id: s._id, name: s.name, email: s.email },
+                name: s.name || 'Unnamed Student',
+                email: s.email || '',
+                rollNo: s.studentId || 'N/A',
+                college: prof?.academicInfo?.college || s.college || 'Not Specified',
+                branch: prof?.academicInfo?.department || s.department || s.branch || 'Unspecified',
+                semester: prof?.academicInfo?.semester ?? s.semester ?? '',
+                cgpa: prof?.academicInfo?.cgpa ?? 'N/A',
+                backlogs: s.activeBacklogs ?? 0,
+                eligibilityStatus: s.eligibilityStatus || 'approved',
+                skills: Array.isArray(prof?.skills) ? prof.skills : []
+            };
+        });
+
+        res.status(200).json({
+            success: true,
+            count: formatted.length,
+            policyMode: visibilityResult.policyMode,
+            data: formatted
+        });
     } catch (err) {
         next(err);
     }

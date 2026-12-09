@@ -29,7 +29,9 @@ const {
     deleteSidebarItem,
     resetRoleDefaults,
     simulatePortalSession,
-    getPublicRoleNav
+    getPublicRoleNav,
+    getStudentVisibilityMatrix,
+    updateStudentVisibilityPolicy
 } = require('../controllers/adminController');
 
 router.get('/verifications', getVerifications);
@@ -67,6 +69,10 @@ router.delete('/access-control/sidebar-item', deleteSidebarItem);
 router.post('/access-control/reset-defaults', resetRoleDefaults);
 router.post('/access-control/switch-portal', simulatePortalSession);
 router.get('/access-control/public/:role', getPublicRoleNav);
+
+// Student Visibility Governance (TPO / Faculty / Recruiter)
+router.get('/student-visibility', getStudentVisibilityMatrix);
+router.put('/student-visibility/:id', updateStudentVisibilityPolicy);
 
 module.exports = router;
 
