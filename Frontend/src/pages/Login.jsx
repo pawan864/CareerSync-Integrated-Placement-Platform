@@ -162,6 +162,57 @@ const Login = () => {
         resetTurnstile();
         navigate(`/login?portal=${normalized}`, { replace: true, state: { portal: normalized } });
     };
+
+    const PORTAL_TABS = ['Student', 'Faculty', 'TPO', 'Recruiter', 'Admin'];
+
+    const renderPortalSwitcher = (variant = 'light') => {
+        const containerTone = variant === 'student'
+            ? 'bg-gray-100 md:bg-[#2a2a32] border-gray-300 md:border-gray-600'
+            : variant === 'admin'
+            ? 'bg-gray-100 md:bg-[#121212] border-gray-300 md:border-gray-700'
+            : 'bg-gray-100 border-gray-300';
+
+        const dividerTone = variant === 'student'
+            ? 'bg-gray-300 md:bg-gray-600'
+            : variant === 'admin'
+            ? 'bg-gray-300 md:bg-gray-700'
+            : 'bg-gray-300';
+
+        const inactiveTone = variant === 'student'
+            ? 'text-gray-500 md:text-gray-400 hover:text-gray-800 md:hover:text-gray-200'
+            : variant === 'admin'
+            ? 'text-gray-500 hover:text-gray-800 md:hover:text-gray-300'
+            : 'text-gray-500 hover:text-gray-700';
+
+        return (
+            <div className={`inline-flex flex-wrap justify-center items-center p-0.5 rounded-lg border shadow-xs w-fit mx-auto ${containerTone}`}>
+                {PORTAL_TABS.map((p, idx) => {
+                    const activeClass = variant === 'admin'
+                        ? 'bg-red-900/50 text-red-200 border border-red-500/40 shadow-[0_0_10px_rgba(220,38,38,0.2)]'
+                        : `${themeStyles[globalTheme].primaryBtn} text-white shadow-sm`;
+                    return (
+                        <React.Fragment key={p}>
+                            <button
+                                type="button"
+                                onClick={() => handlePortalSwitch(p)}
+                                className={`px-2.5 py-1 rounded-md text-xs leading-tight font-semibold transition-all duration-300 cursor-pointer ${
+                                    portal === p ? activeClass : inactiveTone
+                                }`}
+                            >
+                                {p}
+                            </button>
+                            {idx < PORTAL_TABS.length - 1 && (
+                                <span
+                                    aria-hidden="true"
+                                    className={`w-px h-3.5 mx-0.5 sm:mx-1 shrink-0 ${dividerTone}`}
+                                />
+                            )}
+                        </React.Fragment>
+                    );
+                })}
+            </div>
+        );
+    };
     
     useEffect(() => {
         if (location.state?.openSupport) {
@@ -680,23 +731,7 @@ const Login = () => {
 
                                 <div className="w-full lg:w-[45%] p-8 pb-32 lg:p-12 bg-white md:bg-[#1e1e24] flex flex-col relative overflow-y-auto slim-scrollbar">
                                     <div className="flex justify-center items-center mb-10 mt-4 lg:mt-0 w-full">
-                                        <div className="flex flex-wrap justify-center p-1 bg-gray-100 md:bg-[#2a2a32] rounded-lg w-fit mx-auto">
-                                            {['Student', 'Faculty', 'TPO', 'Recruiter', 'Admin'].map((p) => (
-                                                <button 
-                                                    key={p}
-                                                    type="button"
-                                                    onClick={() => handlePortalSwitch(p)}
-                                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 ${
-                                                        portal === p 
-                                                            ? `${themeStyles[globalTheme].primaryBtn} text-white shadow-sm` 
-                                                            : 'text-gray-400 hover:text-gray-200'
-                                                    }`}
-                                                >
-                                                    {p}
-                                                </button>
-                                            ))}
-                                            
-                                        </div>
+                                        {renderPortalSwitcher('student')}
                                     </div>
                                     <Link to="/" className="absolute top-4 right-6 text-gray-400 hover:text-gray-200 flex items-center text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-white/5 transition-colors">
                                         <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back
@@ -923,25 +958,9 @@ const Login = () => {
                                     </div>
                                 </div>
 
-                                <div className={`flex-1 w-full h-full lg:w-1/2 p-8 pb-10 md:pb-8 lg:p-12 flex flex-col relative overflow-y-auto slim-scrollbar transition-colors duration-700 ${themeStyles[globalTheme].cardBg}`}>
-                                    <div className="flex justify-center items-center mb-6 mt-12 md:mt-4 lg:mt-0 w-full">
-                                        <div className="flex flex-wrap justify-center p-1 bg-gray-100 rounded-lg w-fit mx-auto">
-                                            {['Student', 'Faculty', 'TPO', 'Recruiter', 'Admin'].map((p) => (
-                                                <button 
-                                                    key={p}
-                                                    type="button"
-                                                    onClick={() => handlePortalSwitch(p)}
-                                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 ${
-                                                        portal === p 
-                                                            ? `${themeStyles[globalTheme].primaryBtn} text-white shadow-sm` 
-                                                            : 'text-gray-500 hover:text-gray-700'
-                                                    }`}
-                                                >
-                                                    {p}
-                                                </button>
-                                            ))}
-                                            
-                                        </div>
+                                <div className={`flex-1 w-full h-full lg:w-1/2 p-8 pb-10 md:pb-8 lg:p-12 flex flex-col relative overflow-y-auto [scrollbar-gutter:stable] slim-scrollbar transition-colors duration-700 ${themeStyles[globalTheme].cardBg}`}>
+                                    <div className="flex justify-center items-center mb-6 mt-12 md:mt-4 lg:mt-0 w-full shrink-0">
+                                        {renderPortalSwitcher('light')}
                                     </div>
                                     <Link to="/" className="absolute top-4 right-6 text-gray-500 hover:text-gray-800 flex items-center text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-black/5 transition-colors">
                                         <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back
@@ -1217,25 +1236,9 @@ const Login = () => {
                                     </div>
                                 </div>
 
-                                <div className={`flex-1 w-full h-full lg:w-1/2 p-8 pb-10 md:pb-8 lg:p-12 flex flex-col relative overflow-y-auto slim-scrollbar transition-colors duration-700 ${themeStyles[globalTheme].cardBg}`}>
-                                    <div className="flex justify-center items-center mb-6 mt-12 md:mt-4 lg:mt-0 w-full">
-                                        <div className="flex flex-wrap justify-center p-1 bg-gray-100 rounded-lg w-fit mx-auto">
-                                            {['Student', 'Faculty', 'TPO', 'Recruiter', 'Admin'].map((p) => (
-                                                <button 
-                                                    key={p}
-                                                    type="button"
-                                                    onClick={() => handlePortalSwitch(p)}
-                                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 ${
-                                                        portal === p 
-                                                            ? `${themeStyles[globalTheme].primaryBtn} text-white shadow-sm` 
-                                                            : 'text-gray-500 hover:text-gray-700'
-                                                    }`}
-                                                >
-                                                    {p}
-                                                </button>
-                                            ))}
-                                            
-                                        </div>
+                                <div className={`flex-1 w-full h-full lg:w-1/2 p-8 pb-10 md:pb-8 lg:p-12 flex flex-col relative overflow-y-auto [scrollbar-gutter:stable] slim-scrollbar transition-colors duration-700 ${themeStyles[globalTheme].cardBg}`}>
+                                    <div className="flex justify-center items-center mb-6 mt-12 md:mt-4 lg:mt-0 w-full shrink-0">
+                                        {renderPortalSwitcher('light')}
                                     </div>
                                     <Link to="/" className="absolute top-4 right-6 text-gray-500 hover:text-gray-800 flex items-center text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-black/5 transition-colors">
                                         <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back
@@ -1490,30 +1493,14 @@ const Login = () => {
                                     </div>
                                 </div>
 
-                                <div className={`flex-1 w-full h-full lg:w-1/2 p-8 pb-10 md:pb-8 lg:p-12 flex flex-col relative overflow-y-auto slim-scrollbar transition-colors duration-700 ${themeStyles[globalTheme].cardBg}`}>
+                                <div className={`flex-1 w-full h-full lg:w-1/2 p-8 pb-10 md:pb-8 lg:p-12 flex flex-col relative overflow-y-auto [scrollbar-gutter:stable] slim-scrollbar transition-colors duration-700 ${themeStyles[globalTheme].cardBg}`}>
                                     
                                     <Link to="/" className="absolute top-4 right-6 text-gray-400 hover:text-gray-800 flex items-center text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-black/5 transition-colors">
                                         <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back
                                     </Link>
 
-                                    <div className="mt-8 lg:mt-6 mb-6">
-                                        <div className="flex flex-wrap justify-center p-1 bg-gray-100 rounded-lg w-fit mx-auto">
-                                            {['Student', 'Faculty', 'TPO', 'Recruiter', 'Admin'].map((p) => (
-                                                <button 
-                                                    key={p}
-                                                    type="button"
-                                                    onClick={() => handlePortalSwitch(p)}
-                                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 ${
-                                                        portal === p 
-                                                            ? `${themeStyles[globalTheme].primaryBtn} text-white shadow-sm` 
-                                                            : 'text-gray-500 hover:text-gray-700'
-                                                    }`}
-                                                >
-                                                    {p}
-                                                </button>
-                                            ))}
-                                            
-                                        </div>
+                                    <div className="flex justify-center items-center mb-6 mt-12 md:mt-4 lg:mt-0 w-full shrink-0">
+                                        {renderPortalSwitcher('light')}
                                     </div>
 
                                     <div className="flex flex-col items-center lg:items-start mb-6">
@@ -1751,29 +1738,14 @@ const Login = () => {
                                     </div>
                                 </div>
 
-                                <div className="flex-1 w-full h-full lg:w-1/2 p-8 pb-10 md:pb-8 lg:p-12 bg-white md:bg-[#050505] flex flex-col relative overflow-y-auto slim-scrollbar">
+                                <div className="flex-1 w-full h-full lg:w-1/2 p-8 pb-10 md:pb-8 lg:p-12 bg-white md:bg-[#050505] flex flex-col relative overflow-y-auto [scrollbar-gutter:stable] slim-scrollbar">
                                     <Link to="/" className="absolute top-4 right-6 text-gray-400 hover:text-white flex items-center text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-white/5 transition-colors z-50">
                                         <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back
                                     </Link>
                                     <div className="absolute top-0 right-0 w-[300px] h-[300px] bg-red-700/10 rounded-full blur-[120px] pointer-events-none" />
                                     
-                                    <div className="flex justify-center items-center mb-6 mt-12 md:mt-4 lg:mt-0 relative z-20 w-full">
-                                        <div className="flex flex-wrap justify-center p-1 bg-gray-100 md:bg-[#121212] rounded-lg w-fit border border-gray-200 md:border-gray-800 mx-auto">
-                                            {['Student', 'Faculty', 'TPO', 'Recruiter', 'Admin'].map((p) => (
-                                                <button 
-                                                    key={p}
-                                                    type="button"
-                                                    onClick={() => handlePortalSwitch(p)}
-                                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-300 ${
-                                                        portal === p 
-                                                            ? 'bg-red-900/50 text-red-200 border border-red-500/30 shadow-[0_0_10px_rgba(220,38,38,0.2)]' 
-                                                            : 'text-gray-500 hover:text-gray-300'
-                                                    }`}
-                                                >
-                                                    {p}
-                                                </button>
-                                            ))}
-                                        </div>
+                                    <div className="flex justify-center items-center mb-6 mt-12 md:mt-4 lg:mt-0 relative z-20 w-full shrink-0">
+                                        {renderPortalSwitcher('admin')}
                                     </div>
 
                                     <div className="flex-1 flex flex-col justify-center max-w-sm w-full mx-auto relative z-20">

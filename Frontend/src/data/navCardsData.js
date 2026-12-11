@@ -1004,5 +1004,177 @@ function findMedianSortedArrays(nums1: number[], nums2: number[]): number {
         ],
         primaryBtn: { label: 'View All Live Campus Drives', link: '/jobs' },
         secondaryBtn: { label: 'Update Your Resume', link: '/profile' }
+    },
+
+    // -------------------------------------------------------------------------
+    // 21. PRODUCT: CAREERSYNC UNIFIED PLATFORM SUITE
+    // -------------------------------------------------------------------------
+    'product-suite': {
+        id: 'product-suite',
+        cardType: 'platform-features',
+        category: 'Product Suite',
+        badge: '5-Portal Integrated Platform',
+        title: 'CareerSync Campus-to-Corporate Operating System',
+        tagline: 'Unified workspaces for Students, Placement Cells (TPO), Faculty Mentors, Corporate Recruiters, and Super Admins.',
+        description: 'Built on isolated multi-tenant workspaces with role-based access control, automated drive workflows, IGRS grievance tracking, and real-time analytics across every campus.',
+        accentColor: 'blue',
+        keyStats: [
+            { label: 'Role Workspaces', value: '5 Portals', sub: 'Student, TPO, Faculty, Recruiter, Admin' },
+            { label: 'TPO Modules', value: '17 Live', sub: 'Drive, Attendance, Shortlist & More' },
+            { label: 'Auth Security', value: 'OTP + RBAC', sub: 'Turnstile & Audit Logging' },
+            { label: 'Tenant Isolation', value: '100% Strict', sub: 'College-scoped fresh workspaces' }
+        ],
+        rolesData: {
+            student: {
+                id: 'student',
+                label: 'Student Workspace',
+                tag: '18 Career Modules',
+                badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-400/30',
+                title: 'Skill Mapping, Resume Builder & Live Application Tracker',
+                desc: 'Prepare smarter with verified portfolios, mock coding sandboxes, skill readiness benchmarks, and real-time round-by-round application tracking.',
+                roleTarget: 'Product Stack: Student Portal & Opportunity Hub',
+                matchScore: 92,
+                matchedSkills: ['Resume Builder', 'Skill Gap Matrix', 'Live Tracker', 'Offer Letters', 'IGRS Desk', 'Events Hub'],
+                missingSkills: ['Next Mock Round Prep', 'Industry Capstone Tag'],
+                metrics: [
+                    { label: 'Portal Modules', value: '18 Live' },
+                    { label: 'Round Updates', value: 'Real-Time' },
+                    { label: 'Support Tickets', value: 'IGRS Tracked' }
+                ],
+                primaryBtn: { label: 'Explore Opportunities', link: '/jobs' }
+            },
+            tpo: {
+                id: 'tpo',
+                label: 'TPO Drive Suite',
+                tag: '17 Command Modules',
+                badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30',
+                title: 'End-to-End Drive Management, Attendance & Accreditation',
+                desc: 'Run placement seasons with isolated college workspaces, custom interview round filters, one-click shortlisting, live student attendance, and NAAC/NIRF audit exports.',
+                roleTarget: 'Product Stack: TPO Placement Command Center',
+                matchScore: 95,
+                tools: [
+                    { name: 'Custom Round & Shortlisting', detail: 'Add custom assessment rounds, filter candidates, and schedule next stages dynamically' },
+                    { name: 'Drive Attendance & Live Tracker', detail: 'Track every registered student across online tests, GD, technical, and HR interviews' },
+                    { name: 'Multi-College Isolation', detail: 'Every new college TPO gets a completely fresh, isolated placement workspace' },
+                    { name: 'Broadcast Circulars Engine', detail: 'Push urgent drive alerts and placement notices straight to eligible campus feeds' }
+                ],
+                metrics: [
+                    { label: 'TPO Modules', value: '17 Synced' },
+                    { label: 'Data Isolation', value: 'College-Scoped' },
+                    { label: 'Audit Reports', value: '1-Click Export' }
+                ],
+                primaryBtn: { label: 'Open TPO Portal', link: '/tpo-dashboard' }
+            },
+            recruiter: {
+                id: 'recruiter',
+                label: 'Recruiter & Admin Engine',
+                tag: 'Hiring & Governance',
+                badgeColor: 'bg-purple-500/20 text-purple-300 border-purple-400/30',
+                title: 'Verified Campus Pipelines & Granular Visibility Control',
+                desc: 'Post approved JDs, review pre-vetted students, coordinate interview slots, and manage enterprise visibility with Admin-governed student access policies.',
+                roleTarget: 'Product Stack: Recruiter Hub & Admin Console',
+                matchScore: 90,
+                tools: [
+                    { name: 'Admin Visibility Governance', detail: 'Assign all or selected students to specific TPO, Faculty, and Recruiter accounts' },
+                    { name: 'Flash Offer Broadcasts', detail: 'Deliver targeted announcements and drive alerts directly inside portal dashboards' },
+                    { name: 'Navbar CMS & Access Matrix', detail: 'Dynamically configure portal navigation and module maintenance controls live' },
+                    { name: 'Audit & Moderation Desk', detail: 'Review company postings, verify institutions, and monitor system security logs' }
+                ],
+                metrics: [
+                    { label: 'Hiring Workflows', value: 'Automated' },
+                    { label: 'Access Control', value: 'Per-User Policy' },
+                    { label: 'Live Telemetry', value: 'Active' }
+                ],
+                primaryBtn: { label: 'Explore Recruiter Portal', link: '/recruiter-dashboard' }
+            }
+        },
+        primaryBtn: { label: 'Check Skill Readiness', link: '/skill-gap' },
+        secondaryBtn: { label: 'Explore Open Drives', link: '/jobs' }
+    },
+
+    // -------------------------------------------------------------------------
+    // 22. PRODUCT: AI SKILL MAPPING & GAP ENGINE
+    // -------------------------------------------------------------------------
+    'product-skill-engine': {
+        id: 'product-skill-engine',
+        cardType: 'platform-features',
+        category: 'AI Product Engine',
+        badge: 'Skill Readiness Engine',
+        title: 'AI Skill Mapping & Graduate Employability Analyzer',
+        tagline: 'Bridge the curriculum-to-industry gap by matching student competencies directly against live hiring benchmarks.',
+        description: 'Analyzes student profiles, academic tracks, and project portfolios against current corporate job requirements to surface exact skill gaps and personalized training bootcamps.',
+        accentColor: 'purple',
+        keyStats: [
+            { label: 'Tracked Skills', value: '180+', sub: 'DSA, Full-Stack, Cloud, Data' },
+            { label: 'Role Benchmarks', value: '40+ Tracks', sub: 'Aligned with visiting companies' },
+            { label: 'Match Precision', value: '87% Avg', sub: 'Automated readiness scoring' },
+            { label: 'Bootcamp Sync', value: 'Live TPO', sub: 'Guided upskilling modules' }
+        ],
+        rolesData: {
+            student: {
+                id: 'student',
+                label: 'Skill Analyzer',
+                tag: 'Personalized Roadmap',
+                badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-400/30',
+                title: 'Spot Exact Missing Skills Before Placement Drives Begin',
+                desc: 'Compare your current stack against target engineering and analyst roles and get structured modules to close critical gaps before campus shortlisting.',
+                roleTarget: 'Target Benchmark: Full-Stack & Cloud Engineer',
+                matchScore: 85,
+                matchedSkills: ['React 19', 'Node.js', 'Express APIs', 'MongoDB', 'Git & CI', 'Problem Solving'],
+                missingSkills: ['System Design Basics', 'Docker & Containers', 'Automated Unit Testing'],
+                metrics: [
+                    { label: 'Readiness Index', value: '85%' },
+                    { label: 'Recommended Labs', value: '6 Modules' },
+                    { label: 'Matched Openings', value: '19 Drives' }
+                ],
+                primaryBtn: { label: 'Launch Skill Gap Tool', link: '/skill-gap' }
+            },
+            tpo: {
+                id: 'tpo',
+                label: 'Batch Readiness',
+                tag: 'Training Bootcamps',
+                badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30',
+                title: 'Measure Department Readiness & Launch Targeted Bootcamps',
+                desc: 'Track branch-wise readiness scores, spot skill deficits ahead of corporate visits, and launch focused college training cohorts.',
+                roleTarget: 'Institution Analytics: Skill Readiness Index',
+                matchScore: 88,
+                tools: [
+                    { name: 'Branch Heatmaps', detail: 'Identify skill strengths and weaknesses across CSE, IT, ECE, and MCA cohorts' },
+                    { name: 'Cohort Bootcamps', detail: 'Schedule placement prep workshops and monitor completion milestones' },
+                    { name: 'Faculty Mentorship Sync', detail: 'Connect faculty advisors with students needing targeted coding guidance' },
+                    { name: 'Accreditation Metrics', detail: 'Document quantifiable upskilling outcomes for institutional reviews' }
+                ],
+                metrics: [
+                    { label: 'Avg Readiness', value: '88%' },
+                    { label: 'Active Bootcamps', value: '8 Cohorts' },
+                    { label: 'Placement Lift', value: '+24%' }
+                ],
+                primaryBtn: { label: 'Open TPO Analytics', link: '/tpo-dashboard' }
+            },
+            recruiter: {
+                id: 'recruiter',
+                label: 'Role Calibration',
+                tag: 'Skill-First Hiring',
+                badgeColor: 'bg-purple-500/20 text-purple-300 border-purple-400/30',
+                title: 'Discover Pre-Assessed Candidates Matching Exact Tech Stacks',
+                desc: 'Define role competency weights once and surface candidates whose verified project skills and coding benchmarks align cleanly with your job descriptions.',
+                roleTarget: 'Industry Pipeline: Skill-Matched Freshers',
+                matchScore: 91,
+                tools: [
+                    { name: 'Competency Tag Filtering', detail: 'Filter applicants by verified technical skills, certifications, and project stack' },
+                    { name: 'Verified Coding Metrics', detail: 'Review practical assessment readiness alongside academic records' },
+                    { name: 'Faster Shortlisting', detail: 'Cut manual resume screening time during peak campus hiring windows' },
+                    { name: 'Direct Drive Scheduling', detail: 'Trigger interview invitations right from matched candidate rosters' }
+                ],
+                metrics: [
+                    { label: 'Match Accuracy', value: '91%' },
+                    { label: 'Screening Saved', value: '3x Faster' },
+                    { label: 'Offer Conversion', value: '76%' }
+                ],
+                primaryBtn: { label: 'Open Recruiter Portal', link: '/recruiter-dashboard' }
+            }
+        },
+        primaryBtn: { label: 'Try Skill Gap Analyzer', link: '/skill-gap' },
+        secondaryBtn: { label: 'Browse Campus Openings', link: '/jobs' }
     }
 };

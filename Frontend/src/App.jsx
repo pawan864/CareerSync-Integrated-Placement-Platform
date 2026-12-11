@@ -4,8 +4,8 @@
  * @module Frontend/App
  * @description Main application routing and context provider wrapper.
  */
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import React, { useContext, useEffect, useRef } from 'react';
+import { BrowserRouter as Router, Routes, Route, useLocation, useNavigationType } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import NotificationTicker from './components/NotificationTicker';
 import Home from './pages/Home';
@@ -24,12 +24,45 @@ import StudentDashboard from './pages/student/StudentDashboard';
 import InstitutionDashboard from './pages/InstitutionDashboard';
 import ForgotPassword from './pages/ForgotPassword';
 import GithubCallback from './pages/GithubCallback';
-import { AuthProvider } from './context/AuthContext';
+import {
+  AuthProvider,
+  AuthContext,
+  ACTIVE_PORTAL_STORAGE_KEY,
+  isPortalDashboardPath,
+} from './context/AuthContext';
 import Footer from './components/Footer';
 import FlashOfferBanner from './components/FlashOfferBanner';
 
 const AppContent = () => {
   const location = useLocation();
+  const navigationType = useNavigationType();
+  const { user, logout } = useContext(AuthContext);
+  const prevPathnameRef = useRef(location.pathname);
+
+  useEffect(() => {
+    const currentPath = location.pathname;
+    const prevPath = prevPathnameRef.current;
+    const hasSession = Boolean(user || localStorage.getItem('token'));
+
+    if (isPortalDashboardPath(currentPath)) {
+      if (hasSession) {
+        try {
+          sessionStorage.setItem(ACTIVE_PORTAL_STORAGE_KEY, '1');
+        } catch {}
+      }
+    } else if (navigationType === 'POP' && hasSession) {
+      let hadActivePortal = false;
+      try {
+        hadActivePortal = sessionStorage.getItem(ACTIVE_PORTAL_STORAGE_KEY) === '1';
+      } catch {}
+
+      if (isPortalDashboardPath(prevPath) || hadActivePortal) {
+        logout();
+      }
+    }
+
+    prevPathnameRef.current = currentPath;
+  }, [location.pathname, navigationType, user, logout]);
   const isAuthPage = location.pathname === '/login' || location.pathname === '/github/callback' || location.pathname === '/register' || location.pathname === '/forgot-password' || location.pathname === '/admin-login' || location.pathname === '/otp-verify' || location.pathname === '/student-dashboard' || location.pathname === '/admin-dashboard' || location.pathname === '/faculty-dashboard' || location.pathname === '/tpo-dashboard' || location.pathname === '/institution' || location.pathname === '/employer' || location.pathname === '/recruiter-dashboard';
   const showNav = !isAuthPage;
 

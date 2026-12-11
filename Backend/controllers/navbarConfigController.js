@@ -13,12 +13,25 @@ exports.getNavbarConfig = async (req, res) => {
                 { configKey: 'main_navbar' },
                 { 
                     configKey: 'main_navbar', 
+                    schemaVersion: 2,
                     items: defaultNavItems,
                     lastUpdatedBy: 'System Seed',
                     updatedAt: new Date()
                 },
                 { upsert: true, new: true }
             );
+        } else if (!config.schemaVersion || config.schemaVersion < 2) {
+            // One-time sync to ensure newly introduced 'Product' nav item & card exist in seeded configs
+            const hasProduct = config.items.some(i => i.name === 'Product');
+            const defaultProduct = defaultNavItems.find(i => i.name === 'Product');
+            if (!hasProduct && defaultProduct) {
+                const aboutIdx = config.items.findIndex(i => i.name === 'About');
+                const insertIdx = aboutIdx >= 0 ? aboutIdx + 1 : 1;
+                config.items.splice(insertIdx, 0, defaultProduct);
+                config.markModified('items');
+            }
+            config.schemaVersion = 2;
+            await config.save();
         }
 
         res.status(200).json({
@@ -53,6 +66,7 @@ exports.updateNavbarConfig = async (req, res) => {
         const config = await NavbarConfig.findOneAndUpdate(
             { configKey: 'main_navbar' },
             { 
+                schemaVersion: 2,
                 items,
                 lastUpdatedBy: req.user?.email || 'Admin',
                 updatedAt: new Date()

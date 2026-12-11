@@ -291,6 +291,62 @@ const Navbar = () => {
             ]
         },
         {
+            name: 'Product',
+            href: '/skill-gap',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'Core Platform Suite',
+                            links: [
+                                { title: 'CareerSync Unified Suite', cardId: 'product-suite' },
+                                { title: 'AI Skill Mapping & Gap Engine', cardId: 'product-skill-engine' },
+                                { title: 'Verified Resume & Portfolio Builder', link: '/profile' },
+                                { title: 'Live Mock Interview Sandbox', cardId: 'student-mock-interviews' }
+                            ]
+                        },
+                        {
+                            header: 'Security & Architecture',
+                            links: [
+                                { title: 'RBAC & Multi-Tenant Isolation', cardId: 'product-suite' },
+                                { title: 'Turnstile & OTP Auth Gateway', link: '/login' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Campus & Placement Tools',
+                            links: [
+                                { title: 'TPO Automated Drive Manager', cardId: 'careers-drives' },
+                                { title: 'Student Eligibility & Shortlisting', link: '/tpo-dashboard' },
+                                { title: 'Drive Attendance & Round Tracker', link: '/tpo-dashboard' },
+                                { title: 'Faculty Mentorship & Evaluation', link: '/faculty-dashboard' },
+                                { title: 'IGRS Grievance Redressal Desk', link: '/support?type=igrs' },
+                                { title: 'NAAC / NIRF Placement Analytics', cardId: 'institution-reports' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Recruiter & Enterprise Tools',
+                            links: [
+                                { title: 'Corporate Talent Acquisition Hub', cardId: 'employers-search' },
+                                { title: 'Automated Candidate Filtering', link: '/recruiter-dashboard' },
+                                { title: 'Interview Scheduling & Slots', link: '/employer' },
+                                { title: 'Digital Offer Rollout Workflow', link: '/jobs' },
+                                { title: 'Admin Visibility & CMS Console', link: '/admin-dashboard' },
+                                { title: 'Real-Time Circulars & Flash Alerts', cardId: 'home-features' }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
             name: 'Students',
             href: '/register',
             columns: [
@@ -811,6 +867,8 @@ const Navbar = () => {
                 return 'left-0';
             case 'About':
                 return '-left-8 xl:-left-16';
+            case 'Product':
+                return '-left-16 xl:-left-24';
             case 'Students':
                 return '-left-24 xl:-left-36';
             case 'Institutions':
@@ -850,7 +908,7 @@ const Navbar = () => {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex justify-between h-16">
                     <div className="flex items-center">
-                        <Link to="/" className="flex items-center text-teal-600 mr-2 md:mr-8">
+                        <Link to="/" className="flex items-center text-teal-600 mr-2 md:mr-4 xl:mr-6 shrink-0">
                             <motion.div 
                                 animate={{ rotateY: 360 }}
                                 transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
@@ -879,76 +937,82 @@ const Navbar = () => {
                         </Link>
                         
                         {/* Public Navigation Links Container with Dynamic Moving Dropdown Cards */}
-                        <div className="nav-menu-wrapper hidden lg:flex items-center space-x-0.5 xl:space-x-1 border-l pl-3 xl:pl-4 border-gray-200 h-full">
-                            {navItems.map((item) => (
-                                <div 
-                                    key={item.name} 
-                                    className="group relative h-full flex items-center"
-                                    onMouseEnter={() => setActiveNavDropdown(item.name)}
-                                    onMouseLeave={() => setActiveNavDropdown(null)}
-                                >
-                                    <button 
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            setActiveNavDropdown(prev => prev === item.name ? null : item.name);
-                                        }}
-                                        className={`font-semibold transition-all duration-200 px-1.5 xl:px-2.5 py-1.5 rounded-md text-xs xl:text-sm inline-flex items-center whitespace-nowrap cursor-pointer ${
-                                            activeNavDropdown === item.name 
-                                            ? 'text-blue-800 bg-blue-100/80 font-bold shadow-xs' 
-                                            : 'text-black hover:text-blue-800 hover:bg-blue-100/40'
-                                        }`}
-                                    >
-                                        {item.name}
-                                    </button>
+                        <div className="nav-menu-wrapper hidden lg:flex items-center border-l pl-3 xl:pl-4 border-gray-200 h-full">
+                            <div className="inline-flex items-center p-0.5 rounded-lg border border-gray-300 bg-gray-100/90 shadow-xs">
+                                {navItems.map((item, idx) => (
+                                    <React.Fragment key={item.name}>
+                                        <div
+                                            className="group relative flex items-center"
+                                            onMouseEnter={() => setActiveNavDropdown(item.name)}
+                                            onMouseLeave={() => setActiveNavDropdown(null)}
+                                        >
+                                            <button 
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    setActiveNavDropdown(prev => prev === item.name ? null : item.name);
+                                                }}
+                                                className={`font-semibold transition-all duration-200 px-1.5 xl:px-2 py-1 rounded-md text-[11px] xl:text-[13px] leading-tight inline-flex items-center whitespace-nowrap cursor-pointer ${
+                                                    activeNavDropdown === item.name 
+                                                    ? 'bg-blue-600 text-white shadow-sm' 
+                                                    : 'text-slate-700 hover:text-blue-800 hover:bg-white/70'
+                                                }`}
+                                            >
+                                                {item.name}
+                                            </button>
 
-                                    {/* Floating Dropdown Card attached to EACH item that MOVES as user switches icons */}
-                                    <div 
-                                        className={`absolute ${getDropdownAlignment(item.name)} ${getDropdownWidth(item)} top-full pt-1.5 z-50 transition-all duration-200 ${
-                                            activeNavDropdown === item.name 
-                                            ? 'opacity-100 visible translate-y-0 pointer-events-auto' 
-                                            : 'opacity-0 invisible pointer-events-none group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-hover:translate-y-0'
-                                        }`}
-                                    >
-                                        <div className="bg-white rounded-none border border-gray-300 shadow-2xl p-4 transition-all text-left">
-                                            <div className={`grid ${item.columns.length === 4 ? 'grid-cols-4' : item.columns.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} divide-x divide-gray-200`}>
-                                                {item.columns.map((col, colIdx) => (
-                                                    <div key={colIdx} className="px-3.5 first:pl-1 last:pr-1 space-y-3.5">
-                                                        {col.sections.map((section, secIdx) => (
-                                                            <div key={secIdx}>
-                                                                {section.header && (
-                                                                    <div className="flex items-center text-[12.5px] font-bold text-gray-900 border-b border-gray-300 pb-1 mb-2">
-                                                                        <span className="text-[10px] text-gray-500 mr-1.5 font-mono select-none">^</span>
-                                                                        <span className="tracking-tight">{section.header}</span>
+                                            {/* Floating Dropdown Card attached to EACH item that MOVES as user switches icons */}
+                                            <div 
+                                                className={`absolute ${getDropdownAlignment(item.name)} ${getDropdownWidth(item)} top-full pt-3 z-50 transition-all duration-200 ${
+                                                    activeNavDropdown === item.name 
+                                                    ? 'opacity-100 visible translate-y-0 pointer-events-auto' 
+                                                    : 'opacity-0 invisible pointer-events-none group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-hover:translate-y-0'
+                                                }`}
+                                            >
+                                                <div className="bg-white rounded-none border border-gray-300 shadow-2xl p-4 transition-all text-left">
+                                                    <div className={`grid ${item.columns.length === 4 ? 'grid-cols-4' : item.columns.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} divide-x divide-gray-200`}>
+                                                        {item.columns.map((col, colIdx) => (
+                                                            <div key={colIdx} className="px-3.5 first:pl-1 last:pr-1 space-y-3.5">
+                                                                {col.sections.map((section, secIdx) => (
+                                                                    <div key={secIdx}>
+                                                                        {section.header && (
+                                                                            <div className="flex items-center text-[12.5px] font-bold text-gray-900 border-b border-gray-300 pb-1 mb-2">
+                                                                                <span className="text-[10px] text-gray-500 mr-1.5 font-mono select-none">^</span>
+                                                                                <span className="tracking-tight">{section.header}</span>
+                                                                            </div>
+                                                                        )}
+                                                                        <ul className="space-y-1">
+                                                                            {section.links.map((linkItem, linkIdx) => (
+                                                                                <li key={linkIdx}>
+                                                                                    <Link
+                                                                                        to={(!user && isProtectedDashboardLink(linkItem.link, linkItem.title)) ? '/login' : (linkItem.link || '#')}
+                                                                                        onClick={(e) => {
+                                                                                            handleItemClick(e, linkItem);
+                                                                                        }}
+                                                                                        className="flex items-start group/item py-0.5 text-[13px] text-gray-700 hover:text-blue-800 leading-snug transition-colors"
+                                                                                    >
+                                                                                        <span className="text-black text-xs mr-1.5 font-normal select-none shrink-0 leading-none mt-0.5">•</span>
+                                                                                        <span className="group-hover/item:underline">{linkItem.title}</span>
+                                                                                    </Link>
+                                                                                </li>
+                                                                            ))}
+                                                                        </ul>
                                                                     </div>
-                                                                )}
-                                                                <ul className="space-y-1">
-                                                                    {section.links.map((linkItem, linkIdx) => (
-                                                                        <li key={linkIdx}>
-                                                                            <Link
-                                                                                to={(!user && isProtectedDashboardLink(linkItem.link, linkItem.title)) ? '/login' : (linkItem.link || '#')}
-                                                                                onClick={(e) => {
-                                                                                    handleItemClick(e, linkItem);
-                                                                                }}
-                                                                                className="flex items-start group/item py-0.5 text-[13px] text-gray-700 hover:text-blue-800 leading-snug transition-colors"
-                                                                            >
-                                                                                <span className="text-black text-xs mr-1.5 font-normal select-none shrink-0 leading-none mt-0.5">•</span>
-                                                                                <span className="group-hover/item:underline">{linkItem.title}</span>
-                                                                            </Link>
-                                                                        </li>
-                                                                    ))}
-                                                                </ul>
+                                                                ))}
                                                             </div>
                                                         ))}
                                                     </div>
-                                                ))}
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-                                </div>
-                            ))}
+                                        {idx < navItems.length - 1 && (
+                                            <span aria-hidden="true" className="w-px h-3.5 bg-gray-300 mx-0.5 shrink-0" />
+                                        )}
+                                    </React.Fragment>
+                                ))}
+                            </div>
                         </div>                    </div>
-                    <div className="flex items-center space-x-4">
+                    <div className="flex items-center space-x-2 xl:space-x-4 shrink-0">
                         {user ? (
                             <>
                                 {user.role === 'student' && (

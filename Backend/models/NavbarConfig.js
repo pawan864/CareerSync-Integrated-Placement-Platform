@@ -27,6 +27,7 @@ const NavItemSchema = new mongoose.Schema({
 
 const NavbarConfigSchema = new mongoose.Schema({
     configKey: { type: String, default: 'main_navbar', unique: true },
+    schemaVersion: { type: Number, default: 1 },
     items: [NavItemSchema],
     lastUpdatedBy: { type: String, default: 'Admin' },
     updatedAt: { type: Date, default: Date.now }

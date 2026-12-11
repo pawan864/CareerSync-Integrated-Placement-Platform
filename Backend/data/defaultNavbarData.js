@@ -115,6 +115,62 @@ const defaultNavItems = [
             ]
         },
         {
+            name: 'Product',
+            href: '/skill-gap',
+            columns: [
+                {
+                    sections: [
+                        {
+                            header: 'Core Platform Suite',
+                            links: [
+                                { title: 'CareerSync Unified Suite', cardId: 'product-suite' },
+                                { title: 'AI Skill Mapping & Gap Engine', cardId: 'product-skill-engine' },
+                                { title: 'Verified Resume & Portfolio Builder', link: '/profile' },
+                                { title: 'Live Mock Interview Sandbox', cardId: 'student-mock-interviews' }
+                            ]
+                        },
+                        {
+                            header: 'Security & Architecture',
+                            links: [
+                                { title: 'RBAC & Multi-Tenant Isolation', cardId: 'product-suite' },
+                                { title: 'Turnstile & OTP Auth Gateway', link: '/login' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Campus & Placement Tools',
+                            links: [
+                                { title: 'TPO Automated Drive Manager', cardId: 'careers-drives' },
+                                { title: 'Student Eligibility & Shortlisting', link: '/tpo-dashboard' },
+                                { title: 'Drive Attendance & Round Tracker', link: '/tpo-dashboard' },
+                                { title: 'Faculty Mentorship & Evaluation', link: '/faculty-dashboard' },
+                                { title: 'IGRS Grievance Redressal Desk', link: '/support?type=igrs' },
+                                { title: 'NAAC / NIRF Placement Analytics', cardId: 'institution-reports' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    sections: [
+                        {
+                            header: 'Recruiter & Enterprise Tools',
+                            links: [
+                                { title: 'Corporate Talent Acquisition Hub', cardId: 'employers-search' },
+                                { title: 'Automated Candidate Filtering', link: '/recruiter-dashboard' },
+                                { title: 'Interview Scheduling & Slots', link: '/employer' },
+                                { title: 'Digital Offer Rollout Workflow', link: '/jobs' },
+                                { title: 'Admin Visibility & CMS Console', link: '/admin-dashboard' },
+                                { title: 'Real-Time Circulars & Flash Alerts', cardId: 'home-features' }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
             name: 'Students',
             href: '/register',
             columns: [

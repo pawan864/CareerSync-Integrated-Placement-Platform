@@ -1,19 +1,79 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useRef, useCallback } from 'react';
 import api from '../services/api';
 
 export const AuthContext = createContext();
 
+export const ACTIVE_PORTAL_STORAGE_KEY = 'careersync_active_portal';
+
+const PORTAL_DASHBOARD_PREFIXES = [
+    '/student-dashboard',
+    '/admin-dashboard',
+    '/faculty-dashboard',
+    '/tpo-dashboard',
+    '/institution',
+    '/employer',
+    '/recruiter-dashboard',
+];
+
+export const isPortalDashboardPath = (pathname = '') =>
+    PORTAL_DASHBOARD_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+
+const getPortalNameFromPath = (pathname = '') => {
+    if (pathname.startsWith('/admin-dashboard')) return 'Admin';
+    if (pathname.startsWith('/tpo-dashboard') || pathname.startsWith('/institution')) return 'TPO';
+    if (pathname.startsWith('/recruiter-dashboard') || pathname.startsWith('/employer')) return 'Recruiter';
+    if (pathname.startsWith('/faculty-dashboard')) return 'Faculty';
+    return 'Student';
+};
+
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    const isLoggedOutRef = useRef(false);
+
+    const logout = useCallback(async () => {
+        const currentToken = localStorage.getItem('token');
+        isLoggedOutRef.current = true;
+        try {
+            sessionStorage.removeItem(ACTIVE_PORTAL_STORAGE_KEY);
+        } catch {}
+        localStorage.removeItem('token');
+        setUser(null);
+
+        if (currentToken) {
+            try {
+                await api.get('/auth/logout', {
+                    headers: { Authorization: `Bearer ${currentToken}` },
+                });
+            } catch (error) {
+                console.error(error);
+            }
+        }
+    }, []);
 
     useEffect(() => {
         const fetchUser = async () => {
             try {
+                // If user returned from an active portal dashboard via browser Back/Forward, log out immediately
+                const navEntries = typeof performance !== 'undefined' && performance.getEntriesByType
+                    ? performance.getEntriesByType('navigation')
+                    : [];
+                const isBackForward = navEntries[0]?.type === 'back_forward';
+                const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
+                let hadActivePortal = false;
+                try {
+                    hadActivePortal = sessionStorage.getItem(ACTIVE_PORTAL_STORAGE_KEY) === '1';
+                } catch {}
+
+                if (isBackForward && !isPortalDashboardPath(currentPath) && hadActivePortal) {
+                    await logout();
+                    return;
+                }
+
                 const token = localStorage.getItem('token');
-                if (token) {
+                if (token && !isLoggedOutRef.current) {
                     const res = await api.get('/auth/me');
-                    if (res.data.success) {
+                    if (res.data.success && !isLoggedOutRef.current && localStorage.getItem('token')) {
                         setUser(res.data.data);
                     }
                 }
@@ -26,7 +86,34 @@ export const AuthProvider = ({ children }) => {
         };
 
         fetchUser();
-    }, []);
+    }, [logout]);
+
+    // Handle browser Back/Forward cache (bfcache) restores cleanly
+    useEffect(() => {
+        const handlePageShow = (event) => {
+            if (!event.persisted) return;
+            const currentPath = window.location.pathname;
+            const token = localStorage.getItem('token');
+            let hadActivePortal = false;
+            try {
+                hadActivePortal = sessionStorage.getItem(ACTIVE_PORTAL_STORAGE_KEY) === '1';
+            } catch {}
+
+            if (isPortalDashboardPath(currentPath)) {
+                if (!token) {
+                    const targetPortal = getPortalNameFromPath(currentPath);
+                    window.location.replace(`/login?portal=${targetPortal}`);
+                }
+            } else if (hadActivePortal && token) {
+                logout();
+            } else if (!token) {
+                setUser(null);
+            }
+        };
+
+        window.addEventListener('pageshow', handlePageShow);
+        return () => window.removeEventListener('pageshow', handlePageShow);
+    }, [logout]);
 
     // Inactivity Timer (2 minutes)
     useEffect(() => {
@@ -81,6 +168,7 @@ export const AuthProvider = ({ children }) => {
 
 
     const login = async (credentials) => {
+        isLoggedOutRef.current = false;
         const res = await api.post('/auth/login', credentials);
         if (res.data.success) {
             if (res.data.userId) {
@@ -97,6 +185,7 @@ export const AuthProvider = ({ children }) => {
 
         const googleAuth = async (credential, role, isRegister = false) => {
         try {
+            isLoggedOutRef.current = false;
             const res = await api.post('/auth/google', { credential, role, isRegister });
             if (res.data.success) {
                 localStorage.setItem('token', res.data.token);
@@ -110,6 +199,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     const register = async (userData) => {
+        isLoggedOutRef.current = false;
         const res = await api.post('/auth/register', userData);
         if (res.data.success) {
             localStorage.setItem('token', res.data.token);
@@ -119,20 +209,10 @@ export const AuthProvider = ({ children }) => {
         return false;
     };
 
-        const logout = async () => {
-        try {
-            await api.get('/auth/logout');
-        } catch (error) {
-            console.error(error);
-        } finally {
-            localStorage.removeItem('token');
-            setUser(null);
-        }
-    };
-
     
     const githubAuth = async (code, role, isRegister = false) => {
         try {
+            isLoggedOutRef.current = false;
             const res = await api.post('/auth/github', { code, role, isRegister });
             if (res.data.success) {
                 localStorage.setItem('token', res.data.token);
