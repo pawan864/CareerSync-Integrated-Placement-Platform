@@ -245,16 +245,19 @@ const AppContent = () => {
       if (res.data?.success && res.data?.token) {
         localStorage.setItem('token', res.data.token);
         if (res.data.user) {
+          try {
+            localStorage.setItem('careersync_user_cache', JSON.stringify({
+              token: res.data.token,
+              user: res.data.user
+            }));
+          } catch {}
           updateUser(res.data.user);
         }
-        try {
-          sessionStorage.setItem(ACTIVE_PORTAL_STORAGE_KEY, '1');
-        } catch {}
         setAdminEmail('');
         setAdminPassword('');
         resetUnavailableAdminForm();
         setShowAdminContactLogin(false);
-        navigate('/admin-dashboard');
+        navigate('/admin-dashboard', { replace: true });
       } else {
         setAdminLoginError(res.data?.error || 'Incorrect 5-digit OTP.');
         setOtpWrong(true);
@@ -347,7 +350,7 @@ const AppContent = () => {
           sessionStorage.setItem(ACTIVE_PORTAL_STORAGE_KEY, '1');
         } catch {}
       }
-    } else if (navigationType === 'POP' && hasSession) {
+    } else if (navigationType === 'POP' && hasSession && prevPath !== currentPath) {
       let hadActivePortal = false;
       try {
         hadActivePortal = sessionStorage.getItem(ACTIVE_PORTAL_STORAGE_KEY) === '1';
@@ -363,10 +366,23 @@ const AppContent = () => {
   const isAuthPage = location.pathname === '/login' || location.pathname === '/github/callback' || location.pathname === '/register' || location.pathname === '/forgot-password' || location.pathname === '/admin-login' || location.pathname === '/otp-verify' || location.pathname === '/student-dashboard' || location.pathname === '/admin-dashboard' || location.pathname === '/faculty-dashboard' || location.pathname === '/tpo-dashboard' || location.pathname === '/institution' || location.pathname === '/employer' || location.pathname === '/recruiter-dashboard';
   const showNav = !isAuthPage;
 
+  const cachedAdminSession = (() => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) return false;
+      const raw = localStorage.getItem('careersync_user_cache');
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return parsed?.token === token && parsed?.user?.role === 'admin';
+    } catch {
+      return false;
+    }
+  })();
+
   const isAdminRoute =
     location.pathname === '/admin-login' ||
     (location.pathname.startsWith('/admin-dashboard') &&
-      (user?.role === 'admin' || (authLoading && Boolean(localStorage.getItem('token')))));
+      (user?.role === 'admin' || cachedAdminSession || (authLoading && Boolean(localStorage.getItem('token')))));
 
   const matchedPortalKey = resolvePortalKeyFromLocation(location);
   const isPortalBlocked = Boolean(matchedPortalKey && siteStatus.closedPortals?.[matchedPortalKey]);

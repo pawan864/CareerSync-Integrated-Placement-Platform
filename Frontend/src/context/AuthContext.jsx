@@ -276,6 +276,7 @@ export const AuthProvider = ({ children }) => {
 
     const updateUser = useCallback((updatedData) => {
         if (!updatedData) return;
+        isLoggedOutRef.current = false;
         setUser((prev) => {
             const nextUser = prev ? { ...prev, ...updatedData } : updatedData;
             writeUserCache(nextUser);
