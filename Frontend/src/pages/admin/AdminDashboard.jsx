@@ -10,11 +10,23 @@ import {
     Phone, Mail, Calendar, CheckSquare, Square, RotateCcw, Filter, UserX, UserPlus, Info, CheckCheck,
     ArrowRight, ExternalLink, MapPin, Flag, Server, Download, Copy, HardDrive,
     Lock, Unlock, ChevronRight, ChevronDown, Sliders, ToggleLeft, ToggleRight, PlusCircle, EyeOff, Layers, Shield, Play, Sparkles, Monitor, Smartphone, HelpCircle,
-    Sun, Moon, User, Save, AlertTriangle
+    Sun, Moon, User, Save, AlertTriangle, Upload
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import NavbarCMSModule from './NavbarCMSModule';
 import FlashOffersModule from './FlashOffersModule';
+import {
+    RolePermissionModule,
+    DepartmentInstitutionModule,
+    UserActivityModule,
+    WorkflowApprovalModule
+} from './AdminGovernanceModules';
+import {
+    DataBackupRecoveryModule,
+    MasterDataModule,
+    SystemHealthModule,
+    DataImportExportModule
+} from './AdminPlatformModules';
 
 /* =========================================
    MODULE COMPONENTS 
@@ -8563,6 +8575,10 @@ const AccessControlModule = () => {
 
 const VALID_ADMIN_TABS = [
     'Overview', 'Navbar CMS', 'Flash Offers', 'User Verification',
+    'Role & Permission Management', 'Department & Institution Management',
+    'User Activity Monitoring', 'Data Backup & Recovery',
+    'Workflow & Approval Management', 'Master Data Management',
+    'System Health Monitoring', 'Data Import & Export',
     'IGRS Grievance Redressal', 'Notifications', 'Content Moderation',
     'Database Management', 'Analytics & Reports', 'AI Engine',
     'Access Control', 'API Integrations', 'Billing', 'Feedback & Growth',
@@ -8751,6 +8767,14 @@ const AdminDashboard = () => {
         { name: 'Navbar CMS', icon: Menu },
         { name: 'Flash Offers', icon: Flame },
         { name: 'User Verification', icon: UserCheck },
+        { name: 'Role & Permission Management', icon: Shield },
+        { name: 'Department & Institution Management', icon: Building2 },
+        { name: 'User Activity Monitoring', icon: Activity },
+        { name: 'Data Backup & Recovery', icon: HardDrive },
+        { name: 'Workflow & Approval Management', icon: CheckSquare },
+        { name: 'Master Data Management', icon: Sliders },
+        { name: 'System Health Monitoring', icon: Server },
+        { name: 'Data Import & Export', icon: Upload },
         { name: 'IGRS Grievance Redressal', icon: Layers },
         { name: 'Notifications', icon: Bell },
         { name: 'Content Moderation', icon: ShieldAlert },
@@ -8767,9 +8791,18 @@ const AdminDashboard = () => {
         { name: 'Profile', icon: User },
     ];
 
+    const ALWAYS_VISIBLE_ADMIN_TABS = new Set([
+        'Overview', 'Navbar CMS', 'Flash Offers', 'Access Control',
+        'IGRS Grievance Redressal', 'Settings', 'Profile',
+        'Role & Permission Management', 'Department & Institution Management',
+        'User Activity Monitoring', 'Data Backup & Recovery',
+        'Workflow & Approval Management', 'Master Data Management',
+        'System Health Monitoring', 'Data Import & Export'
+    ]);
+
     const sidebarItems = defaultSidebarItems.filter(item => {
         if (!adminVisibleItemIds) return true;
-        if (item.name === 'Overview' || item.name === 'Navbar CMS' || item.name === 'Flash Offers' || item.name === 'Access Control' || item.name === 'IGRS Grievance Redressal' || item.name === 'Settings' || item.name === 'Profile') return true;
+        if (ALWAYS_VISIBLE_ADMIN_TABS.has(item.name)) return true;
         return adminVisibleItemIds.has(item.name);
     });
 
@@ -8783,6 +8816,22 @@ const AdminDashboard = () => {
                 return <FlashOffersModule />;
             case 'User Verification':
                 return <VerificationModule />;
+            case 'Role & Permission Management':
+                return <RolePermissionModule />;
+            case 'Department & Institution Management':
+                return <DepartmentInstitutionModule />;
+            case 'User Activity Monitoring':
+                return <UserActivityModule />;
+            case 'Data Backup & Recovery':
+                return <DataBackupRecoveryModule />;
+            case 'Workflow & Approval Management':
+                return <WorkflowApprovalModule />;
+            case 'Master Data Management':
+                return <MasterDataModule />;
+            case 'System Health Monitoring':
+                return <SystemHealthModule />;
+            case 'Data Import & Export':
+                return <DataImportExportModule />;
             case 'IGRS Grievance Redressal':
                 return <IgrsModule />;
             case 'Notifications':

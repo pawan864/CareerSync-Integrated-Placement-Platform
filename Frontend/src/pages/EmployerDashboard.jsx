@@ -11,10 +11,53 @@ import {
     Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck, Mail,
     MapPin, Globe, Phone, FileText, Filter, Code, Cpu,
     MessageSquare, ExternalLink, UserCheck, Star, BookmarkCheck,
-    CheckSquare, Handshake, Bell, CheckCheck, User, Lock, KeyRound, Save, Eye, EyeOff, Pencil
+    CheckSquare, Handshake, Bell, CheckCheck, User, Lock, KeyRound, Save, Eye, EyeOff, Pencil,
+    Brain, CreditCard, Link2, ClipboardList, Activity, History
 } from 'lucide-react';
+import {
+    ApplicantManagementModule,
+    SmartShortlistingModule,
+    HiringPipelineModule,
+    InterviewManagementModule,
+    AssessmentCenterModule,
+    InterviewEvaluationModule,
+    SelectionManagementModule,
+    OfferAcceptanceModule,
+    OnboardingTrackerModule
+} from './recruiter/RecruiterHiringOpsModules';
+import {
+    AiTalentMatchingModule,
+    AiResumeIntelligenceModule,
+    AiInterviewAssistantModule,
+    SkillGapIntelligenceModule,
+    PredictiveAnalyticsModule,
+    TalentRecommendationModule
+} from './recruiter/RecruiterAiModules';
+import {
+    CampusCrmModule,
+    TeamManagementModule,
+    RecruitmentCalendarModule,
+    CommunicationCenterModule,
+    HiringFeedbackModule,
+    RecruitmentHistoryModule,
+    HiringAnalyticsReportsModule,
+    DiversityInsightsModule,
+    BudgetTrackerModule,
+    DocumentVerificationModule,
+    AuditTrailModule,
+    IntegrationApiCenterModule
+} from './recruiter/RecruiterEnterpriseModules';
 
-const VALID_RECRUITER_TABS = ['overview', 'profile', 'skills', 'opportunities', 'talent', 'collaboration', 'notices'];
+const VALID_RECRUITER_TABS = [
+    'overview', 'hiring-analytics', 'recruitment-calendar',
+    'profile', 'campus-crm', 'collaboration', 'team-management', 'notices',
+    'skills', 'opportunities', 'talent', 'applicant-management', 'smart-shortlisting',
+    'ai-talent-matching', 'ai-resume-intelligence', 'skill-gap-intelligence', 'talent-recommendation',
+    'hiring-pipeline', 'assessment-center', 'interview-management', 'interview-evaluation',
+    'ai-interview-assistant', 'selection-management', 'offer-management', 'onboarding-tracker',
+    'communication-center', 'hiring-feedback', 'recruitment-history',
+    'predictive-analytics', 'diversity-insights', 'budget-tracker', 'document-verification', 'audit-trail', 'integrations-api'
+];
 
 const EmployerDashboard = () => {
     const { logout, user, updateUser, loading: authLoading } = useContext(AuthContext);
@@ -588,15 +631,73 @@ const EmployerDashboard = () => {
         }
     };
 
-    const sidebarItems = [
-        { id: 'overview', label: 'Executive Overview', icon: LayoutDashboard },
-        { id: 'profile', label: 'Profile & Company (UC-15)', icon: Building2 },
-        { id: 'skills', label: 'Skill Requirement Mapping (UC-16)', icon: Cpu },
-        { id: 'opportunities', label: 'Postings Hub (UC-17 & 18)', icon: Briefcase },
-        { id: 'talent', label: 'Candidate Discovery (UC-19 & 20)', icon: Users },
-        { id: 'collaboration', label: 'Academia Collaboration (UC-21-24)', icon: Handshake },
-        { id: 'notices', label: 'Notices & Circulars', icon: Bell }
+    const sidebarSections = [
+        {
+            category: 'OVERVIEW',
+            items: [
+                { id: 'overview', label: 'Executive Overview', icon: LayoutDashboard },
+                { id: 'hiring-analytics', label: 'Recruitment Analytics & Reports', icon: BarChart3 },
+                { id: 'recruitment-calendar', label: 'Recruitment Calendar', icon: Calendar }
+            ]
+        },
+        {
+            category: 'COMPANY & COLLABORATION',
+            items: [
+                { id: 'profile', label: 'Profile & Company (UC-15)', icon: Building2 },
+                { id: 'campus-crm', label: 'Campus Relationship CRM', icon: Handshake },
+                { id: 'collaboration', label: 'Academia Collaboration (UC-21–24)', icon: GraduationCap },
+                { id: 'team-management', label: 'Recruitment Team Management', icon: Users },
+                { id: 'notices', label: 'Notices & Circulars', icon: Bell }
+            ]
+        },
+        {
+            category: 'TALENT & OPPORTUNITIES',
+            items: [
+                { id: 'skills', label: 'Skill Requirement Mapping (UC-16)', icon: Cpu },
+                { id: 'opportunities', label: 'Postings Hub (UC-17 & 18)', icon: Briefcase },
+                { id: 'talent', label: 'Candidate Discovery (UC-19 & 20)', icon: Search },
+                { id: 'applicant-management', label: 'Applicant Management', icon: Users },
+                { id: 'smart-shortlisting', label: 'Smart Shortlisting', icon: Filter },
+                { id: 'ai-talent-matching', label: 'AI Talent Matching', icon: Sparkles },
+                { id: 'ai-resume-intelligence', label: 'AI Resume Intelligence', icon: FileText },
+                { id: 'skill-gap-intelligence', label: 'Skill Gap Intelligence', icon: Brain },
+                { id: 'talent-recommendation', label: 'Talent Recommendation Engine', icon: Star }
+            ]
+        },
+        {
+            category: 'HIRING OPERATIONS',
+            items: [
+                { id: 'hiring-pipeline', label: 'Hiring Pipeline', icon: Layers },
+                { id: 'assessment-center', label: 'Assessment Center', icon: Code },
+                { id: 'interview-management', label: 'Interview Management', icon: Clock },
+                { id: 'interview-evaluation', label: 'Interview Evaluation', icon: ClipboardList },
+                { id: 'ai-interview-assistant', label: 'AI Interview Assistant', icon: MessageSquare },
+                { id: 'selection-management', label: 'Selection Management', icon: CheckSquare },
+                { id: 'offer-management', label: 'Offer & Acceptance Management', icon: Award },
+                { id: 'onboarding-tracker', label: 'Onboarding Tracker', icon: UserCheck }
+            ]
+        },
+        {
+            category: 'RELATIONSHIP & COMMUNICATION',
+            items: [
+                { id: 'communication-center', label: 'Communication Center', icon: Mail },
+                { id: 'hiring-feedback', label: 'Hiring Feedback & Surveys', icon: MessageSquare },
+                { id: 'recruitment-history', label: 'Recruitment History', icon: History }
+            ]
+        },
+        {
+            category: 'ANALYTICS & ENTERPRISE',
+            items: [
+                { id: 'predictive-analytics', label: 'Predictive Hiring Analytics', icon: TrendingUp },
+                { id: 'diversity-insights', label: 'Diversity & Inclusion Insights', icon: PieChart },
+                { id: 'budget-tracker', label: 'Recruitment Budget Tracker', icon: CreditCard },
+                { id: 'document-verification', label: 'Document Verification Center', icon: ShieldCheck },
+                { id: 'audit-trail', label: 'Audit Trail', icon: Activity },
+                { id: 'integrations-api', label: 'Integration & API Center', icon: Link2 }
+            ]
+        }
     ];
+    const sidebarItems = sidebarSections.flatMap((sec) => sec.items);
 
     const metrics = overviewData?.metrics || {
         activePostings: 8,
@@ -723,23 +824,30 @@ const EmployerDashboard = () => {
                     </div>
 
                     {/* Navigation */}
-                    <nav className={`flex-1 overflow-y-auto slim-scrollbar py-4 space-y-1 relative z-10 ${sidebarCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
-                        {sidebarItems.map(item => (
-                            <button
-                                key={item.id}
-                                onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
-                                title={item.label}
-                                className={`w-full flex items-center py-2.5 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 text-left cursor-pointer ${
-                                    sidebarCollapsed ? 'px-3 md:justify-center md:px-2' : 'px-3'
-                                } ${
-                                    activeTab === item.id
-                                        ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md font-bold'
-                                        : 'text-indigo-200 hover:bg-white/10 hover:text-white'
-                                }`}
-                            >
-                                <item.icon className={`w-4 h-4 shrink-0 ${sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'} ${activeTab === item.id ? 'text-white' : 'text-indigo-400'}`} />
-                                <span className={`truncate ${sidebarCollapsed ? 'md:hidden' : ''}`}>{item.label}</span>
-                            </button>
+                    <nav className={`flex-1 overflow-y-auto slim-scrollbar py-4 space-y-4 relative z-10 ${sidebarCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
+                        {sidebarSections.map((section) => (
+                            <div key={section.category} className="space-y-1">
+                                <div className={`px-3 pt-1 pb-1 text-[10px] font-bold tracking-widest uppercase text-indigo-400/80 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
+                                    {section.category}
+                                </div>
+                                {section.items.map(item => (
+                                    <button
+                                        key={item.id}
+                                        onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
+                                        title={item.label}
+                                        className={`w-full flex items-center py-2 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 text-left cursor-pointer ${
+                                            sidebarCollapsed ? 'px-3 md:justify-center md:px-2' : 'px-3'
+                                        } ${
+                                            activeTab === item.id
+                                                ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-md font-bold'
+                                                : 'text-indigo-200 hover:bg-white/10 hover:text-white'
+                                        }`}
+                                    >
+                                        <item.icon className={`w-4 h-4 shrink-0 ${sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'} ${activeTab === item.id ? 'text-white' : 'text-indigo-400'}`} />
+                                        <span className={`truncate ${sidebarCollapsed ? 'md:hidden' : ''}`}>{item.label}</span>
+                                    </button>
+                                ))}
+                            </div>
                         ))}
                     </nav>
 
@@ -809,6 +917,7 @@ const EmployerDashboard = () => {
                                     {activeTab === 'talent' && 'Candidate Discovery & Shortlisting (UC-19 & UC-20)'}
                                     {activeTab === 'collaboration' && 'Academia–Industry Collaboration (UC-21 to UC-24)'}
                                     {activeTab === 'notices' && 'Campus Notices & Circulars'}
+                                    {!['overview', 'profile', 'skills', 'opportunities', 'talent', 'collaboration', 'notices'].includes(activeTab) && (sidebarItems.find((i) => i.id === activeTab)?.label || 'Recruiter Suite')}
                                 </h1>
                                 <p className="text-[11px] md:text-xs text-gray-500 hidden sm:block">
                                     {activeTab === 'overview' && 'Comprehensive hiring pipeline, candidate volume, and recruitment metrics'}
@@ -818,6 +927,7 @@ const EmployerDashboard = () => {
                                     {activeTab === 'talent' && 'Active talent pool search with privacy protection & one-click shortlisting'}
                                     {activeTab === 'collaboration' && 'College partnerships, student mentorship, curriculum advisory & real-world capstones'}
                                     {activeTab === 'notices' && 'Official TPO & platform announcements for recruitment partners'}
+                                    {!['overview', 'profile', 'skills', 'opportunities', 'talent', 'collaboration', 'notices'].includes(activeTab) && 'Real-time enterprise campus hiring operations & AI intelligence'}
                                 </p>
                             </div>
                         </div>
@@ -2093,6 +2203,37 @@ const EmployerDashboard = () => {
                             </div>
                         </motion.div>
                     )}
+
+                    {activeTab === 'applicant-management' && <ApplicantManagementModule />}
+                    {activeTab === 'smart-shortlisting' && <SmartShortlistingModule />}
+                    {activeTab === 'hiring-pipeline' && <HiringPipelineModule />}
+                    {activeTab === 'interview-management' && <InterviewManagementModule />}
+                    {activeTab === 'assessment-center' && <AssessmentCenterModule />}
+                    {activeTab === 'interview-evaluation' && <InterviewEvaluationModule />}
+                    {activeTab === 'selection-management' && <SelectionManagementModule />}
+                    {activeTab === 'offer-management' && <OfferAcceptanceModule />}
+                    {activeTab === 'onboarding-tracker' && <OnboardingTrackerModule />}
+
+                    {activeTab === 'ai-talent-matching' && <AiTalentMatchingModule />}
+                    {activeTab === 'ai-resume-intelligence' && <AiResumeIntelligenceModule />}
+                    {activeTab === 'ai-interview-assistant' && <AiInterviewAssistantModule />}
+                    {activeTab === 'skill-gap-intelligence' && <SkillGapIntelligenceModule />}
+                    {activeTab === 'predictive-analytics' && <PredictiveAnalyticsModule />}
+                    {activeTab === 'talent-recommendation' && <TalentRecommendationModule />}
+
+                    {activeTab === 'campus-crm' && <CampusCrmModule />}
+                    {activeTab === 'team-management' && <TeamManagementModule />}
+                    {activeTab === 'recruitment-calendar' && <RecruitmentCalendarModule />}
+                    {activeTab === 'communication-center' && <CommunicationCenterModule />}
+                    {activeTab === 'hiring-feedback' && <HiringFeedbackModule />}
+                    {activeTab === 'recruitment-history' && <RecruitmentHistoryModule />}
+
+                    {activeTab === 'hiring-analytics' && <HiringAnalyticsReportsModule />}
+                    {activeTab === 'diversity-insights' && <DiversityInsightsModule />}
+                    {activeTab === 'budget-tracker' && <BudgetTrackerModule />}
+                    {activeTab === 'document-verification' && <DocumentVerificationModule />}
+                    {activeTab === 'audit-trail' && <AuditTrailModule />}
+                    {activeTab === 'integrations-api' && <IntegrationApiCenterModule />}
                 </AnimatePresence>
             </main>
         </div>

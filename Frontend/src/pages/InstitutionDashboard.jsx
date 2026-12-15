@@ -10,9 +10,23 @@ import {
     Clock, ChevronRight, PieChart, Sparkles, Plus, GraduationCap,
     Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck, CheckSquare, FileText, FileSpreadsheet, Bell, Filter, Activity, CheckCheck, Settings, HelpCircle, Scale, Sliders, Shield, MessageSquare, Headphones, FileQuestion,
     Eye, EyeOff, Mail, Phone, Globe, MapPin, ExternalLink, Pencil, Trash2, User, Lock, KeyRound, Save } from 'lucide-react';
+import {
+    TpoEligibilityShortlistModule,
+    TpoResumeRepositoryModule,
+    TpoMockInterviewModule,
+    TpoCompanyCrmModule
+} from './tpo/TpoTalentModules';
+import {
+    TpoPlacementStatsModule,
+    TpoFeedbackSurveyModule,
+    TpoPpoConversionModule,
+    TpoTaskCalendarModule
+} from './tpo/TpoOperationsModules';
 
 const VALID_TPO_TABS = [
     'overview', 'companies', 'analytics', 'readiness', 'students',
+    'eligibility', 'resumes', 'mock-interviews', 'crm',
+    'placement-stats', 'surveys', 'ppo-conversions', 'task-calendar',
     'drives', 'approvals', 'applications', 'offers', 'interviews',
     'training', 'alumni', 'reports', 'broadcasts', 'policies',
     'settings', 'support', 'igrs', 'profile'
@@ -204,15 +218,23 @@ const InstitutionDashboard = () => {
         const sidebarItems = [
         { id: 'overview', label: 'Placement Dashboard', icon: BarChart3 },
         { id: 'companies', label: 'Company Management', icon: Building2 },
+        { id: 'crm', label: 'Company CRM', icon: Briefcase },
         { id: 'analytics', label: 'Placement Analytics', icon: PieChart },
+        { id: 'placement-stats', label: 'Placement Statistics & Reports', icon: TrendingUp },
         { id: 'readiness', label: 'Skill Readiness Index', icon: Award },
         { id: 'students', label: 'Student Directory', icon: Users },
+        { id: 'eligibility', label: 'Student Eligibility & Shortlisting', icon: CheckSquare },
+        { id: 'resumes', label: 'Resume Builder & Repository', icon: FileText },
+        { id: 'mock-interviews', label: 'Mock Interview Management', icon: Headphones },
         { id: 'drives', label: 'Drive Management', icon: Calendar },
         { id: 'approvals', label: 'Job & Internship Moderation', icon: CheckSquare },
         { id: 'applications', label: 'Live Applications Tracker', icon: FileText },
+        { id: 'ppo-conversions', label: 'Internship-to-Placement Conversion', icon: Layers },
         { id: 'offers', label: 'Offer Letters & Verification', icon: CheckCircle2 },
         { id: 'interviews', label: 'Drive Attendance', icon: Clock },
         { id: 'training', label: 'Pre-Placement Bootcamps', icon: BookOpen },
+        { id: 'surveys', label: 'Student Feedback & Survey', icon: MessageSquare },
+        { id: 'task-calendar', label: 'TPO Task & Event Calendar', icon: Calendar },
         { id: 'alumni', label: 'Alumni Network & Referrals', icon: GraduationCap },
         { id: 'reports', label: 'NAAC & NIRF Audit Reports', icon: FileSpreadsheet },
         { id: 'broadcasts', label: 'Circulars & Notice Broadcast', icon: Bell },
@@ -6427,6 +6449,15 @@ const InstitutionDashboard = () => {
                                     </div>
                                 </motion.div>
                             )}
+
+                            {activeTab === 'eligibility' && <TpoEligibilityShortlistModule />}
+                            {activeTab === 'resumes' && <TpoResumeRepositoryModule />}
+                            {activeTab === 'mock-interviews' && <TpoMockInterviewModule />}
+                            {activeTab === 'crm' && <TpoCompanyCrmModule />}
+                            {activeTab === 'placement-stats' && <TpoPlacementStatsModule />}
+                            {activeTab === 'surveys' && <TpoFeedbackSurveyModule />}
+                            {activeTab === 'ppo-conversions' && <TpoPpoConversionModule />}
+                            {activeTab === 'task-calendar' && <TpoTaskCalendarModule />}
                         </AnimatePresence>
                     </main>
                 </div>

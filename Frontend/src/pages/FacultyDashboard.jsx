@@ -4,13 +4,32 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
     LayoutDashboard, Users, BookOpen, MessageSquare, TrendingUp, 
     LogOut, Menu, X, Bell, Search, GraduationCap, CheckCircle, CheckCircle2, BarChart2, ClipboardList, FolderOpen, Calendar, Mail, Settings, HelpCircle, ShieldAlert, RefreshCw,
-    User, Lock, KeyRound, Save, Eye, EyeOff, CheckCheck, Clock, Send, Plus, Pencil, Trash2, AlertTriangle, ShieldCheck
+    User, Lock, KeyRound, Save, Eye, EyeOff, CheckCheck, Clock, Send, Plus, Pencil, Trash2, AlertTriangle, ShieldCheck,
+    Award, CheckSquare, FileText, Briefcase
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import {
+    FacultyAttendanceModule,
+    FacultyLessonPlanningModule,
+    FacultyQuestionBankModule,
+    FacultyOnlineAssessmentsModule,
+    FacultyProjectSupervisionModule
+} from './faculty/FacultyOpsModules1';
+import {
+    FacultyPublicationsModule,
+    FacultySkillAssessmentModule,
+    FacultyPlacementReadinessModule,
+    FacultyLeaveWorkloadModule,
+    FacultyAcademicReportsModule
+} from './faculty/FacultyOpsModules2';
 
 const VALID_FACULTY_TABS = [
     'Overview', 'Student Management', 'Curriculum & Mapping',
+    'Attendance Management', 'Lesson Planning', 'Question Bank',
+    'Online Assessments', 'Project Supervision', 'Research & Publications',
+    'Student Skill Assessment', 'Placement Readiness',
+    'Leave & Workload Management', 'Academic Reports',
     'Assignments & Grading', 'Course Materials', 'Schedule',
     'Mentorship', 'Performance Analytics', 'Industry Trends',
     'Messages', 'Notices & Circulars', 'Settings', 'Help & Support', 'Profile'
@@ -265,7 +284,17 @@ const FacultyDashboard = () => {
     const defaultSidebarItems = [
         { name: 'Overview', icon: LayoutDashboard },
         { name: 'Student Management', icon: Users },
+        { name: 'Attendance Management', icon: CheckSquare },
+        { name: 'Lesson Planning', icon: BookOpen },
         { name: 'Curriculum & Mapping', icon: BookOpen },
+        { name: 'Question Bank', icon: HelpCircle },
+        { name: 'Online Assessments', icon: ClipboardList },
+        { name: 'Project Supervision', icon: FolderOpen },
+        { name: 'Research & Publications', icon: Award },
+        { name: 'Student Skill Assessment', icon: ShieldCheck },
+        { name: 'Placement Readiness', icon: Briefcase },
+        { name: 'Leave & Workload Management', icon: Calendar },
+        { name: 'Academic Reports', icon: FileText },
         { name: 'Assignments & Grading', icon: ClipboardList },
         { name: 'Course Materials', icon: FolderOpen },
         { name: 'Schedule', icon: Calendar },
@@ -279,8 +308,16 @@ const FacultyDashboard = () => {
         { name: 'Profile', icon: User },
     ];
 
+    const ALWAYS_VISIBLE_FACULTY_TABS = new Set([
+        'Notices & Circulars', 'Profile',
+        'Attendance Management', 'Lesson Planning', 'Question Bank',
+        'Online Assessments', 'Project Supervision', 'Research & Publications',
+        'Student Skill Assessment', 'Placement Readiness',
+        'Leave & Workload Management', 'Academic Reports'
+    ]);
+
     const sidebarItems = defaultSidebarItems.filter(item => {
-        if (item.name === 'Notices & Circulars' || item.name === 'Profile') return true;
+        if (ALWAYS_VISIBLE_FACULTY_TABS.has(item.name)) return true;
         if (!visibleItemIds) return true;
         return visibleItemIds.has(item.name);
     });
@@ -293,6 +330,26 @@ const FacultyDashboard = () => {
                 return <StudentManagementModule students={visibleStudents} loading={studentsLoading} onRefresh={fetchFacultyStudents} />;
             case 'Curriculum & Mapping':
                 return <CurriculumModule />;
+            case 'Attendance Management':
+                return <FacultyAttendanceModule />;
+            case 'Lesson Planning':
+                return <FacultyLessonPlanningModule />;
+            case 'Question Bank':
+                return <FacultyQuestionBankModule />;
+            case 'Online Assessments':
+                return <FacultyOnlineAssessmentsModule />;
+            case 'Project Supervision':
+                return <FacultyProjectSupervisionModule />;
+            case 'Research & Publications':
+                return <FacultyPublicationsModule />;
+            case 'Student Skill Assessment':
+                return <FacultySkillAssessmentModule />;
+            case 'Placement Readiness':
+                return <FacultyPlacementReadinessModule />;
+            case 'Leave & Workload Management':
+                return <FacultyLeaveWorkloadModule />;
+            case 'Academic Reports':
+                return <FacultyAcademicReportsModule />;
             case 'Notices & Circulars':
                 return (
                     <FacultyNoticesModule

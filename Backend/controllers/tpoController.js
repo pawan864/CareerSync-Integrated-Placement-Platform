@@ -3526,3 +3526,12 @@ exports.updateTpoPassword = async (req, res, next) => {
         next(err);
     }
 };
+
+exports._helpers = {
+    resolveTpoTenant,
+    stampTenantFields,
+    belongsToTenant,
+    getScopedCollegeEntities,
+    parseSalaryInLpa,
+    resolveBranchName
+};

@@ -4,7 +4,8 @@ import api from '../../services/api';
 
 import { 
     GraduationCap, LogOut, User, BookOpen, Briefcase, FileText, BrainCircuit, MessageSquare, Calendar, Home, ChevronRight,
-    Award, Users, Building2, Network, LayoutTemplate, Map, Bookmark, MailOpen, Settings, HelpCircle, Menu, X, ShieldAlert, AlertTriangle, RefreshCw, Power, Bell, CheckCheck, Clock, Search, Filter
+    Award, Users, Building2, Network, LayoutTemplate, Map, Bookmark, MailOpen, Settings, HelpCircle, Menu, X, ShieldAlert, AlertTriangle, RefreshCw, Power, Bell, CheckCheck, Clock, Search, Filter,
+    ShieldCheck, CheckSquare, Headphones, TrendingUp, Trophy, FolderLock
 } from 'lucide-react';
 import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -26,9 +27,24 @@ import Mentorship from './Mentorship';
 import AlumniNetwork from './AlumniNetwork';
 import DashboardSettings from './Settings';
 import DashboardSupport from './DashboardSupport';
+import {
+    StudentEligibilityModule,
+    StudentAssessmentsModule,
+    StudentMockInterviewsModule,
+    StudentAttendanceTrainingModule,
+    StudentSkillGapModule
+} from './StudentPortalModules1';
+import {
+    StudentAchievementsModule,
+    StudentDocumentVaultModule,
+    StudentInterviewScheduleModule,
+    StudentFeedbackSurveyModule
+} from './StudentPortalModules2';
 
 const VALID_STUDENT_TABS = [
     'home', 'profile', 'resume', 'skills', 'certifications',
+    'eligibility', 'assessments', 'mock-interviews', 'attendance-training',
+    'skill-gap', 'achievements', 'document-vault', 'interview-schedule', 'surveys',
     'opportunities', 'applications', 'saved', 'offers',
     'companies', 'pathways', 'interviews', 'events',
     'mentorship', 'alumni', 'notices', 'settings', 'support'
@@ -323,10 +339,18 @@ const StudentDashboard = () => {
         { id: 'resume', label: 'Resume Builder', icon: LayoutTemplate, desc: 'Create ATS-friendly CVs' },
         
         { id: 'skills', label: 'Skill Center', icon: BrainCircuit, desc: 'Assessments & Gaps' },
+        { id: 'eligibility', label: 'Placement Eligibility', icon: ShieldCheck, desc: 'Drive criteria & clearance' },
+        { id: 'assessments', label: 'My Assessments', icon: CheckSquare, desc: 'Timed quizzes & scores' },
+        { id: 'mock-interviews', label: 'Mock Interviews', icon: Headphones, desc: 'Practice slots & feedback' },
+        { id: 'attendance-training', label: 'Attendance & Training', icon: BookOpen, desc: 'Drive attendance & bootcamps' },
+        { id: 'skill-gap', label: 'Skill Gap Analysis', icon: TrendingUp, desc: 'Role & drive readiness' },
+        { id: 'achievements', label: 'My Achievements', icon: Trophy, desc: 'Hackathons, awards & honors' },
+        { id: 'document-vault', label: 'Document Vault', icon: FolderLock, desc: 'Resumes & marksheets' },
         { id: 'certifications', label: 'Certifications', icon: Award, desc: 'Manage verified credentials' },
         
         { id: 'opportunities', label: 'Opportunities', icon: Briefcase, desc: 'Jobs, Internships & Projects' },
         { id: 'applications', label: 'My Applications', icon: FileText, desc: 'Track your status' },
+        { id: 'interview-schedule', label: 'Interview Schedule', icon: Clock, desc: 'Upcoming interview slots' },
         { id: 'saved', label: 'Saved Jobs', icon: Bookmark, desc: 'Your bookmarked opportunities' },
         { id: 'offers', label: 'Offer Letters', icon: MailOpen, desc: 'Manage official documents' },
         
@@ -335,6 +359,7 @@ const StudentDashboard = () => {
         
         { id: 'interviews', label: 'Interview Prep', icon: MessageSquare, desc: 'AI Mocks & Practice' },
         { id: 'events', label: 'Events & Hacks', icon: Calendar, desc: 'Hackathons & Drives' },
+        { id: 'surveys', label: 'Feedback & Surveys', icon: MessageSquare, desc: 'Rate drives & bootcamps' },
         
         { id: 'mentorship', label: 'Mentorship', icon: Users, desc: 'Connect with industry mentors' },
         { id: 'alumni', label: 'Alumni Network', icon: Network, desc: 'Connect with graduates' },
@@ -344,8 +369,14 @@ const StudentDashboard = () => {
         { id: 'support', label: 'Help & Support', icon: HelpCircle, desc: 'Contact technical support' }
     ];
 
+    const ALWAYS_VISIBLE_STUDENT_TABS = new Set([
+        'notices', 'eligibility', 'assessments', 'mock-interviews',
+        'attendance-training', 'skill-gap', 'achievements',
+        'document-vault', 'interview-schedule', 'surveys'
+    ]);
+
     const navItems = defaultNavItems.filter(item => {
-        if (item.id === 'notices') return true;
+        if (ALWAYS_VISIBLE_STUDENT_TABS.has(item.id)) return true;
         if (!visibleItemIds) return true;
         return visibleItemIds.has(item.id);
     });
@@ -791,6 +822,15 @@ const StudentDashboard = () => {
                             {activeTab === 'pathways' && <CareerPathways />}
                             {activeTab === 'mentorship' && <Mentorship />}
                             {activeTab === 'alumni' && <AlumniNetwork />}
+                            {activeTab === 'eligibility' && <div className="max-w-6xl mx-auto p-3 sm:p-6 pb-12"><StudentEligibilityModule /></div>}
+                            {activeTab === 'assessments' && <div className="max-w-6xl mx-auto p-3 sm:p-6 pb-12"><StudentAssessmentsModule /></div>}
+                            {activeTab === 'mock-interviews' && <div className="max-w-6xl mx-auto p-3 sm:p-6 pb-12"><StudentMockInterviewsModule /></div>}
+                            {activeTab === 'attendance-training' && <div className="max-w-6xl mx-auto p-3 sm:p-6 pb-12"><StudentAttendanceTrainingModule /></div>}
+                            {activeTab === 'skill-gap' && <div className="max-w-6xl mx-auto p-3 sm:p-6 pb-12"><StudentSkillGapModule /></div>}
+                            {activeTab === 'achievements' && <div className="max-w-6xl mx-auto p-3 sm:p-6 pb-12"><StudentAchievementsModule /></div>}
+                            {activeTab === 'document-vault' && <div className="max-w-6xl mx-auto p-3 sm:p-6 pb-12"><StudentDocumentVaultModule /></div>}
+                            {activeTab === 'interview-schedule' && <div className="max-w-6xl mx-auto p-3 sm:p-6 pb-12"><StudentInterviewScheduleModule /></div>}
+                            {activeTab === 'surveys' && <div className="max-w-6xl mx-auto p-3 sm:p-6 pb-12"><StudentFeedbackSurveyModule /></div>}
                             {activeTab === 'notices' && (
                                 <div className="max-w-5xl mx-auto p-3 sm:p-6 space-y-6 pb-12">
                                     <div className="bg-white rounded-2xl border border-blue-100 p-5 shadow-sm flex flex-col gap-4">

@@ -55,6 +55,33 @@ const {
     updateTpoProfile,
     updateTpoPassword
 } = require('../controllers/tpoController');
+const {
+    getEligibilityConsole,
+    updateStudentEligibilityState,
+    bulkShortlistStudentsForDrive,
+    getResumeRepository,
+    updateStudentResumeProfile,
+    getMockInterviews,
+    createMockInterview,
+    updateMockInterview,
+    deleteMockInterview,
+    getCompanyCrm,
+    createCompanyCrm,
+    updateCompanyCrm,
+    deleteCompanyCrm,
+    getPlacementStatsReport,
+    getSurveys,
+    createSurvey,
+    addSurveyResponse,
+    toggleSurveyStatus,
+    deleteSurvey,
+    getPpoConversions,
+    updatePpoConversion,
+    getCalendarItems,
+    createCalendarItem,
+    updateCalendarItem,
+    deleteCalendarItem
+} = require('../controllers/tpoOpsController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
 const router = express.Router();
@@ -128,5 +155,39 @@ router.post('/igrs', protect, authorize('tpo', 'admin'), fileGrievance);
 router.get('/profile', protect, authorize('tpo', 'admin'), getTpoProfile);
 router.put('/profile', protect, authorize('tpo', 'admin'), updateTpoProfile);
 router.put('/profile/password', protect, authorize('tpo', 'admin'), updateTpoPassword);
+
+// 8 Realtime TPO Extended Operations Modules
+router.get('/ops/eligibility', protect, authorize('tpo', 'admin'), getEligibilityConsole);
+router.patch('/ops/eligibility/:studentId', protect, authorize('tpo', 'admin'), updateStudentEligibilityState);
+router.post('/ops/eligibility/shortlist', protect, authorize('tpo', 'admin'), bulkShortlistStudentsForDrive);
+
+router.get('/ops/resumes', protect, authorize('tpo', 'admin'), getResumeRepository);
+router.put('/ops/resumes/:studentUserId', protect, authorize('tpo', 'admin'), updateStudentResumeProfile);
+
+router.get('/ops/mock-interviews', protect, authorize('tpo', 'admin'), getMockInterviews);
+router.post('/ops/mock-interviews', protect, authorize('tpo', 'admin'), createMockInterview);
+router.put('/ops/mock-interviews/:id', protect, authorize('tpo', 'admin'), updateMockInterview);
+router.delete('/ops/mock-interviews/:id', protect, authorize('tpo', 'admin'), deleteMockInterview);
+
+router.get('/ops/crm', protect, authorize('tpo', 'admin'), getCompanyCrm);
+router.post('/ops/crm', protect, authorize('tpo', 'admin'), createCompanyCrm);
+router.put('/ops/crm/:id', protect, authorize('tpo', 'admin'), updateCompanyCrm);
+router.delete('/ops/crm/:id', protect, authorize('tpo', 'admin'), deleteCompanyCrm);
+
+router.get('/ops/placement-stats', protect, authorize('tpo', 'admin'), getPlacementStatsReport);
+
+router.get('/ops/surveys', protect, authorize('tpo', 'admin'), getSurveys);
+router.post('/ops/surveys', protect, authorize('tpo', 'admin'), createSurvey);
+router.post('/ops/surveys/:id/responses', protect, authorize('tpo', 'admin'), addSurveyResponse);
+router.patch('/ops/surveys/:id/status', protect, authorize('tpo', 'admin'), toggleSurveyStatus);
+router.delete('/ops/surveys/:id', protect, authorize('tpo', 'admin'), deleteSurvey);
+
+router.get('/ops/ppo-conversions', protect, authorize('tpo', 'admin'), getPpoConversions);
+router.patch('/ops/ppo-conversions/:applicationId', protect, authorize('tpo', 'admin'), updatePpoConversion);
+
+router.get('/ops/calendar', protect, authorize('tpo', 'admin'), getCalendarItems);
+router.post('/ops/calendar', protect, authorize('tpo', 'admin'), createCalendarItem);
+router.put('/ops/calendar/:id', protect, authorize('tpo', 'admin'), updateCalendarItem);
+router.delete('/ops/calendar/:id', protect, authorize('tpo', 'admin'), deleteCalendarItem);
 
 module.exports = router;

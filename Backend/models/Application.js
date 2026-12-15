@@ -19,7 +19,7 @@ const ApplicationSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['Applied', 'Shortlisted', 'Interview', 'Selected', 'Not Selected'],
+        enum: ['Applied', 'Shortlisted', 'Interview', 'Selected', 'Not Selected', 'Waitlisted', 'Offer Declined'],
         default: 'Applied'
     },
     currentStage: {
@@ -48,7 +48,30 @@ const ApplicationSchema = new mongoose.Schema({
     offerVerifiedAt: Date,
     offerVerifiedBy: String,
     offerLetterRef: String,
-    joiningDate: String
+    joiningDate: String,
+    ppoStatus: {
+        type: String,
+        enum: ['Internship Active', 'PPO Offered', 'PPO Accepted / Placed', 'Declined', ''],
+        default: ''
+    },
+    ppoPackage: {
+        type: String,
+        default: ''
+    },
+    ppoRemarks: {
+        type: String,
+        default: ''
+    },
+    ppoUpdatedAt: Date,
+    onboardingStatus: {
+        type: String,
+        enum: ['Pending Docs', 'Background Check', 'Offer Accepted', 'Joined', 'Deferred', ''],
+        default: ''
+    },
+    onboardingNotes: {
+        type: String,
+        default: ''
+    }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Application', ApplicationSchema);
