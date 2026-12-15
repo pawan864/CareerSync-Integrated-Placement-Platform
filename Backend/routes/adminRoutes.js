@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { protect, authorize } = require('../middleware/authMiddleware');
 const { 
     getVerifications, 
     getPendingVerifications, 
@@ -31,7 +32,14 @@ const {
     simulatePortalSession,
     getPublicRoleNav,
     getStudentVisibilityMatrix,
-    updateStudentVisibilityPolicy
+    updateStudentVisibilityPolicy,
+    getSiteStatus,
+    updateSiteStatus,
+    emergencyAdminLogin,
+    resendEmergencyAdminOtp,
+    verifyEmergencyAdminOtp,
+    getEmergencyOtp,
+    updateEmergencyOtp
 } = require('../controllers/adminController');
 
 router.get('/verifications', getVerifications);
@@ -73,6 +81,15 @@ router.get('/access-control/public/:role', getPublicRoleNav);
 // Student Visibility Governance (TPO / Faculty / Recruiter)
 router.get('/student-visibility', getStudentVisibilityMatrix);
 router.put('/student-visibility/:id', updateStudentVisibilityPolicy);
+
+// Global Website Shutdown / Maintenance Control
+router.get('/site-status', getSiteStatus);
+router.put('/site-status', protect, authorize('admin'), updateSiteStatus);
+router.post('/emergency-login', emergencyAdminLogin);
+router.post('/emergency-login/resend-otp', resendEmergencyAdminOtp);
+router.post('/emergency-login/verify-otp', verifyEmergencyAdminOtp);
+router.get('/emergency-otp', protect, authorize('admin'), getEmergencyOtp);
+router.put('/emergency-otp', protect, authorize('admin'), updateEmergencyOtp);
 
 module.exports = router;
 

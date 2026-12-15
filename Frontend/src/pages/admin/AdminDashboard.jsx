@@ -6166,6 +6166,47 @@ const AdminProfileModule = ({ user, updateUser }) => {
     const [savingPassword, setSavingPassword] = React.useState(false);
     const [passwordFeedback, setPasswordFeedback] = React.useState(null);
 
+    const [staticOtp, setStaticOtp] = React.useState('');
+    const [showStaticOtp, setShowStaticOtp] = React.useState(false);
+    const [savingOtp, setSavingOtp] = React.useState(false);
+    const [otpFeedback, setOtpFeedback] = React.useState(null);
+
+    React.useEffect(() => {
+        const loadEmergencyOtp = async () => {
+            try {
+                const res = await api.get('/admin/emergency-otp');
+                if (res.data?.success && res.data?.data?.emergencyOtp) {
+                    setStaticOtp(String(res.data.data.emergencyOtp));
+                }
+            } catch (err) {
+                console.error('Failed to fetch static OTP:', err);
+            }
+        };
+        loadEmergencyOtp();
+    }, []);
+
+    const handleSaveStaticOtp = async (e) => {
+        e.preventDefault();
+        setOtpFeedback(null);
+        const cleanOtp = String(staticOtp || '').trim();
+        if (!/^\d{5}$/.test(cleanOtp)) {
+            setOtpFeedback({ type: 'error', text: 'Static OTP must be exactly 5 numeric digits (e.g., 12345).' });
+            return;
+        }
+        setSavingOtp(true);
+        try {
+            const res = await api.put('/admin/emergency-otp', { emergencyOtp: cleanOtp });
+            if (res.data?.success) {
+                setStaticOtp(res.data.data?.emergencyOtp || cleanOtp);
+                setOtpFeedback({ type: 'success', text: res.data.message || '5-digit static OTP updated in database.' });
+            }
+        } catch (err) {
+            setOtpFeedback({ type: 'error', text: err.response?.data?.error || 'Failed to update static OTP.' });
+        } finally {
+            setSavingOtp(false);
+        }
+    };
+
     React.useEffect(() => {
         if (!user) return;
         setProfileForm({
@@ -6353,6 +6394,264 @@ const AdminProfileModule = ({ user, updateUser }) => {
                         <span>{savingPassword ? 'Updating...' : 'Update Password'}</span>
                     </button>
                 </form>
+            </div>
+
+            {/* Static 5-Digit Security OTP for Unavailable Screen Admin Login */}
+            <form onSubmit={handleSaveStaticOtp} className="bg-[#121212]/90 border border-gray-800/80 rounded-2xl p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-gray-800 pb-3">
+                    <div className="flex items-center gap-2">
+                        <Key className="w-5 h-5 text-red-400" />
+                        <div>
+                            <h3 className="font-bold text-white text-base">Unavailable Card Static 5-Digit OTP</h3>
+                            <p className="text-[11px] text-gray-400">
+                                Static OTP required after email &amp; password verification on the Service Unavailable screen (&ldquo;Contact Administrator&rdquo;). Does not affect standard portal logins.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {otpFeedback && (
+                    <div className={`px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-2 ${
+                        otpFeedback.type === 'success'
+                            ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                            : 'bg-rose-950/60 text-rose-300 border-rose-500/40'
+                    }`}>
+                        {otpFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                        <span>{otpFeedback.text}</span>
+                    </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row sm:items-end gap-4 text-xs max-w-md">
+                    <div className="flex-1">
+                        <label className="font-semibold text-gray-300 block mb-1">Static 5-Digit OTP *</label>
+                        <div className="relative">
+                            <input
+                                type={showStaticOtp ? 'text' : 'password'}
+                                inputMode="numeric"
+                                maxLength={5}
+                                required
+                                value={staticOtp}
+                                onChange={(e) => {
+                                    setOtpFeedback(null);
+                                    setStaticOtp(e.target.value.replace(/\D/g, '').slice(0, 5));
+                                }}
+                                placeholder="5 digits (e.g. 12345)"
+                                className="w-full pl-3 pr-9 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-white font-mono tracking-[0.35em] font-bold focus:outline-none focus:border-red-500/60"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowStaticOtp(prev => !prev)}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white cursor-pointer"
+                                aria-label="Toggle static OTP visibility"
+                            >
+                                {showStaticOtp ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                        </div>
+                    </div>
+
+                    <button
+                        type="submit"
+                        disabled={savingOtp}
+                        className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shrink-0"
+                    >
+                        <Save className="w-4 h-4" />
+                        <span>{savingOtp ? 'Saving OTP...' : 'Update 5-Digit OTP'}</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+};
+
+/* =========================================
+   ADMIN SETTINGS & GLOBAL WEBSITE SHUTDOWN
+   ========================================= */
+const AdminSettingsModule = () => {
+    const [siteStatus, setSiteStatus] = React.useState({
+        isSiteClosed: false,
+        closureReason: '',
+        updatedBy: '',
+        updatedAt: null
+    });
+    const [reasonInput, setReasonInput] = React.useState('');
+    const [loadingStatus, setLoadingStatus] = React.useState(true);
+    const [savingStatus, setSavingStatus] = React.useState(false);
+    const [feedback, setFeedback] = React.useState(null);
+
+    const fetchSiteStatus = async () => {
+        setLoadingStatus(true);
+        try {
+            const res = await api.get('/admin/site-status');
+            if (res.data?.success && res.data?.data) {
+                setSiteStatus(res.data.data);
+                setReasonInput(res.data.data.closureReason || '');
+            }
+        } catch (err) {
+            console.error('Failed to load site status:', err);
+        } finally {
+            setLoadingStatus(false);
+        }
+    };
+
+    React.useEffect(() => {
+        fetchSiteStatus();
+    }, []);
+
+    const saveGlobalWebsiteStatus = async (nextClosed, customReason = reasonInput) => {
+        setFeedback(null);
+        setSavingStatus(true);
+        try {
+            const res = await api.put('/admin/site-status', {
+                isSiteClosed: Boolean(nextClosed),
+                closureReason: String(customReason || '').trim()
+            });
+            if (res.data?.success && res.data?.data) {
+                setSiteStatus(res.data.data);
+                setReasonInput(res.data.data.closureReason || '');
+                setFeedback({
+                    type: 'success',
+                    text: res.data.message || (res.data.data.isSiteClosed ? 'Website closed for all public visitors.' : 'Website is live again.')
+                });
+                window.dispatchEvent(new CustomEvent('careersync_site_status_updated', { detail: res.data.data }));
+                try {
+                    localStorage.setItem('careersync_site_status_cache', JSON.stringify({
+                        isSiteClosed: Boolean(res.data.data.isSiteClosed),
+                        closureReason: res.data.data.closureReason || ''
+                    }));
+                    localStorage.setItem('careersync_site_status_sync', Date.now().toString());
+                } catch {}
+            }
+        } catch (err) {
+            setFeedback({
+                type: 'error',
+                text: err.response?.data?.error || 'Failed to update global website status.'
+            });
+        } finally {
+            setSavingStatus(false);
+        }
+    };
+
+    return (
+        <div className="space-y-6">
+            <div className="bg-[#121212]/90 border border-gray-800/80 rounded-2xl p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-gray-800 pb-4">
+                    <div className="flex items-start gap-3">
+                        <div className={`w-11 h-11 rounded-xl flex items-center justify-center border shrink-0 ${
+                            siteStatus.isSiteClosed
+                                ? 'bg-red-500/15 border-red-500/30 text-red-400'
+                                : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                        }`}>
+                            <Power className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <h3 className="text-base font-bold text-white">Website Availability &amp; Global Shutdown Control</h3>
+                            <p className="text-xs text-gray-400 mt-0.5">
+                                Close the entire official CareerSync website for visitors anytime. When closed, opening the site shows:{' '}
+                                <span className="text-gray-200 font-semibold">&ldquo;The page you are trying to open is unavailable&rdquo;</span>.
+                            </p>
+                        </div>
+                    </div>
+
+                    <span className={`px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider border shrink-0 self-start sm:self-center inline-flex items-center gap-1.5 ${
+                        siteStatus.isSiteClosed
+                            ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                            : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                    }`}>
+                        <span className={`w-2 h-2 rounded-full ${siteStatus.isSiteClosed ? 'bg-red-500 animate-pulse' : 'bg-emerald-400'}`} />
+                        <span>{siteStatus.isSiteClosed ? 'Website Closed' : 'Website Online'}</span>
+                    </span>
+                </div>
+
+                {feedback && (
+                    <div className={`px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-2 ${
+                        feedback.type === 'success'
+                            ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                            : 'bg-rose-950/60 text-rose-300 border-rose-500/40'
+                    }`}>
+                        {feedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                        <span>{feedback.text}</span>
+                    </div>
+                )}
+
+                {loadingStatus ? (
+                    <div className="py-8 text-center text-xs text-gray-400">
+                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-red-400" />
+                        Loading global website status...
+                    </div>
+                ) : (
+                    <div className="space-y-4">
+                        <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                                <label className="text-xs font-semibold text-gray-300">
+                                    Closure Reason <span className="text-gray-500 font-normal">(Optional — not mandatory)</span>
+                                </label>
+                                {reasonInput && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setReasonInput('')}
+                                        className="text-[11px] text-gray-400 hover:text-white cursor-pointer"
+                                    >
+                                        Clear reason
+                                    </button>
+                                )}
+                            </div>
+                            <textarea
+                                rows={3}
+                                value={reasonInput}
+                                onChange={(e) => setReasonInput(e.target.value)}
+                                placeholder="Optional: Enter reason why the website is closed (e.g., Scheduled server maintenance or academic audit). Leave blank if no reason is needed."
+                                className="w-full px-3.5 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-xs text-white placeholder-gray-500 focus:outline-none focus:border-red-500/60"
+                            />
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                            <div className="text-[11px] text-gray-500">
+                                {siteStatus.updatedAt ? (
+                                    <span>
+                                        Last updated: {new Date(siteStatus.updatedAt).toLocaleString()}
+                                        {siteStatus.updatedBy ? ` by ${siteStatus.updatedBy}` : ''}
+                                    </span>
+                                ) : (
+                                    <span>Admin console (/admin-login &amp; /admin-dashboard) stays accessible so you can reopen the site anytime.</span>
+                                )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <button
+                                    type="button"
+                                    disabled={savingStatus}
+                                    onClick={() => saveGlobalWebsiteStatus(siteStatus.isSiteClosed, reasonInput)}
+                                    className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-gray-800 text-gray-200 text-xs font-semibold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                                >
+                                    <Save className="w-3.5 h-3.5" />
+                                    <span>Save Reason Only</span>
+                                </button>
+
+                                {siteStatus.isSiteClosed ? (
+                                    <button
+                                        type="button"
+                                        disabled={savingStatus}
+                                        onClick={() => saveGlobalWebsiteStatus(false, reasonInput)}
+                                        className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 cursor-pointer disabled:opacity-50 inline-flex items-center gap-2"
+                                    >
+                                        <Power className="w-4 h-4" />
+                                        <span>{savingStatus ? 'Updating...' : 'Reopen Website (Go Live)'}</span>
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        disabled={savingStatus}
+                                        onClick={() => saveGlobalWebsiteStatus(true, reasonInput)}
+                                        className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-lg shadow-red-600/25 cursor-pointer disabled:opacity-50 inline-flex items-center gap-2"
+                                    >
+                                        <Power className="w-4 h-4" />
+                                        <span>{savingStatus ? 'Closing...' : 'Close Entire Website'}</span>
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );
@@ -8342,7 +8641,7 @@ const AdminDashboard = () => {
 
     const sidebarItems = defaultSidebarItems.filter(item => {
         if (!adminVisibleItemIds) return true;
-        if (item.name === 'Overview' || item.name === 'Navbar CMS' || item.name === 'Flash Offers' || item.name === 'Access Control' || item.name === 'IGRS Grievance Redressal' || item.name === 'Profile') return true;
+        if (item.name === 'Overview' || item.name === 'Navbar CMS' || item.name === 'Flash Offers' || item.name === 'Access Control' || item.name === 'IGRS Grievance Redressal' || item.name === 'Settings' || item.name === 'Profile') return true;
         return adminVisibleItemIds.has(item.name);
     });
 
@@ -8372,6 +8671,8 @@ const AdminDashboard = () => {
                 return <AccessControlModule />;
             case 'Feedback & Growth':
                 return <FeedbackModule />;
+            case 'Settings':
+                return <AdminSettingsModule />;
             case 'Profile':
                 return <AdminProfileModule user={user} updateUser={updateUser} />;
             default:

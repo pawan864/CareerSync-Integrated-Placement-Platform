@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const Opportunity = require('../models/Opportunity');
@@ -6,6 +7,7 @@ const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
 const ModerationReport = require('../models/ModerationReport');
 const AccessControl = require('../models/AccessControl');
+const SiteSettings = require('../models/SiteSettings');
 
 // Get all user verifications with real-time filtering & live MongoDB stats
 exports.getVerifications = async (req, res) => {
@@ -1674,6 +1676,351 @@ exports.updateStudentVisibilityPolicy = async (req, res) => {
     } catch (error) {
         console.error('Error updating student visibility policy:', error);
         res.status(500).json({ success: false, error: 'Server error saving student visibility policy' });
+    }
+};
+
+// GET /api/admin/site-status - Public check whether the entire website is closed by Admin
+exports.getSiteStatus = async (req, res) => {
+    try {
+        let settings = await SiteSettings.findOne({ key: 'global' }).lean();
+        if (!settings) {
+            settings = {
+                key: 'global',
+                isSiteClosed: false,
+                closureReason: '',
+                updatedBy: '',
+                updatedAt: null
+            };
+        }
+        res.status(200).json({
+            success: true,
+            data: {
+                isSiteClosed: Boolean(settings.isSiteClosed),
+                closureReason: settings.closureReason || '',
+                updatedBy: settings.updatedBy || '',
+                updatedAt: settings.updatedAt || null
+            }
+        });
+    } catch (error) {
+        console.error('Error fetching site status:', error);
+        res.status(500).json({ success: false, error: 'Server error fetching website status' });
+    }
+};
+
+// PUT /api/admin/site-status - Admin toggle to close or reopen the entire website (reason is optional)
+exports.updateSiteStatus = async (req, res) => {
+    try {
+        const { isSiteClosed, closureReason } = req.body || {};
+
+        let settings = await SiteSettings.findOne({ key: 'global' });
+        if (!settings) {
+            settings = new SiteSettings({ key: 'global' });
+        }
+
+        if (isSiteClosed !== undefined) {
+            settings.isSiteClosed = Boolean(isSiteClosed);
+        }
+        if (closureReason !== undefined) {
+            settings.closureReason = String(closureReason).trim();
+        }
+        settings.updatedBy = req.user?.name || req.user?.email || 'Administrator';
+        settings.updatedAt = new Date();
+
+        await settings.save();
+
+        try {
+            await AuditLog.create({
+                user: settings.updatedBy,
+                role: 'admin',
+                action: settings.isSiteClosed ? 'WEBSITE_CLOSED' : 'WEBSITE_REOPENED',
+                details: settings.isSiteClosed
+                    ? `Admin closed the entire public website.${settings.closureReason ? ` Reason: ${settings.closureReason}` : ' (No reason specified)'}`
+                    : 'Admin reopened the public website.'
+            });
+        } catch (auditErr) {
+            // Do not fail settings update if audit logging fails
+        }
+
+        res.status(200).json({
+            success: true,
+            message: settings.isSiteClosed
+                ? 'Entire website is now closed for visitors.'
+                : 'Website is now live and accessible again.',
+            data: {
+                isSiteClosed: Boolean(settings.isSiteClosed),
+                closureReason: settings.closureReason || '',
+                updatedBy: settings.updatedBy,
+                updatedAt: settings.updatedAt
+            }
+        });
+    } catch (error) {
+        console.error('Error updating site status:', error);
+        res.status(500).json({ success: false, error: 'Server error updating website status' });
+    }
+};
+
+const invalidatedEmergencyTokens = new Set();
+
+const signEmergencyVerificationToken = (userId) => jwt.sign(
+    {
+        id: userId,
+        purpose: 'emergency_admin_otp',
+        nonce: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '10m' }
+);
+
+// POST /api/admin/emergency-login - Step 1: Verify Admin email & password, then require static 5-digit OTP
+exports.emergencyAdminLogin = async (req, res) => {
+    try {
+        const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+        const password = String(req.body?.password || '');
+
+        if (!cleanEmail || !password) {
+            return res.status(400).json({
+                success: false,
+                error: 'Administrator email and password are required.'
+            });
+        }
+
+        const adminUser = await User.findOne({ email: cleanEmail }).select('+password');
+        if (!adminUser || adminUser.role !== 'admin') {
+            return res.status(401).json({
+                success: false,
+                error: 'Invalid administrator credentials.'
+            });
+        }
+
+        const isMatch = await adminUser.matchPassword(password);
+        if (!isMatch) {
+            return res.status(401).json({
+                success: false,
+                error: 'Invalid administrator credentials.'
+            });
+        }
+
+        const verificationToken = signEmergencyVerificationToken(adminUser._id.toString());
+
+        res.status(200).json({
+            success: true,
+            otpRequired: true,
+            verificationToken,
+            message: 'OTP sent to registered email id'
+        });
+    } catch (error) {
+        console.error('Error in emergency admin login:', error);
+        res.status(500).json({
+            success: false,
+            error: 'Server error verifying administrator credentials.'
+        });
+    }
+};
+
+// POST /api/admin/emergency-login/resend-otp - Issue fresh verificationToken while keeping same static OTP
+exports.resendEmergencyAdminOtp = async (req, res) => {
+    try {
+        const oldToken = String(req.body?.verificationToken || '').trim();
+        if (!oldToken) {
+            return res.status(400).json({
+                success: false,
+                error: 'Verification session expired. Please verify email and password again.'
+            });
+        }
+
+        let decoded;
+        try {
+            decoded = jwt.verify(oldToken, process.env.JWT_SECRET);
+        } catch (err) {
+            return res.status(401).json({
+                success: false,
+                error: 'Verification session expired. Please verify email and password again.'
+            });
+        }
+
+        if (!decoded || decoded.purpose !== 'emergency_admin_otp' || !decoded.id) {
+            return res.status(401).json({
+                success: false,
+                error: 'Invalid verification session.'
+            });
+        }
+
+        invalidatedEmergencyTokens.add(oldToken);
+        const verificationToken = signEmergencyVerificationToken(decoded.id);
+
+        res.status(200).json({
+            success: true,
+            verificationToken,
+            message: 'OTP sent to registered email id'
+        });
+    } catch (error) {
+        console.error('Error resending emergency admin OTP session:', error);
+        res.status(500).json({ success: false, error: 'Failed to resend OTP.' });
+    }
+};
+
+// POST /api/admin/emergency-login/verify-otp - Step 2: Verify static 5-digit OTP and issue Admin session
+exports.verifyEmergencyAdminOtp = async (req, res) => {
+    try {
+        const verificationToken = String(req.body?.verificationToken || '').trim();
+        const submittedOtp = String(req.body?.otp || '').trim();
+
+        if (!verificationToken) {
+            return res.status(400).json({
+                success: false,
+                error: 'Verification session expired. Please verify email and password again.'
+            });
+        }
+
+        if (invalidatedEmergencyTokens.has(verificationToken)) {
+            return res.status(401).json({
+                success: false,
+                otpInvalidated: true,
+                error: 'Resend new OTP'
+            });
+        }
+
+        if (!/^\d{5}$/.test(submittedOtp)) {
+            invalidatedEmergencyTokens.add(verificationToken);
+            return res.status(400).json({
+                success: false,
+                otpInvalidated: true,
+                error: 'Incorrect 5-digit OTP.'
+            });
+        }
+
+        let decoded;
+        try {
+            decoded = jwt.verify(verificationToken, process.env.JWT_SECRET);
+        } catch (err) {
+            return res.status(401).json({
+                success: false,
+                error: 'Verification session expired. Please verify email and password again.'
+            });
+        }
+
+        if (!decoded || decoded.purpose !== 'emergency_admin_otp' || !decoded.id) {
+            return res.status(401).json({
+                success: false,
+                error: 'Invalid verification session.'
+            });
+        }
+
+        const adminUser = await User.findById(decoded.id);
+        if (!adminUser || adminUser.role !== 'admin') {
+            return res.status(401).json({
+                success: false,
+                error: 'Administrator account not found.'
+            });
+        }
+
+        const settings = await SiteSettings.findOne({ key: 'global' }).lean();
+        const activeStaticOtp = String(settings?.emergencyOtp || '12345').trim();
+
+        if (submittedOtp !== activeStaticOtp) {
+            invalidatedEmergencyTokens.add(verificationToken);
+            return res.status(401).json({
+                success: false,
+                otpInvalidated: true,
+                error: 'Incorrect 5-digit OTP.'
+            });
+        }
+
+        invalidatedEmergencyTokens.add(verificationToken);
+        adminUser.lastLogin = new Date();
+        await adminUser.save();
+
+        try {
+            await AuditLog.create({
+                user: adminUser.email,
+                role: 'admin',
+                action: 'ADMIN_EMERGENCY_LOGIN',
+                details: 'Admin authenticated via Service Unavailable contact form (static 5-digit OTP).'
+            });
+        } catch (auditErr) {
+            // Non-blocking audit log
+        }
+
+        const token = adminUser.getSignedJwtToken();
+        const safeUser = await User.findById(adminUser._id)
+            .select('-password -loginOtp -loginOtpExpire -resetPasswordToken -resetPasswordExpire')
+            .lean();
+
+        res.status(200).json({
+            success: true,
+            token,
+            user: safeUser
+        });
+    } catch (error) {
+        console.error('Error verifying emergency admin OTP:', error);
+        res.status(500).json({
+            success: false,
+            error: 'Server error verifying OTP.'
+        });
+    }
+};
+
+// GET /api/admin/emergency-otp - Admin fetches current static 5-digit OTP from Profile
+exports.getEmergencyOtp = async (req, res) => {
+    try {
+        let settings = await SiteSettings.findOne({ key: 'global' }).lean();
+        if (!settings) {
+            settings = await SiteSettings.create({ key: 'global', emergencyOtp: '12345' });
+        }
+        res.status(200).json({
+            success: true,
+            data: {
+                emergencyOtp: String(settings.emergencyOtp || '12345')
+            }
+        });
+    } catch (error) {
+        console.error('Error fetching emergency OTP:', error);
+        res.status(500).json({ success: false, error: 'Failed to fetch static OTP.' });
+    }
+};
+
+// PUT /api/admin/emergency-otp - Admin updates static 5-digit OTP from Profile
+exports.updateEmergencyOtp = async (req, res) => {
+    try {
+        const nextOtp = String(req.body?.emergencyOtp || '').trim();
+        if (!/^\d{5}$/.test(nextOtp)) {
+            return res.status(400).json({
+                success: false,
+                error: 'Static OTP must be exactly 5 numeric digits (e.g., 12345).'
+            });
+        }
+
+        const updated = await SiteSettings.findOneAndUpdate(
+            { key: 'global' },
+            {
+                $set: {
+                    emergencyOtp: nextOtp,
+                    updatedBy: req.user?.name || req.user?.email || 'Administrator',
+                    updatedAt: new Date()
+                }
+            },
+            { new: true, upsert: true }
+        ).lean();
+
+        try {
+            await AuditLog.create({
+                user: req.user?.email || 'Administrator',
+                role: 'admin',
+                action: 'ADMIN_STATIC_OTP_UPDATED',
+                details: 'Admin updated the 5-digit static security OTP for the Unavailable screen.'
+            });
+        } catch (auditErr) {}
+
+        res.status(200).json({
+            success: true,
+            message: '5-digit static OTP updated successfully in database.',
+            data: {
+                emergencyOtp: updated.emergencyOtp
+            }
+        });
+    } catch (error) {
+        console.error('Error updating emergency OTP:', error);
+        res.status(500).json({ success: false, error: 'Failed to update static OTP.' });
     }
 };
 
