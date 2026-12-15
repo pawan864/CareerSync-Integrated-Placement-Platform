@@ -6466,13 +6466,26 @@ const AdminProfileModule = ({ user, updateUser }) => {
 /* =========================================
    ADMIN SETTINGS & GLOBAL WEBSITE SHUTDOWN
    ========================================= */
+const DEFAULT_CLOSURE_SUBTITLE = 'This website is currently closed by the administrator. Please try again later.';
+const DEFAULT_CLOSED_PORTALS = { student: false, faculty: false, tpo: false, recruiter: false };
+
+const PORTAL_SHUTDOWN_OPTIONS = [
+    { key: 'student', label: 'Student Portal', routeHint: '/student-dashboard & Student login', icon: GraduationCap },
+    { key: 'faculty', label: 'Faculty Portal', routeHint: '/faculty-dashboard & Faculty login', icon: BookOpen },
+    { key: 'tpo', label: 'TPO Portal', routeHint: '/tpo-dashboard & TPO login', icon: Building2 },
+    { key: 'recruiter', label: 'Recruiter Portal', routeHint: '/recruiter-dashboard & Recruiter login', icon: Briefcase }
+];
+
 const AdminSettingsModule = () => {
     const [siteStatus, setSiteStatus] = React.useState({
         isSiteClosed: false,
+        closedPortals: { ...DEFAULT_CLOSED_PORTALS },
+        closureSubtitle: DEFAULT_CLOSURE_SUBTITLE,
         closureReason: '',
         updatedBy: '',
         updatedAt: null
     });
+    const [subtitleInput, setSubtitleInput] = React.useState(DEFAULT_CLOSURE_SUBTITLE);
     const [reasonInput, setReasonInput] = React.useState('');
     const [loadingStatus, setLoadingStatus] = React.useState(true);
     const [savingStatus, setSavingStatus] = React.useState(false);
@@ -6483,7 +6496,15 @@ const AdminSettingsModule = () => {
         try {
             const res = await api.get('/admin/site-status');
             if (res.data?.success && res.data?.data) {
-                setSiteStatus(res.data.data);
+                setSiteStatus({
+                    ...res.data.data,
+                    closedPortals: { ...DEFAULT_CLOSED_PORTALS, ...(res.data.data.closedPortals || {}) }
+                });
+                setSubtitleInput(
+                    res.data.data.closureSubtitle !== undefined && res.data.data.closureSubtitle !== ''
+                        ? res.data.data.closureSubtitle
+                        : DEFAULT_CLOSURE_SUBTITLE
+                );
                 setReasonInput(res.data.data.closureReason || '');
             }
         } catch (err) {
@@ -6497,26 +6518,40 @@ const AdminSettingsModule = () => {
         fetchSiteStatus();
     }, []);
 
-    const saveGlobalWebsiteStatus = async (nextClosed, customReason = reasonInput) => {
+    const saveGlobalWebsiteStatus = async (
+        nextClosed,
+        customReason = reasonInput,
+        customSubtitle = subtitleInput,
+        nextClosedPortals = siteStatus.closedPortals
+    ) => {
         setFeedback(null);
         setSavingStatus(true);
         try {
             const res = await api.put('/admin/site-status', {
                 isSiteClosed: Boolean(nextClosed),
+                closedPortals: nextClosedPortals,
+                closureSubtitle: String(customSubtitle || '').trim() || DEFAULT_CLOSURE_SUBTITLE,
                 closureReason: String(customReason || '').trim()
             });
             if (res.data?.success && res.data?.data) {
-                setSiteStatus(res.data.data);
-                setReasonInput(res.data.data.closureReason || '');
+                const updatedData = {
+                    ...res.data.data,
+                    closedPortals: { ...DEFAULT_CLOSED_PORTALS, ...(res.data.data.closedPortals || {}) }
+                };
+                setSiteStatus(updatedData);
+                setSubtitleInput(updatedData.closureSubtitle || DEFAULT_CLOSURE_SUBTITLE);
+                setReasonInput(updatedData.closureReason || '');
                 setFeedback({
                     type: 'success',
-                    text: res.data.message || (res.data.data.isSiteClosed ? 'Website closed for all public visitors.' : 'Website is live again.')
+                    text: res.data.message || (updatedData.isSiteClosed ? 'Website closed for all public visitors.' : 'Website availability updated.')
                 });
-                window.dispatchEvent(new CustomEvent('careersync_site_status_updated', { detail: res.data.data }));
+                window.dispatchEvent(new CustomEvent('careersync_site_status_updated', { detail: updatedData }));
                 try {
                     localStorage.setItem('careersync_site_status_cache', JSON.stringify({
-                        isSiteClosed: Boolean(res.data.data.isSiteClosed),
-                        closureReason: res.data.data.closureReason || ''
+                        isSiteClosed: Boolean(updatedData.isSiteClosed),
+                        closedPortals: updatedData.closedPortals,
+                        closureSubtitle: updatedData.closureSubtitle || DEFAULT_CLOSURE_SUBTITLE,
+                        closureReason: updatedData.closureReason || ''
                     }));
                     localStorage.setItem('careersync_site_status_sync', Date.now().toString());
                 } catch {}
@@ -6524,11 +6559,20 @@ const AdminSettingsModule = () => {
         } catch (err) {
             setFeedback({
                 type: 'error',
-                text: err.response?.data?.error || 'Failed to update global website status.'
+                text: err.response?.data?.error || 'Failed to update website availability.'
             });
         } finally {
             setSavingStatus(false);
         }
+    };
+
+    const handleTogglePortalClose = (portalKey) => {
+        const currentPortals = { ...DEFAULT_CLOSED_PORTALS, ...(siteStatus.closedPortals || {}) };
+        const nextPortals = {
+            ...currentPortals,
+            [portalKey]: !currentPortals[portalKey]
+        };
+        saveGlobalWebsiteStatus(siteStatus.isSiteClosed, reasonInput, subtitleInput, nextPortals);
     };
 
     return (
@@ -6583,6 +6627,28 @@ const AdminSettingsModule = () => {
                         <div>
                             <div className="flex items-center justify-between mb-1.5">
                                 <label className="text-xs font-semibold text-gray-300">
+                                    Unavailable Notice Message <span className="text-gray-500 font-normal">(Shown under heading)</span>
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={() => setSubtitleInput(DEFAULT_CLOSURE_SUBTITLE)}
+                                    className="text-[11px] text-gray-400 hover:text-white cursor-pointer"
+                                >
+                                    Reset default text
+                                </button>
+                            </div>
+                            <input
+                                type="text"
+                                value={subtitleInput}
+                                onChange={(e) => setSubtitleInput(e.target.value)}
+                                placeholder={DEFAULT_CLOSURE_SUBTITLE}
+                                className="w-full px-3.5 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-xs text-white placeholder-gray-500 focus:outline-none focus:border-red-500/60"
+                            />
+                        </div>
+
+                        <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                                <label className="text-xs font-semibold text-gray-300">
                                     Closure Reason <span className="text-gray-500 font-normal">(Optional — not mandatory)</span>
                                 </label>
                                 {reasonInput && (
@@ -6620,34 +6686,96 @@ const AdminSettingsModule = () => {
                                 <button
                                     type="button"
                                     disabled={savingStatus}
-                                    onClick={() => saveGlobalWebsiteStatus(siteStatus.isSiteClosed, reasonInput)}
+                                    onClick={() => saveGlobalWebsiteStatus(siteStatus.isSiteClosed, reasonInput, subtitleInput)}
                                     className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-gray-800 text-gray-200 text-xs font-semibold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
                                 >
                                     <Save className="w-3.5 h-3.5" />
-                                    <span>Save Reason Only</span>
+                                    <span>Save Text / Reason</span>
                                 </button>
 
                                 {siteStatus.isSiteClosed ? (
                                     <button
                                         type="button"
                                         disabled={savingStatus}
-                                        onClick={() => saveGlobalWebsiteStatus(false, reasonInput)}
+                                        onClick={() => saveGlobalWebsiteStatus(false, reasonInput, subtitleInput)}
                                         className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-lg shadow-emerald-600/20 cursor-pointer disabled:opacity-50 inline-flex items-center gap-2"
                                     >
                                         <Power className="w-4 h-4" />
-                                        <span>{savingStatus ? 'Updating...' : 'Reopen Website (Go Live)'}</span>
+                                        <span>{savingStatus ? 'Updating...' : 'Reopen Global Website'}</span>
                                     </button>
                                 ) : (
                                     <button
                                         type="button"
                                         disabled={savingStatus}
-                                        onClick={() => saveGlobalWebsiteStatus(true, reasonInput)}
+                                        onClick={() => saveGlobalWebsiteStatus(true, reasonInput, subtitleInput)}
                                         className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-lg shadow-red-600/25 cursor-pointer disabled:opacity-50 inline-flex items-center gap-2"
                                     >
                                         <Power className="w-4 h-4" />
-                                        <span>{savingStatus ? 'Closing...' : 'Close Entire Website'}</span>
+                                        <span>{savingStatus ? 'Closing...' : 'Global Close Website'}</span>
                                     </button>
                                 )}
+                            </div>
+                        </div>
+
+                        {/* Individual Portal Closure Options (Student, Faculty, TPO, Recruiter) */}
+                        <div className="pt-5 border-t border-gray-800 space-y-3">
+                            <div>
+                                <h4 className="text-sm font-bold text-white">Portal-Wise Shutdown Controls</h4>
+                                <p className="text-[11px] text-gray-400 mt-0.5">
+                                    Close or reopen individual portals independently while keeping the rest of the website online.
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                {PORTAL_SHUTDOWN_OPTIONS.map((portal) => {
+                                    const Icon = portal.icon;
+                                    const isPortalClosed = Boolean(siteStatus.closedPortals?.[portal.key]);
+                                    const effectiveClosed = siteStatus.isSiteClosed || isPortalClosed;
+                                    return (
+                                        <div
+                                            key={portal.key}
+                                            className={`p-4 rounded-xl border transition-all space-y-3 bg-[#0a0a0a] ${
+                                                effectiveClosed ? 'border-red-500/40' : 'border-gray-800'
+                                            }`}
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center border shrink-0 ${
+                                                        effectiveClosed
+                                                            ? 'bg-red-500/15 border-red-500/30 text-red-400'
+                                                            : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                                                    }`}>
+                                                        <Icon className="w-4 h-4" />
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <div className="text-xs font-bold text-white truncate">{portal.label}</div>
+                                                        <div className="text-[10px] text-gray-500 truncate">{portal.routeHint}</div>
+                                                    </div>
+                                                </div>
+                                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase border shrink-0 ${
+                                                    effectiveClosed
+                                                        ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                                                        : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                                }`}>
+                                                    {effectiveClosed ? 'Closed' : 'Open'}
+                                                </span>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                disabled={savingStatus}
+                                                onClick={() => handleTogglePortalClose(portal.key)}
+                                                className={`w-full py-2 px-3 rounded-lg text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                                                    isPortalClosed
+                                                        ? 'bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border-emerald-500/30'
+                                                        : 'bg-red-600/15 hover:bg-red-600 text-red-400 hover:text-white border-red-500/30'
+                                                }`}
+                                            >
+                                                {isPortalClosed ? `Open ${portal.label}` : `Close ${portal.label}`}
+                                            </button>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </div>
                     </div>

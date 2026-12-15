@@ -7,7 +7,7 @@
 import React, { useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, useNavigationType, useNavigate } from 'react-router-dom';
 import api from './services/api';
-import { ShieldAlert, RefreshCw, Lock, Eye, EyeOff, AlertTriangle } from 'lucide-react';
+import { Lock, Eye, EyeOff, AlertTriangle, AlertCircle, ArrowLeft } from 'lucide-react';
 import Navbar from './components/Navbar';
 import NotificationTicker from './components/NotificationTicker';
 import Home from './pages/Home';
@@ -36,6 +36,25 @@ import Footer from './components/Footer';
 import FlashOfferBanner from './components/FlashOfferBanner';
 
 const SITE_STATUS_CACHE_KEY = 'careersync_site_status_cache';
+const DEFAULT_CLOSURE_SUBTITLE = 'This website is currently closed by the administrator. Please try again later.';
+const DEFAULT_CLOSED_PORTALS = { student: false, faculty: false, tpo: false, recruiter: false };
+
+const resolvePortalKeyFromLocation = (location) => {
+  const path = String(location?.pathname || '').toLowerCase();
+  if (path.startsWith('/student-dashboard')) return 'student';
+  if (path.startsWith('/faculty-dashboard')) return 'faculty';
+  if (path.startsWith('/tpo-dashboard') || path.startsWith('/institution')) return 'tpo';
+  if (path.startsWith('/recruiter-dashboard') || path.startsWith('/employer')) return 'recruiter';
+  if (path === '/login' || path === '/register') {
+    const searchPortal = new URLSearchParams(location?.search || '').get('portal');
+    const rawPortal = String(searchPortal || location?.state?.portal || '').trim().toLowerCase();
+    if (rawPortal === 'student') return 'student';
+    if (rawPortal === 'faculty') return 'faculty';
+    if (rawPortal === 'tpo') return 'tpo';
+    if (rawPortal === 'recruiter' || rawPortal === 'industry') return 'recruiter';
+  }
+  return null;
+};
 
 const readCachedSiteStatus = () => {
   try {
@@ -45,6 +64,8 @@ const readCachedSiteStatus = () => {
     if (typeof parsed?.isSiteClosed === 'boolean') {
       return {
         isSiteClosed: parsed.isSiteClosed,
+        closedPortals: { ...DEFAULT_CLOSED_PORTALS, ...(parsed.closedPortals || {}) },
+        closureSubtitle: parsed.closureSubtitle || DEFAULT_CLOSURE_SUBTITLE,
         closureReason: parsed.closureReason || ''
       };
     }
@@ -56,6 +77,8 @@ const writeCachedSiteStatus = (statusObj) => {
   try {
     localStorage.setItem(SITE_STATUS_CACHE_KEY, JSON.stringify({
       isSiteClosed: Boolean(statusObj?.isSiteClosed),
+      closedPortals: { ...DEFAULT_CLOSED_PORTALS, ...(statusObj?.closedPortals || {}) },
+      closureSubtitle: statusObj?.closureSubtitle || DEFAULT_CLOSURE_SUBTITLE,
       closureReason: statusObj?.closureReason || ''
     }));
   } catch {}
@@ -67,7 +90,8 @@ const AppContent = () => {
   const navigate = useNavigate();
   const { user, updateUser, logout, loading: authLoading } = useContext(AuthContext);
   const prevPathnameRef = useRef(location.pathname);
-  const [siteStatus, setSiteStatus] = useState(() => readCachedSiteStatus() || { isSiteClosed: false, closureReason: '' });
+  const lastAccessibleUrlRef = useRef('/');
+  const [siteStatus, setSiteStatus] = useState(() => readCachedSiteStatus() || { isSiteClosed: false, closedPortals: { ...DEFAULT_CLOSED_PORTALS }, closureSubtitle: DEFAULT_CLOSURE_SUBTITLE, closureReason: '' });
   const [siteStatusReady, setSiteStatusReady] = useState(() => Boolean(readCachedSiteStatus()));
   const [showAdminContactLogin, setShowAdminContactLogin] = useState(false);
   const [adminEmail, setAdminEmail] = useState('');
@@ -257,6 +281,8 @@ const AppContent = () => {
       if (res.data?.success && res.data?.data) {
         const nextStatus = {
           isSiteClosed: Boolean(res.data.data.isSiteClosed),
+          closedPortals: { ...DEFAULT_CLOSED_PORTALS, ...(res.data.data.closedPortals || {}) },
+          closureSubtitle: res.data.data.closureSubtitle || DEFAULT_CLOSURE_SUBTITLE,
           closureReason: res.data.data.closureReason || ''
         };
         setSiteStatus(nextStatus);
@@ -275,6 +301,8 @@ const AppContent = () => {
       if (e?.detail) {
         const nextStatus = {
           isSiteClosed: Boolean(e.detail.isSiteClosed),
+          closedPortals: { ...DEFAULT_CLOSED_PORTALS, ...(e.detail.closedPortals || {}) },
+          closureSubtitle: e.detail.closureSubtitle || DEFAULT_CLOSURE_SUBTITLE,
           closureReason: e.detail.closureReason || ''
         };
         setSiteStatus(nextStatus);
@@ -340,6 +368,15 @@ const AppContent = () => {
     (location.pathname.startsWith('/admin-dashboard') &&
       (user?.role === 'admin' || (authLoading && Boolean(localStorage.getItem('token')))));
 
+  const matchedPortalKey = resolvePortalKeyFromLocation(location);
+  const isPortalBlocked = Boolean(matchedPortalKey && siteStatus.closedPortals?.[matchedPortalKey]);
+
+  useEffect(() => {
+    if (siteStatusReady && !siteStatus.isSiteClosed && !isPortalBlocked && !isAdminRoute) {
+      lastAccessibleUrlRef.current = `${location.pathname}${location.search || ''}` || '/';
+    }
+  }, [siteStatusReady, siteStatus.isSiteClosed, isPortalBlocked, isAdminRoute, location.pathname, location.search]);
+
   if (!siteStatusReady && !isAdminRoute) {
     return (
       <div className="min-h-[100dvh] w-full bg-slate-950 flex items-center justify-center">
@@ -348,53 +385,61 @@ const AppContent = () => {
     );
   }
 
-  if (siteStatus.isSiteClosed && !isAdminRoute) {
+  if ((siteStatus.isSiteClosed || isPortalBlocked) && !isAdminRoute) {
     const trimmedReason = String(siteStatus.closureReason || '').trim();
+    const subtitleText = String(siteStatus.closureSubtitle || DEFAULT_CLOSURE_SUBTITLE).trim();
+    const showPortalBackButton = !siteStatus.isSiteClosed && isPortalBlocked;
     return (
-      <div className="min-h-[100dvh] w-full bg-slate-950 text-white flex items-center justify-center p-6 font-sans relative overflow-hidden">
-        <div className="fixed inset-0 pointer-events-none">
-          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[28rem] h-[28rem] bg-red-600/10 rounded-full blur-[130px]" />
-        </div>
-        <div className="max-w-lg w-full bg-[#111827]/90 border border-red-500/30 rounded-3xl p-8 shadow-2xl relative z-10 text-center space-y-5 backdrop-blur-xl">
-          <div className="w-16 h-16 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center mx-auto text-red-400">
-            <ShieldAlert className="w-8 h-8" />
+      <div className="min-h-[100dvh] w-full bg-slate-950 text-white flex items-center justify-center p-6 font-sans relative">
+        {showPortalBackButton && (
+          <button
+            type="button"
+            onClick={() => {
+              resetUnavailableAdminForm();
+              setShowAdminContactLogin(false);
+              navigate(lastAccessibleUrlRef.current || '/', { replace: true });
+            }}
+            aria-label="Go back"
+            title="Back"
+            className="fixed top-5 left-5 sm:top-6 sm:left-6 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs sm:text-sm font-medium text-gray-200 hover:text-white cursor-pointer transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
+        )}
+        <div className="max-w-lg w-full text-center space-y-4">
+          <div className="flex justify-center">
+            <AlertCircle className="w-11 h-11 text-red-400" strokeWidth={1.75} />
           </div>
-          <div className="space-y-2">
-            <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest bg-red-500/15 text-red-300 border border-red-500/30 inline-block">
+
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-red-400">
               Service Unavailable
-            </span>
-            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+            </p>
+            <h1 className="text-xl sm:text-2xl font-semibold text-white tracking-tight">
               The page you are trying to open is unavailable
             </h1>
-            <p className="text-xs sm:text-sm text-gray-400">
-              This website is currently closed by the administrator. Please try again later.
-            </p>
+            {subtitleText && (
+              <p className="text-xs sm:text-sm text-gray-400 leading-relaxed whitespace-pre-line">
+                {subtitleText}
+              </p>
+            )}
           </div>
 
           {trimmedReason && (
-            <div className="text-left bg-black/40 border border-gray-800 rounded-2xl p-4 space-y-1">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Reason</div>
-              <p className="text-xs sm:text-sm text-gray-200 leading-relaxed whitespace-pre-line">{trimmedReason}</p>
-            </div>
+            <p className="text-xs sm:text-sm text-amber-300/90 leading-relaxed whitespace-pre-line">
+              Reason: {trimmedReason}
+            </p>
           )}
 
-          <button
-            type="button"
-            onClick={fetchSiteStatus}
-            className="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Check Again</span>
-          </button>
-
-          <div className="pt-2 border-t border-gray-800/80 space-y-3">
+          <div className="pt-2 space-y-3">
             <button
               type="button"
               onClick={() => {
                 resetUnavailableAdminForm();
                 setShowAdminContactLogin((prev) => !prev);
               }}
-              className="text-xs font-semibold text-blue-400 hover:text-blue-300 underline-offset-4 hover:underline cursor-pointer transition-colors"
+              className="text-xs font-medium text-blue-400 hover:text-blue-300 underline-offset-4 hover:underline cursor-pointer transition-colors"
             >
               {showAdminContactLogin ? 'Hide Administrator Login' : 'Contact Administrator'}
             </button>

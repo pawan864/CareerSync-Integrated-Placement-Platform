@@ -1679,7 +1679,17 @@ exports.updateStudentVisibilityPolicy = async (req, res) => {
     }
 };
 
-// GET /api/admin/site-status - Public check whether the entire website is closed by Admin
+const DEFAULT_CLOSURE_SUBTITLE = 'This website is currently closed by the administrator. Please try again later.';
+const DEFAULT_CLOSED_PORTALS = { student: false, faculty: false, tpo: false, recruiter: false };
+
+const normalizeClosedPortals = (raw = {}) => ({
+    student: Boolean(raw?.student),
+    faculty: Boolean(raw?.faculty),
+    tpo: Boolean(raw?.tpo),
+    recruiter: Boolean(raw?.recruiter)
+});
+
+// GET /api/admin/site-status - Public check whether the entire website or specific portals are closed by Admin
 exports.getSiteStatus = async (req, res) => {
     try {
         let settings = await SiteSettings.findOne({ key: 'global' }).lean();
@@ -1687,6 +1697,8 @@ exports.getSiteStatus = async (req, res) => {
             settings = {
                 key: 'global',
                 isSiteClosed: false,
+                closedPortals: { ...DEFAULT_CLOSED_PORTALS },
+                closureSubtitle: DEFAULT_CLOSURE_SUBTITLE,
                 closureReason: '',
                 updatedBy: '',
                 updatedAt: null
@@ -1696,6 +1708,8 @@ exports.getSiteStatus = async (req, res) => {
             success: true,
             data: {
                 isSiteClosed: Boolean(settings.isSiteClosed),
+                closedPortals: normalizeClosedPortals(settings.closedPortals),
+                closureSubtitle: settings.closureSubtitle !== undefined ? settings.closureSubtitle : DEFAULT_CLOSURE_SUBTITLE,
                 closureReason: settings.closureReason || '',
                 updatedBy: settings.updatedBy || '',
                 updatedAt: settings.updatedAt || null
@@ -1707,10 +1721,10 @@ exports.getSiteStatus = async (req, res) => {
     }
 };
 
-// PUT /api/admin/site-status - Admin toggle to close or reopen the entire website (reason is optional)
+// PUT /api/admin/site-status - Admin toggle to close/reopen global website or individual portals (reason is optional)
 exports.updateSiteStatus = async (req, res) => {
     try {
-        const { isSiteClosed, closureReason } = req.body || {};
+        const { isSiteClosed, closedPortals, closureSubtitle, closureReason } = req.body || {};
 
         let settings = await SiteSettings.findOne({ key: 'global' });
         if (!settings) {
@@ -1720,6 +1734,18 @@ exports.updateSiteStatus = async (req, res) => {
         if (isSiteClosed !== undefined) {
             settings.isSiteClosed = Boolean(isSiteClosed);
         }
+        if (closedPortals && typeof closedPortals === 'object') {
+            const current = normalizeClosedPortals(settings.closedPortals);
+            settings.closedPortals = {
+                student: closedPortals.student !== undefined ? Boolean(closedPortals.student) : current.student,
+                faculty: closedPortals.faculty !== undefined ? Boolean(closedPortals.faculty) : current.faculty,
+                tpo: closedPortals.tpo !== undefined ? Boolean(closedPortals.tpo) : current.tpo,
+                recruiter: closedPortals.recruiter !== undefined ? Boolean(closedPortals.recruiter) : current.recruiter
+            };
+        }
+        if (closureSubtitle !== undefined) {
+            settings.closureSubtitle = String(closureSubtitle).trim();
+        }
         if (closureReason !== undefined) {
             settings.closureReason = String(closureReason).trim();
         }
@@ -1728,14 +1754,17 @@ exports.updateSiteStatus = async (req, res) => {
 
         await settings.save();
 
+        const normalizedPortals = normalizeClosedPortals(settings.closedPortals);
+        const closedPortalNames = Object.entries(normalizedPortals)
+            .filter(([, isClosed]) => isClosed)
+            .map(([name]) => name.toUpperCase());
+
         try {
             await AuditLog.create({
                 user: settings.updatedBy,
                 role: 'admin',
-                action: settings.isSiteClosed ? 'WEBSITE_CLOSED' : 'WEBSITE_REOPENED',
-                details: settings.isSiteClosed
-                    ? `Admin closed the entire public website.${settings.closureReason ? ` Reason: ${settings.closureReason}` : ' (No reason specified)'}`
-                    : 'Admin reopened the public website.'
+                action: settings.isSiteClosed ? 'WEBSITE_CLOSED' : 'WEBSITE_STATUS_UPDATED',
+                details: `Global closed: ${settings.isSiteClosed}; Closed portals: ${closedPortalNames.length > 0 ? closedPortalNames.join(', ') : 'None'}.${settings.closureReason ? ` Reason: ${settings.closureReason}` : ''}`
             });
         } catch (auditErr) {
             // Do not fail settings update if audit logging fails
@@ -1745,9 +1774,13 @@ exports.updateSiteStatus = async (req, res) => {
             success: true,
             message: settings.isSiteClosed
                 ? 'Entire website is now closed for visitors.'
-                : 'Website is now live and accessible again.',
+                : closedPortalNames.length > 0
+                ? `Website updated (${closedPortalNames.join(', ')} closed).`
+                : 'Website and all portals are now live and accessible.',
             data: {
                 isSiteClosed: Boolean(settings.isSiteClosed),
+                closedPortals: normalizedPortals,
+                closureSubtitle: settings.closureSubtitle !== undefined ? settings.closureSubtitle : DEFAULT_CLOSURE_SUBTITLE,
                 closureReason: settings.closureReason || '',
                 updatedBy: settings.updatedBy,
                 updatedAt: settings.updatedAt
