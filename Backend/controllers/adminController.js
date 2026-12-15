@@ -1817,23 +1817,33 @@ exports.emergencyAdminLogin = async (req, res) => {
             });
         }
 
-        const adminUser = await User.findOne({ email: cleanEmail }).select('+password');
-        if (!adminUser || adminUser.role !== 'admin') {
+        const escapeRegex = (val) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const emailRegex = new RegExp(`^${escapeRegex(cleanEmail)}$`, 'i');
+
+        const adminCandidates = await User.find({
+            role: 'admin',
+            $or: [
+                { email: emailRegex },
+                { corporateEmail: emailRegex }
+            ]
+        }).select('+password');
+
+        let matchedAdmin = null;
+        for (const candidate of adminCandidates) {
+            if (candidate?.password && (await candidate.matchPassword(password))) {
+                matchedAdmin = candidate;
+                break;
+            }
+        }
+
+        if (!matchedAdmin) {
             return res.status(401).json({
                 success: false,
                 error: 'Invalid administrator credentials.'
             });
         }
 
-        const isMatch = await adminUser.matchPassword(password);
-        if (!isMatch) {
-            return res.status(401).json({
-                success: false,
-                error: 'Invalid administrator credentials.'
-            });
-        }
-
-        const verificationToken = signEmergencyVerificationToken(adminUser._id.toString());
+        const verificationToken = signEmergencyVerificationToken(matchedAdmin._id.toString());
 
         res.status(200).json({
             success: true,

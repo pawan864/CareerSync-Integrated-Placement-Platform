@@ -374,7 +374,7 @@ exports.updateAccountProfile = async (req, res, next) => {
 
         if (email !== undefined) {
             const normalizedEmail = String(email).trim().toLowerCase();
-            const emailRegex = /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/;
+            const emailRegex = /^\w+([\.+-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$/;
             if (!emailRegex.test(normalizedEmail)) {
                 return res.status(400).json({ success: false, error: 'Please enter a valid email address.' });
             }
