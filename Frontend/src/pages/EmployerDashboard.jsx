@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AuthContext } from '../context/AuthContext';
+import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../context/AuthContext';
 import api from '../services/api';
 import {
     Users, Briefcase, CheckCircle2, TrendingUp, BarChart3, ShieldAlert,
@@ -11,16 +11,28 @@ import {
     Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck, Mail,
     MapPin, Globe, Phone, FileText, Filter, Code, Cpu,
     MessageSquare, ExternalLink, UserCheck, Star, BookmarkCheck,
-    CheckSquare, Handshake
+    CheckSquare, Handshake, Bell, CheckCheck, User, Lock, KeyRound, Save, Eye, EyeOff, Pencil
 } from 'lucide-react';
 
+const VALID_RECRUITER_TABS = ['overview', 'profile', 'skills', 'opportunities', 'talent', 'collaboration', 'notices'];
+
 const EmployerDashboard = () => {
-    const { logout, user } = useContext(AuthContext);
+    const { logout, user, updateUser, loading: authLoading } = useContext(AuthContext);
     const navigate = useNavigate();
 
-    // Active Navigation Tab
-    // 'overview' | 'profile' | 'skills' | 'opportunities' | 'talent' | 'collaboration'
-    const [activeTab, setActiveTab] = useState('overview');
+    // Active Navigation Tab — persisted across refresh via URL ?tab= & sessionStorage
+    // 'overview' | 'profile' | 'skills' | 'opportunities' | 'talent' | 'collaboration' | 'notices'
+    const [activeTab, setActiveTab] = useState(() => {
+        if (typeof window !== 'undefined') {
+            try {
+                const urlTab = new URLSearchParams(window.location.search).get('tab');
+                if (urlTab && VALID_RECRUITER_TABS.includes(urlTab)) return urlTab;
+                const savedTab = sessionStorage.getItem(PORTAL_TAB_STORAGE_KEYS.recruiter);
+                if (savedTab && VALID_RECRUITER_TABS.includes(savedTab)) return savedTab;
+            } catch {}
+        }
+        return 'overview';
+    });
     const [collabSubTab, setCollabSubTab] = useState('partnerships'); // 'partnerships' | 'mentorship' | 'curriculum' | 'problems'
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -78,8 +90,296 @@ const EmployerDashboard = () => {
         industryDomain: 'Cloud & AI Infrastructure', skillsDemanded: 'Kubernetes, FastAPI, Vector Databases, Docker', currentStudentProficiency: 'Low', marketUrgency: 'High', collegeTarget: 'All Partner Institutions', feedbackDetails: ''
     });
 
-    // Maintenance State
+    // Maintenance & Real-Time Notifications & Profile Edit State
     const [maintenanceInfo, setMaintenanceInfo] = useState({ isMaintenance: false, message: '' });
+    const recruiterReaderKey = String(user?._id || user?.id || user?.email || '').trim();
+    const recruiterReadStorageKey = recruiterReaderKey ? `careersync_recruiter_read_notifs_${recruiterReaderKey}` : '';
+    const [recruiterNotifs, setRecruiterNotifs] = useState([]);
+    const [recruiterReadIds, setRecruiterReadIds] = useState([]);
+    const [isRecruiterNotifOpen, setIsRecruiterNotifOpen] = useState(false);
+    const [noticeSearch, setNoticeSearch] = useState('');
+    const [noticeDateFilter, setNoticeDateFilter] = useState('');
+    const [noticeHistoryFilter, setNoticeHistoryFilter] = useState('all');
+    const recruiterNotifRef = useRef(null);
+    const pendingScrollNoticeIdRef = useRef(null);
+
+    const [isEditingProfile, setIsEditingProfile] = useState(false);
+    const [savingProfile, setSavingProfile] = useState(false);
+    const [profileFeedback, setProfileFeedback] = useState(null);
+    const [accountForm, setAccountForm] = useState({
+        name: user?.name || '',
+        email: user?.email || '',
+        phone: user?.phone || '',
+        designation: user?.designation || '',
+        companyName: user?.companyName || '',
+        industryDomain: user?.industryType || '',
+        website: user?.website || '',
+        corporatePhone: '',
+        headquarters: user?.location || '',
+        companySize: user?.companySize || '',
+        description: ''
+    });
+    const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    const [showPasswords, setShowPasswords] = useState({ current: false, next: false, confirm: false });
+    const [savingPassword, setSavingPassword] = useState(false);
+    const [passwordFeedback, setPasswordFeedback] = useState(null);
+
+    useEffect(() => {
+        if (!user && !profileData) return;
+        setAccountForm(prev => ({
+            ...prev,
+            name: user?.name ?? prev.name,
+            email: user?.email ?? prev.email,
+            phone: user?.phone ?? prev.phone,
+            designation: user?.designation ?? prev.designation,
+            companyName: profileData?.companyName || user?.companyName || prev.companyName || '',
+            industryDomain: profileData?.industryDomain || user?.industryType || prev.industryDomain || '',
+            website: profileData?.website || user?.website || prev.website || '',
+            corporatePhone: profileData?.corporatePhone || user?.phone || prev.corporatePhone || '',
+            headquarters: profileData?.headquarters || user?.location || prev.headquarters || '',
+            companySize: profileData?.companySize || user?.companySize || prev.companySize || '',
+            description: profileData?.description || prev.description || ''
+        }));
+    }, [user, profileData]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || !VALID_RECRUITER_TABS.includes(activeTab)) return;
+        try {
+            sessionStorage.setItem(PORTAL_TAB_STORAGE_KEYS.recruiter, activeTab);
+            const url = new URL(window.location.href);
+            if (url.searchParams.get('tab') !== activeTab) {
+                url.searchParams.set('tab', activeTab);
+                window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+            }
+        } catch {}
+    }, [activeTab]);
+
+    useEffect(() => {
+        if (!recruiterReadStorageKey) {
+            setRecruiterReadIds([]);
+            return;
+        }
+        try {
+            const cached = JSON.parse(localStorage.getItem(recruiterReadStorageKey));
+            setRecruiterReadIds(Array.isArray(cached) ? cached : []);
+        } catch {
+            setRecruiterReadIds([]);
+        }
+    }, [recruiterReadStorageKey]);
+
+    const isRecruiterNotifRead = (notif) => {
+        if (!notif) return true;
+        if (recruiterReadIds.includes(notif._id)) return true;
+        if (recruiterReaderKey && Array.isArray(notif.readBy) && notif.readBy.includes(recruiterReaderKey)) return true;
+        return false;
+    };
+
+    const fetchRecruiterNotifs = async () => {
+        try {
+            const params = new URLSearchParams({ audience: 'recruiter' });
+            if (user?.email) params.set('email', user.email);
+            const res = await api.get(`/notifications?${params.toString()}`);
+            if (res.data?.success && Array.isArray(res.data.data)) {
+                setRecruiterNotifs(res.data.data);
+                if (recruiterReaderKey) {
+                    const dbReadIds = res.data.data
+                        .filter(n => Array.isArray(n.readBy) && n.readBy.includes(recruiterReaderKey))
+                        .map(n => n._id);
+                    if (dbReadIds.length > 0) {
+                        setRecruiterReadIds(prev => {
+                            const merged = Array.from(new Set([...prev, ...dbReadIds]));
+                            if (merged.length !== prev.length && recruiterReadStorageKey) {
+                                try {
+                                    localStorage.setItem(recruiterReadStorageKey, JSON.stringify(merged));
+                                } catch {}
+                            }
+                            return merged;
+                        });
+                    }
+                }
+            }
+        } catch (err) {
+            console.error('Failed to fetch recruiter notifications:', err);
+        }
+    };
+
+    useEffect(() => {
+        fetchRecruiterNotifs();
+        const interval = setInterval(() => {
+            if (typeof document === 'undefined' || !document.hidden) {
+                fetchRecruiterNotifs();
+            }
+        }, 5000);
+        return () => clearInterval(interval);
+    }, [user?.email, recruiterReaderKey]);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (recruiterNotifRef.current && !recruiterNotifRef.current.contains(event.target)) {
+                setIsRecruiterNotifOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    useEffect(() => {
+        if (activeTab !== 'notices' || !pendingScrollNoticeIdRef.current) return;
+        const targetId = pendingScrollNoticeIdRef.current;
+        const tryScroll = () => {
+            const el = document.getElementById(`recruiter-notice-card-${targetId}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                pendingScrollNoticeIdRef.current = null;
+                return true;
+            }
+            return false;
+        };
+        if (tryScroll()) return;
+        const t1 = setTimeout(tryScroll, 300);
+        const t2 = setTimeout(tryScroll, 650);
+        return () => {
+            clearTimeout(t1);
+            clearTimeout(t2);
+        };
+    }, [activeTab, recruiterNotifs]);
+
+    const markSingleRecruiterNotifRead = async (id) => {
+        if (!recruiterReadIds.includes(id)) {
+            const updated = [...recruiterReadIds, id];
+            setRecruiterReadIds(updated);
+            if (recruiterReadStorageKey) {
+                try {
+                    localStorage.setItem(recruiterReadStorageKey, JSON.stringify(updated));
+                } catch {}
+            }
+        }
+        if (recruiterReaderKey && id) {
+            try {
+                await api.patch(`/notifications/${id}/read`, { reader: recruiterReaderKey });
+            } catch {}
+        }
+    };
+
+    const markAllRecruiterNotifsRead = async () => {
+        const allIds = recruiterNotifs.map(n => n._id);
+        const combined = Array.from(new Set([...recruiterReadIds, ...allIds]));
+        setRecruiterReadIds(combined);
+        if (recruiterReadStorageKey) {
+            try {
+                localStorage.setItem(recruiterReadStorageKey, JSON.stringify(combined));
+            } catch {}
+        }
+        if (recruiterReaderKey && allIds.length > 0) {
+            try {
+                await api.patch('/notifications/read-all', { reader: recruiterReaderKey, ids: allIds });
+            } catch {}
+        }
+    };
+
+    const recruiterUnreadCount = recruiterNotifs.filter(n => !isRecruiterNotifRead(n)).length;
+
+    const handleRecruiterNotifClick = (notif) => {
+        markSingleRecruiterNotifRead(notif._id);
+        setIsRecruiterNotifOpen(false);
+        pendingScrollNoticeIdRef.current = notif._id;
+        setNoticeSearch('');
+        setNoticeDateFilter('');
+        setNoticeHistoryFilter('all');
+        setActiveTab('notices');
+    };
+
+    const filteredRecruiterNotices = recruiterNotifs.filter(item => {
+        const q = noticeSearch.trim().toLowerCase();
+        if (q) {
+            const hay = [item.title, item.description, item.senderName, item.sender, item.senderId, item.regardingLabel, item.category]
+                .filter(Boolean).join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        if (noticeDateFilter) {
+            const iso = item.createdAt ? new Date(item.createdAt).toISOString().split('T')[0] : '';
+            if (iso !== noticeDateFilter) return false;
+        }
+        if (noticeHistoryFilter !== 'all') {
+            const days = Number(noticeHistoryFilter);
+            const ts = item.createdAt ? new Date(item.createdAt).getTime() : 0;
+            if (!ts || (Date.now() - ts) > days * 24 * 60 * 60 * 1000) return false;
+        }
+        return true;
+    });
+
+    const handleSaveRecruiterProfile = async (e) => {
+        e.preventDefault();
+        setProfileFeedback(null);
+        setSavingProfile(true);
+        try {
+            const [accRes, compRes] = await Promise.all([
+                api.put('/profile/account', {
+                    name: accountForm.name,
+                    email: accountForm.email,
+                    phone: accountForm.phone || accountForm.corporatePhone,
+                    designation: accountForm.designation,
+                    companyName: accountForm.companyName,
+                    website: accountForm.website,
+                    industryType: accountForm.industryDomain,
+                    companySize: accountForm.companySize,
+                    location: accountForm.headquarters
+                }),
+                api.put('/recruiter/profile', {
+                    companyName: accountForm.companyName,
+                    industryDomain: accountForm.industryDomain,
+                    website: accountForm.website,
+                    contactEmail: accountForm.email,
+                    corporatePhone: accountForm.corporatePhone,
+                    headquarters: accountForm.headquarters,
+                    companySize: accountForm.companySize,
+                    description: accountForm.description
+                })
+            ]);
+            if (accRes.data?.success && accRes.data?.data) {
+                updateUser(accRes.data.data);
+            }
+            if (compRes.data?.success && compRes.data?.data) {
+                setProfileData(compRes.data.data);
+            }
+            setProfileFeedback({ type: 'success', text: 'Recruiter & company profile updated in database.' });
+            showToast('Recruiter & company profile saved to database.');
+            setIsEditingProfile(false);
+        } catch (err) {
+            const msg = err.response?.data?.error || 'Failed to update recruiter profile.';
+            setProfileFeedback({ type: 'error', text: msg });
+            showToast(msg);
+        } finally {
+            setSavingProfile(false);
+        }
+    };
+
+    const handleUpdateRecruiterPassword = async (e) => {
+        e.preventDefault();
+        setPasswordFeedback(null);
+        if (passwordForm.newPassword.length < 6) {
+            setPasswordFeedback({ type: 'error', text: 'New password must be at least 6 characters long.' });
+            return;
+        }
+        if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+            setPasswordFeedback({ type: 'error', text: 'New password and confirm password do not match.' });
+            return;
+        }
+        setSavingPassword(true);
+        try {
+            const res = await api.put('/profile/account/password', passwordForm);
+            if (res.data?.success) {
+                setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+                setShowPasswords({ current: false, next: false, confirm: false });
+                setPasswordFeedback({ type: 'success', text: res.data.message || 'Password updated in database.' });
+                showToast('Password updated successfully in database.');
+            }
+        } catch (err) {
+            setPasswordFeedback({ type: 'error', text: err.response?.data?.error || 'Failed to update password.' });
+        } finally {
+            setSavingPassword(false);
+        }
+    };
 
     const showToast = (msg) => {
         setToastMessage(msg);
@@ -146,6 +446,12 @@ const EmployerDashboard = () => {
     useEffect(() => {
         loadAllRecruiterData();
         fetchMaintenance();
+        const interval = setInterval(() => {
+            if (typeof document === 'undefined' || !document.hidden) {
+                loadAllRecruiterData();
+            }
+        }, 10000);
+        return () => clearInterval(interval);
     }, []);
 
     // Action Handlers
@@ -284,11 +590,12 @@ const EmployerDashboard = () => {
 
     const sidebarItems = [
         { id: 'overview', label: 'Executive Overview', icon: LayoutDashboard },
-        { id: 'profile', label: 'Company Profile (UC-15)', icon: Building2 },
+        { id: 'profile', label: 'Profile & Company (UC-15)', icon: Building2 },
         { id: 'skills', label: 'Skill Requirement Mapping (UC-16)', icon: Cpu },
         { id: 'opportunities', label: 'Postings Hub (UC-17 & 18)', icon: Briefcase },
         { id: 'talent', label: 'Candidate Discovery (UC-19 & 20)', icon: Users },
-        { id: 'collaboration', label: 'Academia Collaboration (UC-21-24)', icon: Handshake }
+        { id: 'collaboration', label: 'Academia Collaboration (UC-21-24)', icon: Handshake },
+        { id: 'notices', label: 'Notices & Circulars', icon: Bell }
     ];
 
     const metrics = overviewData?.metrics || {
@@ -349,17 +656,15 @@ const EmployerDashboard = () => {
 
             <div className="flex flex-1 overflow-hidden">
                 {/* SIDEBAR */}
-                <motion.div 
-                    initial={{ x: -280 }}
-                    animate={{ x: 0 }}
-                    className={`fixed md:relative h-full bg-[#0f172a] flex flex-col z-30 shadow-2xl transition-all duration-300 ${
+                <aside
+                    className={`fixed md:relative h-full bg-[#0f172a] flex flex-col z-30 shadow-2xl transition-[width,transform] duration-200 ${
                         sidebarCollapsed ? 'w-64 md:w-20' : 'w-64'
                     } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
                 >
                     <div className="absolute inset-0 bg-gradient-to-b from-[#0f172a]/95 via-[#1e1b4b]/80 to-[#0f172a] z-0"></div>
 
                     {/* Brand */}
-                    <div className={`h-20 flex items-center border-b border-indigo-950/60 relative z-10 bg-black/40 shadow-inner transition-all ${
+                    <div className={`h-20 flex items-center border-b border-indigo-950/60 relative z-10 bg-black/40 shadow-inner ${
                         sidebarCollapsed ? 'px-6 md:justify-center md:px-2' : 'px-6'
                     }`}>
                         <div className={`w-8 h-8 bg-gradient-to-br from-amber-400 to-indigo-600 rounded-lg flex items-center justify-center shadow-[0_0_15px_rgba(99,102,241,0.4)] shrink-0 ${
@@ -374,15 +679,21 @@ const EmployerDashboard = () => {
                     </div>
 
                     {/* Company Verified Badge & Sidebar Collapse Toggle */}
-                    <div className={`py-3.5 border-b border-indigo-950/40 relative z-10 bg-black/20 transition-all ${
+                    <div className={`py-3.5 border-b border-indigo-950/40 relative z-10 bg-black/20 ${
                         sidebarCollapsed ? 'px-5 md:px-2' : 'px-5'
                     }`}>
                         <div className={`flex items-center gap-2 ${sidebarCollapsed ? 'justify-between md:justify-center' : 'justify-between'}`}>
                             <div className={`flex items-center space-x-1.5 min-w-0 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
-                                <p className="text-xs font-bold text-white truncate" title={user?.companyName || 'Azisly Technologies'}>
-                                    {user?.companyName || 'Azisly Technologies'}
-                                </p>
-                                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" title="Verified Recruiter" />
+                                {!user && authLoading ? (
+                                    <div className="h-4 w-32 rounded bg-white/15 animate-pulse" />
+                                ) : (
+                                    <>
+                                        <p className="text-xs font-bold text-white truncate" title={profileData?.companyName || user?.companyName || 'Recruiter Portal'}>
+                                            {profileData?.companyName || user?.companyName || 'Recruiter Portal'}
+                                        </p>
+                                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" title="Verified Recruiter" />
+                                    </>
+                                )}
                             </div>
                             <button
                                 type="button"
@@ -401,9 +712,13 @@ const EmployerDashboard = () => {
                             </button>
                         </div>
                         <div className={`flex items-center space-x-1.5 mt-1 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
-                            <span className="text-[10px] font-semibold text-indigo-300 bg-indigo-500/10 px-2 py-0.5 rounded-md border border-indigo-500/20 truncate">
-                                {profileData?.industryDomain || 'Enterprise Cloud & AI'}
-                            </span>
+                            {!user && authLoading ? (
+                                <div className="h-4 w-24 rounded-md bg-indigo-500/20 animate-pulse" />
+                            ) : (
+                                <span className="text-[10px] font-semibold text-indigo-300 bg-indigo-500/10 px-2 py-0.5 rounded-md border border-indigo-500/20 truncate">
+                                    {profileData?.industryDomain || user?.industryType || 'Campus Hiring Partner'}
+                                </span>
+                            )}
                         </div>
                     </div>
 
@@ -430,15 +745,29 @@ const EmployerDashboard = () => {
 
                     {/* Recruiter Profile & Sign Out */}
                     <div className={`p-4 border-t border-indigo-950/60 relative z-10 bg-black/30 space-y-3 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
-                        <div className={`flex items-center space-x-3 ${sidebarCollapsed ? 'md:justify-center md:space-x-0' : ''}`}>
+                        <button
+                            type="button"
+                            onClick={() => { setActiveTab('profile'); setMobileMenuOpen(false); }}
+                            title="Open Recruiter Profile"
+                            className={`w-full flex items-center space-x-3 text-left rounded-lg p-1.5 -m-1.5 hover:bg-white/10 transition-colors cursor-pointer ${sidebarCollapsed ? 'md:justify-center md:space-x-0' : ''}`}
+                        >
                             <div className="w-8 h-8 rounded-full bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center text-white font-bold text-xs shrink-0" title={user?.name || 'Talent Lead'}>
-                                {user?.name ? user.name.charAt(0).toUpperCase() : 'R'}
+                                {user?.name ? user.name.charAt(0).toUpperCase() : (!authLoading ? 'R' : '')}
                             </div>
                             <div className={`overflow-hidden ${sidebarCollapsed ? 'md:hidden' : ''}`}>
-                                <p className="text-xs font-bold text-white truncate">{user?.name || 'Talent Lead'}</p>
-                                <p className="text-[10px] text-indigo-300 truncate">Campus Recruitment Head</p>
+                                {!user && authLoading ? (
+                                    <div className="space-y-1.5 py-0.5">
+                                        <div className="h-3.5 w-24 rounded bg-white/15 animate-pulse" />
+                                        <div className="h-2.5 w-28 rounded bg-indigo-300/20 animate-pulse" />
+                                    </div>
+                                ) : (
+                                    <>
+                                        <p className="text-xs font-bold text-white truncate">{user?.name || 'Talent Lead'}</p>
+                                        <p className="text-[10px] text-indigo-300 truncate">{user?.designation || 'Campus Recruitment Head'}</p>
+                                    </>
+                                )}
                             </div>
-                        </div>
+                        </button>
                         <button 
                             onClick={handleLogout}
                             title="Sign Out"
@@ -450,7 +779,7 @@ const EmployerDashboard = () => {
                             <span className={sidebarCollapsed ? 'md:hidden' : ''}>Sign Out</span>
                         </button>
                     </div>
-                </motion.div>
+                </aside>
 
                 {/* Mobile Overlay */}
                 {mobileMenuOpen && (
@@ -474,25 +803,120 @@ const EmployerDashboard = () => {
                             <div>
                                 <h1 className="text-base md:text-xl font-bold text-gray-900 leading-tight">
                                     {activeTab === 'overview' && 'Executive Overview & Pipeline'}
-                                    {activeTab === 'profile' && 'Industry Registration & Profile (UC-15)'}
+                                    {activeTab === 'profile' && 'Profile, Company & Security (UC-15)'}
                                     {activeTab === 'skills' && 'Industry Skill Requirement Mapping (UC-16)'}
                                     {activeTab === 'opportunities' && 'Opportunity Postings Hub (UC-17 & UC-18)'}
                                     {activeTab === 'talent' && 'Candidate Discovery & Shortlisting (UC-19 & UC-20)'}
                                     {activeTab === 'collaboration' && 'Academia–Industry Collaboration (UC-21 to UC-24)'}
+                                    {activeTab === 'notices' && 'Campus Notices & Circulars'}
                                 </h1>
                                 <p className="text-[11px] md:text-xs text-gray-500 hidden sm:block">
                                     {activeTab === 'overview' && 'Comprehensive hiring pipeline, candidate volume, and recruitment metrics'}
-                                    {activeTab === 'profile' && 'Verified company profile, contact details & institutional collaboration preferences'}
+                                    {activeTab === 'profile' && 'Verified company profile, recruiter credentials & password settings'}
                                     {activeTab === 'skills' && 'Role skill matrices that directly feed the student Skill-Gap Engine'}
                                     {activeTab === 'opportunities' && 'Post and manage job & internship openings with eligibility criteria'}
                                     {activeTab === 'talent' && 'Active talent pool search with privacy protection & one-click shortlisting'}
                                     {activeTab === 'collaboration' && 'College partnerships, student mentorship, curriculum advisory & real-world capstones'}
+                                    {activeTab === 'notices' && 'Official TPO & platform announcements for recruitment partners'}
                                 </p>
                             </div>
                         </div>
 
                         {/* Top Right Quick Actions */}
                         <div className="flex items-center space-x-2 md:space-x-3">
+                            {/* Recruiter Notification Bell beside Post Opportunity */}
+                            <div ref={recruiterNotifRef} className="relative">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsRecruiterNotifOpen(prev => !prev)}
+                                    className="relative p-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-xl transition-all cursor-pointer shadow-sm active:scale-95"
+                                    title="Notifications & Campus Circulars"
+                                    aria-label="Notifications"
+                                >
+                                    <Bell className="w-4 h-4 text-indigo-700" />
+                                    {recruiterUnreadCount > 0 && (
+                                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-red-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-white shadow-sm">
+                                            {recruiterUnreadCount > 9 ? '9+' : recruiterUnreadCount}
+                                        </span>
+                                    )}
+                                </button>
+
+                                <AnimatePresence>
+                                    {isRecruiterNotifOpen && (
+                                        <motion.div
+                                            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                                            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                                            transition={{ duration: 0.15 }}
+                                            className="absolute top-full mt-2.5 right-0 w-[320px] sm:w-[390px] bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden z-50 text-left"
+                                        >
+                                            <div className="p-3.5 border-b border-gray-100 bg-slate-50 flex items-center justify-between">
+                                                <div className="flex items-center gap-2">
+                                                    <Bell className="w-4 h-4 text-indigo-700" />
+                                                    <h3 className="font-bold text-xs sm:text-sm text-gray-900">Recruiter Notifications</h3>
+                                                    {recruiterUnreadCount > 0 && (
+                                                        <span className="text-[10px] bg-red-50 text-red-600 border border-red-200 px-2 py-0.5 rounded-full font-bold">
+                                                            {recruiterUnreadCount} unread
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {recruiterUnreadCount > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={markAllRecruiterNotifsRead}
+                                                        className="text-xs text-indigo-700 hover:text-indigo-900 font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                                                    >
+                                                        <CheckCheck className="w-3.5 h-3.5" />
+                                                        <span>Mark all read</span>
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            <div className="max-h-[340px] overflow-y-auto divide-y divide-gray-100 slim-scrollbar">
+                                                {recruiterNotifs.length === 0 ? (
+                                                    <div className="py-10 px-4 text-center text-gray-400">
+                                                        <Bell className="w-7 h-7 mx-auto mb-2 text-gray-300 stroke-1" />
+                                                        <p className="text-xs font-medium text-gray-500">No notifications yet</p>
+                                                        <p className="text-[11px] text-gray-400 mt-0.5">Campus drive updates &amp; circulars appear here.</p>
+                                                    </div>
+                                                ) : (
+                                                    recruiterNotifs.map(notif => {
+                                                        const isRead = isRecruiterNotifRead(notif);
+                                                        return (
+                                                            <div
+                                                                key={notif._id}
+                                                                onClick={() => handleRecruiterNotifClick(notif)}
+                                                                className={`p-3.5 hover:bg-slate-50 transition-colors cursor-pointer flex gap-3 items-start ${!isRead ? 'bg-red-50/40' : 'bg-white'}`}
+                                                            >
+                                                                <div className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center ${
+                                                                    !isRead
+                                                                        ? 'bg-red-100 text-red-600 border border-red-200'
+                                                                        : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                                                }`}>
+                                                                    <Bell className="w-4 h-4" />
+                                                                </div>
+                                                                <div className="flex-1 min-w-0">
+                                                                    <div className="flex items-center justify-between gap-2">
+                                                                        <p className={`text-xs truncate ${!isRead ? 'font-bold text-gray-900' : 'font-semibold text-gray-700'}`}>
+                                                                            {notif.title}
+                                                                        </p>
+                                                                        {!isRead && <span className="w-2 h-2 rounded-full bg-red-600 shrink-0" />}
+                                                                    </div>
+                                                                    <p className="text-[11px] text-gray-500 line-clamp-2 mt-0.5">{notif.description}</p>
+                                                                    <p className="text-[10px] text-gray-400 mt-1">
+                                                                        {notif.createdAt ? new Date(notif.createdAt).toLocaleString() : 'Recent'}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })
+                                                )}
+                                            </div>
+                                        </motion.div>
+                                    )}
+                                </AnimatePresence>
+                            </div>
+
                             <button
                                 onClick={() => setShowPostModal(true)}
                                 className="px-3 py-1.5 md:px-4 md:py-2 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
@@ -513,14 +937,6 @@ const EmployerDashboard = () => {
                             >
                                 <Award className="w-3.5 h-3.5" />
                                 <span>Post Capstone</span>
-                            </button>
-                            <button
-                                onClick={loadAllRecruiterData}
-                                disabled={refreshing}
-                                className="p-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95"
-                                title="Refresh Data"
-                            >
-                                <RefreshCw className={`w-4 h-4 text-indigo-600 ${refreshing ? 'animate-spin' : ''}`} />
                             </button>
                         </div>
                     </header>
@@ -748,12 +1164,88 @@ const EmployerDashboard = () => {
                                         </div>
 
                                         <button 
-                                            onClick={() => showToast('Profile details are synced with CareerSync Verification Registry.')}
-                                            className="px-4 py-2 border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl text-xs font-bold transition-all"
+                                            type="button"
+                                            onClick={() => {
+                                                setProfileFeedback(null);
+                                                setIsEditingProfile(prev => !prev);
+                                            }}
+                                            className="px-4 py-2 border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5"
                                         >
-                                            Edit Company Profile
+                                            <Pencil className="w-3.5 h-3.5" />
+                                            <span>{isEditingProfile ? 'Close Editor' : 'Edit Profile & Account'}</span>
                                         </button>
                                     </div>
+
+                                    {profileFeedback && (
+                                        <div className={`mt-4 px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-2 ${
+                                            profileFeedback.type === 'success'
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                                        }`}>
+                                            {profileFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                                            <span>{profileFeedback.text}</span>
+                                        </div>
+                                    )}
+
+                                    {isEditingProfile && (
+                                        <form onSubmit={handleSaveRecruiterProfile} className="mt-6 p-5 bg-slate-50 border border-indigo-100 rounded-2xl space-y-4">
+                                            <div className="flex items-center justify-between border-b border-indigo-100 pb-2.5">
+                                                <h3 className="text-sm font-bold text-indigo-950 flex items-center gap-2">
+                                                    <User className="w-4 h-4 text-indigo-600" />
+                                                    <span>Update Recruiter &amp; Company Profile (MongoDB)</span>
+                                                </h3>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Recruiter Name *</label>
+                                                    <input type="text" required value={accountForm.name} onChange={(e) => setAccountForm(p => ({ ...p, name: e.target.value }))} className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Official Email *</label>
+                                                    <input type="email" required value={accountForm.email} onChange={(e) => setAccountForm(p => ({ ...p, email: e.target.value }))} className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Designation</label>
+                                                    <input type="text" value={accountForm.designation} onChange={(e) => setAccountForm(p => ({ ...p, designation: e.target.value }))} placeholder="e.g. Campus Recruitment Lead" className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Company Name</label>
+                                                    <input type="text" value={accountForm.companyName} onChange={(e) => setAccountForm(p => ({ ...p, companyName: e.target.value }))} className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Industry Domain</label>
+                                                    <input type="text" value={accountForm.industryDomain} onChange={(e) => setAccountForm(p => ({ ...p, industryDomain: e.target.value }))} className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Corporate Phone</label>
+                                                    <input type="text" value={accountForm.corporatePhone} onChange={(e) => setAccountForm(p => ({ ...p, corporatePhone: e.target.value, phone: e.target.value }))} className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Website</label>
+                                                    <input type="text" value={accountForm.website} onChange={(e) => setAccountForm(p => ({ ...p, website: e.target.value }))} className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Headquarters</label>
+                                                    <input type="text" value={accountForm.headquarters} onChange={(e) => setAccountForm(p => ({ ...p, headquarters: e.target.value }))} className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1">Company Size</label>
+                                                    <input type="text" value={accountForm.companySize} onChange={(e) => setAccountForm(p => ({ ...p, companySize: e.target.value }))} className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                </div>
+                                                <div className="sm:col-span-2 md:col-span-3">
+                                                    <label className="font-semibold text-gray-700 block mb-1">About Company</label>
+                                                    <textarea rows={2} value={accountForm.description} onChange={(e) => setAccountForm(p => ({ ...p, description: e.target.value }))} className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                </div>
+                                            </div>
+                                            <div className="flex justify-end gap-2">
+                                                <button type="button" onClick={() => setIsEditingProfile(false)} className="px-4 py-2 rounded-xl bg-white border border-gray-200 text-gray-700 text-xs font-semibold cursor-pointer">Cancel</button>
+                                                <button type="submit" disabled={savingProfile} className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
+                                                    <Save className="w-3.5 h-3.5" />
+                                                    <span>{savingProfile ? 'Saving...' : 'Save Changes'}</span>
+                                                </button>
+                                            </div>
+                                        </form>
+                                    )}
 
                                     {/* Company Details Grid */}
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6 py-6 border-b border-gray-100">
@@ -817,6 +1309,64 @@ const EmployerDashboard = () => {
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* Recruiter Account Security & Change Password */}
+                                <form onSubmit={handleUpdateRecruiterPassword} className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
+                                    <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
+                                        <KeyRound className="w-5 h-5 text-amber-600" />
+                                        <div>
+                                            <h3 className="text-sm font-bold text-gray-900">Recruiter Account Password &amp; Security</h3>
+                                            <p className="text-[11px] text-gray-500">Update your login password directly in the CareerSync database</p>
+                                        </div>
+                                    </div>
+
+                                    {passwordFeedback && (
+                                        <div className={`px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-2 ${
+                                            passwordFeedback.type === 'success'
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                                        }`}>
+                                            {passwordFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                                            <span>{passwordFeedback.text}</span>
+                                        </div>
+                                    )}
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                                        <div>
+                                            <label className="font-semibold text-gray-700 block mb-1">Current Password *</label>
+                                            <div className="relative">
+                                                <input type={showPasswords.current ? 'text' : 'password'} required value={passwordForm.currentPassword} onChange={(e) => setPasswordForm(p => ({ ...p, currentPassword: e.target.value }))} placeholder="Enter current password" className="w-full pl-3 pr-9 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                <button type="button" onClick={() => setShowPasswords(p => ({ ...p, current: !p.current }))} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 cursor-pointer">
+                                                    {showPasswords.current ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="font-semibold text-gray-700 block mb-1">New Password *</label>
+                                            <div className="relative">
+                                                <input type={showPasswords.next ? 'text' : 'password'} required minLength={6} value={passwordForm.newPassword} onChange={(e) => setPasswordForm(p => ({ ...p, newPassword: e.target.value }))} placeholder="Minimum 6 characters" className="w-full pl-3 pr-9 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                <button type="button" onClick={() => setShowPasswords(p => ({ ...p, next: !p.next }))} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 cursor-pointer">
+                                                    {showPasswords.next ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="font-semibold text-gray-700 block mb-1">Confirm New Password *</label>
+                                            <div className="relative">
+                                                <input type={showPasswords.confirm ? 'text' : 'password'} required minLength={6} value={passwordForm.confirmPassword} onChange={(e) => setPasswordForm(p => ({ ...p, confirmPassword: e.target.value }))} placeholder="Re-enter new password" className="w-full pl-3 pr-9 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                                                <button type="button" onClick={() => setShowPasswords(p => ({ ...p, confirm: !p.confirm }))} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 cursor-pointer">
+                                                    {showPasswords.confirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="flex justify-end">
+                                        <button type="submit" disabled={savingPassword} className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60">
+                                            <ShieldCheck className="w-4 h-4" />
+                                            <span>{savingPassword ? 'Updating Password...' : 'Update Password'}</span>
+                                        </button>
+                                    </div>
+                                </form>
                                 </motion.div>
                             )}
 
@@ -1415,6 +1965,132 @@ const EmployerDashboard = () => {
                                     </motion.div>
                                 )}
                             </AnimatePresence>
+                        </motion.div>
+                    )}
+
+                    {/* ============================================================ */}
+                    {/* 7. RECRUITER NOTICES & CIRCULARS */}
+                    {/* ============================================================ */}
+                    {activeTab === 'notices' && (
+                        <motion.div
+                            key="notices"
+                            initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                            transition={{ duration: 0.25, ease: "easeOut" }}
+                            className="space-y-6"
+                        >
+                            <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                    <div>
+                                        <h3 className="text-base font-bold text-blue-900 flex items-center gap-2">
+                                            <Bell className="w-5 h-5 text-indigo-600" />
+                                            <span>Campus Circulars &amp; Recruiter Notice Board</span>
+                                        </h3>
+                                        <p className="text-xs text-gray-500 mt-0.5">Search campus drive circulars and official placement announcements by title, date, or history.</p>
+                                    </div>
+                                    {recruiterUnreadCount > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={markAllRecruiterNotifsRead}
+                                            className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer self-start"
+                                        >
+                                            <CheckCheck className="w-4 h-4" />
+                                            <span>Mark All Read ({recruiterUnreadCount})</span>
+                                        </button>
+                                    )}
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                                    <div className="sm:col-span-2 relative">
+                                        <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                        <input
+                                            type="text"
+                                            value={noticeSearch}
+                                            onChange={(e) => setNoticeSearch(e.target.value)}
+                                            placeholder="Search circulars by title, keyword, or sender..."
+                                            className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+                                        />
+                                    </div>
+                                    <input
+                                        type="date"
+                                        value={noticeDateFilter}
+                                        onChange={(e) => setNoticeDateFilter(e.target.value)}
+                                        className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+                                    />
+                                    <select
+                                        value={noticeHistoryFilter}
+                                        onChange={(e) => setNoticeHistoryFilter(e.target.value)}
+                                        className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white font-medium"
+                                    >
+                                        <option value="all">All History</option>
+                                        <option value="7">Last 7 Days</option>
+                                        <option value="30">Last 30 Days</option>
+                                        <option value="90">Last 90 Days</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="space-y-4">
+                                {filteredRecruiterNotices.map((item) => {
+                                    const read = isRecruiterNotifRead(item);
+                                    const categoryLabel = item.regardingLabel || item.category || 'Notice';
+                                    return (
+                                        <div
+                                            key={item._id}
+                                            id={`recruiter-notice-card-${item._id}`}
+                                            onClick={() => markSingleRecruiterNotifRead(item._id)}
+                                            className={`bg-white p-5 rounded-2xl border shadow-sm transition-all space-y-3 cursor-pointer ${
+                                                !read ? 'border-indigo-300 ring-1 ring-indigo-100' : 'border-gray-200/80 hover:border-indigo-200'
+                                            }`}
+                                        >
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+                                                    <span className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${
+                                                        item.priority === 'high'
+                                                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                                                    }`}>
+                                                        {item.priority === 'high' ? 'High Priority' : 'Normal'}
+                                                    </span>
+                                                    {item.createdAt && (
+                                                        <span className="inline-flex items-center gap-1 text-[11px] text-gray-400">
+                                                            <Clock className="w-3 h-3" />
+                                                            {new Date(item.createdAt).toLocaleString()}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
+                                                    {categoryLabel}
+                                                </span>
+                                            </div>
+
+                                            <div className="space-y-1.5 min-w-0">
+                                                <h4 className="text-sm font-semibold text-blue-900 tracking-tight">{item.title}</h4>
+                                                {item.description && (
+                                                    <p className="text-xs sm:text-sm text-gray-600 leading-relaxed whitespace-pre-line">{item.description}</p>
+                                                )}
+                                            </div>
+
+                                            <div className="pt-1 flex items-center justify-start">
+                                                <span className="inline-flex items-center gap-1.5 text-xs bg-slate-100 border border-slate-200 px-3 py-1 rounded-lg">
+                                                    <span className="text-gray-500 font-medium">Sender:</span>
+                                                    <strong className="text-gray-900">{item.senderName || item.sender || 'Placement Office'}</strong>
+                                                    <span className="text-gray-400">•</span>
+                                                    <span className="font-mono text-[11px] text-blue-900 font-semibold">
+                                                        ID: {item.senderId || `NTF-${String(item._id || '').slice(-6).toUpperCase()}`}
+                                                    </span>
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                                {filteredRecruiterNotices.length === 0 && (
+                                    <div className="bg-white p-10 rounded-2xl border border-gray-200 text-center text-gray-400 text-xs">
+                                        No circulars or notices match the current filters.
+                                    </div>
+                                )}
+                            </div>
                         </motion.div>
                     )}
                 </AnimatePresence>

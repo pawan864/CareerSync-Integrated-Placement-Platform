@@ -2779,24 +2779,74 @@ exports.getInstitutionalAuditReports = async (req, res, next) => {
 exports.getBroadcastCirculars = async (req, res, next) => {
     try {
         const tenant = await resolveTpoTenant(req);
-        const liveNotifs = await Notification.find({
-            $or: [{ senderRole: 'TPO' }, { visibleTo: 'tpo' }, { category: 'notices' }]
-        }).sort({ createdAt: -1 }).limit(60).lean();
+        const liveNotifs = await Notification.find({})
+            .populate('createdBy', 'name email tpoId studentId facultyId corporateEmail role')
+            .sort({ createdAt: -1 })
+            .lean();
 
-        const scopedNotifs = liveNotifs
-            .filter(n => belongsToTenant(n, tenant))
-            .slice(0, 30);
+        const tpoEmail = normalizeTenantValue(req.user?.email);
+        const scopedNotifs = liveNotifs.filter(n => {
+            if (belongsToTenant(n, tenant)) return true;
 
-        const mappedLive = scopedNotifs.map(n => ({
-            id: n._id.toString(),
-            title: n.title,
-            audience: n.targetAudienceLabel || (Array.isArray(n.visibleTo) && n.visibleTo.length > 0 ? n.visibleTo.join(', ') : 'Campus Users'),
-            category: n.category || 'notices',
-            date: n.createdAt ? new Date(n.createdAt).toISOString().split('T')[0] : '',
-            urgency: n.priority === 'high' ? 'High' : 'Normal',
-            dispatchedBy: n.sender || 'TPO Office',
-            status: n.isActive ? 'Published' : 'Archived'
-        }));
+            // Include global/system-wide TPO or Home notices (not owned by another college)
+            const hasTenantTag = Boolean(
+                normalizeTenantValue(n.institutionCode) ||
+                normalizeTenantValue(n.college)
+            );
+            if (hasTenantTag) return false;
+
+            const audList = Array.isArray(n.visibleTo) ? n.visibleTo.map(v => normalizeTenantValue(v)) : [];
+            const isTpoAudience =
+                audList.length === 0 ||
+                audList.includes('tpo') ||
+                audList.includes('home') ||
+                audList.includes('all');
+            if (!isTpoAudience) return false;
+
+            const recEmail = normalizeTenantValue(n.recipientEmail);
+            const recList = Array.isArray(n.recipientEmails) ? n.recipientEmails.map(e => normalizeTenantValue(e)).filter(Boolean) : [];
+            if (recEmail || recList.length > 0) {
+                return Boolean(tpoEmail && (recEmail === tpoEmail || recList.includes(tpoEmail)));
+            }
+            return true;
+        });
+
+        const mappedLive = scopedNotifs.map(n => {
+            const creator = n.createdBy && typeof n.createdBy === 'object' ? n.createdBy : null;
+            const resolvedSenderName = creator?.name || n.sender || 'System Admin';
+            const resolvedSenderId =
+                creator?.tpoId ||
+                creator?.studentId ||
+                creator?.facultyId ||
+                creator?.email ||
+                creator?.corporateEmail ||
+                (creator?._id ? creator._id.toString().slice(-6).toUpperCase() : '') ||
+                `NTF-${n._id.toString().slice(-6).toUpperCase()}`;
+
+            return {
+                id: n._id.toString(),
+                title: n.title,
+                description: n.description || '',
+                audience: n.targetAudienceLabel || (Array.isArray(n.visibleTo) && n.visibleTo.length > 0 ? n.visibleTo.join(', ') : 'Campus Users'),
+                category: n.category || 'notices',
+                regardingLabel: n.regardingLabel || '',
+                visibleTo: Array.isArray(n.visibleTo) ? n.visibleTo : ['tpo'],
+                studentTargetMode: n.studentTargetMode || 'all',
+                targetColleges: Array.isArray(n.targetColleges) ? n.targetColleges : [],
+                targetStudentEmails: Array.isArray(n.targetStudentEmails) ? n.targetStudentEmails : [],
+                date: n.createdAt ? new Date(n.createdAt).toISOString().split('T')[0] : '',
+                time: n.createdAt ? new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+                createdAt: n.createdAt || null,
+                urgency: n.priority === 'high' ? 'High' : 'Normal',
+                dispatchedBy: n.sender || 'TPO Office',
+                senderName: resolvedSenderName,
+                senderId: resolvedSenderId,
+                createdById: creator?._id ? creator._id.toString() : (n.createdBy ? n.createdBy.toString() : ''),
+                senderRole: n.senderRole || '',
+                status: n.isActive ? 'Published' : 'Archived',
+                isActive: Boolean(n.isActive)
+            };
+        });
 
         res.status(200).json({ success: true, data: mappedLive });
     } catch (err) {
@@ -2804,23 +2854,112 @@ exports.getBroadcastCirculars = async (req, res, next) => {
     }
 };
 
+const VALID_CIRCULAR_CATEGORIES = ['drives', 'notices', 'events', 'academic', 'igrs', 'message'];
+
+const resolveCircularTargeting = async (body, tenant) => {
+    const {
+        category = 'notices',
+        customRegarding = '',
+        targetRoles = ['student', 'recruiter'],
+        studentTargetMode = 'all',
+        selectedStudentColleges = [],
+        selectedStudentEmails = []
+    } = body || {};
+
+    const rawCat = String(category || 'notices').toLowerCase().trim();
+    const normalizedCategory = rawCat === 'other'
+        ? 'message'
+        : VALID_CIRCULAR_CATEGORIES.includes(rawCat)
+        ? rawCat
+        : 'notices';
+
+    const resolvedRegardingLabel = rawCat === 'other'
+        ? (String(customRegarding || '').trim() || 'Other')
+        : String(customRegarding || '').trim();
+
+    const allowedRoles = ['admin', 'student', 'recruiter'];
+    const cleanTargetRoles = Array.isArray(targetRoles)
+        ? Array.from(new Set(targetRoles.map(r => String(r).toLowerCase().trim()).filter(r => allowedRoles.includes(r))))
+        : ['student', 'recruiter'];
+
+    // Always include 'tpo' so sender retains visibility in Notice Board & My Sent
+    const visibleTo = Array.from(new Set(['tpo', ...cleanTargetRoles]));
+
+    let resolvedStudentMode = 'all';
+    let resolvedColleges = [];
+    let resolvedStudentEmails = [];
+
+    if (cleanTargetRoles.includes('student')) {
+        if (studentTargetMode === 'specific' && Array.isArray(selectedStudentEmails) && selectedStudentEmails.length > 0) {
+            resolvedStudentMode = 'specific';
+            resolvedStudentEmails = Array.from(new Set(selectedStudentEmails.map(e => String(e).toLowerCase().trim()).filter(Boolean)));
+        } else if (studentTargetMode === 'college' && Array.isArray(selectedStudentColleges) && selectedStudentColleges.length > 0) {
+            resolvedStudentMode = 'college';
+            resolvedColleges = selectedStudentColleges.map(c => String(c).trim()).filter(Boolean);
+            const collegeRegexes = resolvedColleges.map(c => new RegExp(`^${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'));
+            const matchedStudents = await User.find({
+                role: 'student',
+                college: { $in: collegeRegexes }
+            }).select('email').lean();
+            resolvedStudentEmails = matchedStudents.map(s => String(s.email || '').toLowerCase().trim()).filter(Boolean);
+        } else {
+            resolvedStudentMode = 'all';
+            const allStudents = await User.find({ role: 'student' })
+                .select('email college institutionCode')
+                .lean();
+            const scopedStudents = allStudents.filter(s => belongsToTenant(s, tenant));
+            resolvedStudentEmails = scopedStudents.map(s => String(s.email || '').toLowerCase().trim()).filter(Boolean);
+        }
+    }
+
+    const audienceParts = [];
+    if (cleanTargetRoles.includes('admin')) audienceParts.push('Admin');
+    if (cleanTargetRoles.includes('student')) {
+        if (resolvedStudentMode === 'specific') {
+            audienceParts.push(`${resolvedStudentEmails.length} Specific Student(s)`);
+        } else if (resolvedStudentMode === 'college') {
+            audienceParts.push(`Students (${resolvedColleges.join(', ')})`);
+        } else {
+            audienceParts.push('All College Students');
+        }
+    }
+    if (cleanTargetRoles.includes('recruiter')) audienceParts.push('Recruiters');
+
+    return {
+        normalizedCategory,
+        resolvedRegardingLabel,
+        visibleTo,
+        resolvedStudentMode,
+        resolvedColleges,
+        resolvedStudentEmails,
+        targetAudienceLabel: audienceParts.length > 0 ? audienceParts.join(', ') : 'TPO Office'
+    };
+};
+
 exports.publishCircular = async (req, res, next) => {
     try {
-        const { title, audience, category, urgency, message } = req.body;
+        const { title, audience, urgency, message } = req.body;
         if (!title || !message) {
             return res.status(400).json({ success: false, error: 'Title and announcement message are required.' });
         }
 
         const tenant = await resolveTpoTenant(req);
+        const targeting = await resolveCircularTargeting(req.body, tenant);
+
         const created = await Notification.create({
-            title: `[TPO Official Notice] ${title}`,
-            description: message,
-            sender: req.user?.name || 'TPO Office',
+            title: String(title).trim(),
+            description: String(message).trim(),
+            sender: req.user?.name || 'Training & Placement Office',
             senderRole: 'TPO',
-            category: 'notices',
+            category: targeting.normalizedCategory,
+            regardingLabel: targeting.resolvedRegardingLabel,
             priority: urgency === 'High' ? 'high' : 'normal',
-            visibleTo: ['home', 'student', 'recruiter', 'tpo'],
-            isTicker: true,
+            visibleTo: targeting.visibleTo,
+            targetStudentEmails: targeting.resolvedStudentEmails,
+            studentTargetMode: targeting.resolvedStudentMode,
+            targetColleges: targeting.resolvedColleges,
+            targetAudienceLabel: audience || targeting.targetAudienceLabel,
+            isTicker: urgency === 'High',
             isActive: true,
             ...stampTenantFields(tenant)
         });
@@ -2828,18 +2967,116 @@ exports.publishCircular = async (req, res, next) => {
         const responseNotice = {
             id: created._id.toString(),
             title: created.title,
-            audience: audience || created.visibleTo.join(', '),
-            category: category || created.category,
+            description: created.description || '',
+            audience: created.targetAudienceLabel || created.visibleTo.join(', '),
+            category: created.category,
+            regardingLabel: created.regardingLabel || '',
+            visibleTo: created.visibleTo,
+            studentTargetMode: created.studentTargetMode || 'all',
+            targetColleges: created.targetColleges || [],
+            targetStudentEmails: created.targetStudentEmails || [],
             date: created.createdAt ? new Date(created.createdAt).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+            time: created.createdAt ? new Date(created.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+            createdAt: created.createdAt || new Date(),
             urgency: urgency || 'Normal',
             dispatchedBy: created.sender,
+            senderName: req.user?.name || created.sender || 'TPO Office',
+            senderId: req.user?.tpoId || req.user?.email || (req.user?._id ? req.user._id.toString().slice(-6).toUpperCase() : `NTF-${created._id.toString().slice(-6).toUpperCase()}`),
+            createdById: tenant.userIdStr || '',
+            senderRole: created.senderRole || 'TPO',
             status: 'Published'
         };
 
         res.status(201).json({
             success: true,
-            message: 'Official circular published and pushed to all campus users.',
+            message: `Circular dispatched to ${targeting.targetAudienceLabel}.`,
             data: responseNotice
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.updateCircular = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { title, message, urgency } = req.body;
+        if (!title || !message) {
+            return res.status(400).json({ success: false, error: 'Title and message are required.' });
+        }
+
+        const tenant = await resolveTpoTenant(req);
+        const existing = await Notification.findById(id);
+        if (!existing) {
+            return res.status(404).json({ success: false, error: 'Circular not found.' });
+        }
+
+        const creatorId = existing.createdBy ? existing.createdBy.toString() : '';
+        const isOwner = Boolean(creatorId && tenant.userIdStr && creatorId === tenant.userIdStr);
+        const isAdmin = (req.user?.role || '').toLowerCase() === 'admin';
+        if (!isOwner && !isAdmin) {
+            return res.status(403).json({ success: false, error: 'You can only update circulars dispatched by you.' });
+        }
+
+        existing.title = String(title).trim();
+        existing.description = String(message).trim();
+        if (urgency !== undefined) {
+            existing.priority = urgency === 'High' ? 'high' : 'normal';
+        }
+        if (req.body.category !== undefined || req.body.targetRoles !== undefined) {
+            const targeting = await resolveCircularTargeting(req.body, tenant);
+            existing.category = targeting.normalizedCategory;
+            existing.regardingLabel = targeting.resolvedRegardingLabel;
+            existing.visibleTo = targeting.visibleTo;
+            existing.targetStudentEmails = targeting.resolvedStudentEmails;
+            existing.studentTargetMode = targeting.resolvedStudentMode;
+            existing.targetColleges = targeting.resolvedColleges;
+            existing.targetAudienceLabel = targeting.targetAudienceLabel;
+        }
+        await existing.save();
+
+        res.status(200).json({
+            success: true,
+            message: 'Circular updated successfully.',
+            data: {
+                id: existing._id.toString(),
+                title: existing.title,
+                description: existing.description,
+                category: existing.category,
+                regardingLabel: existing.regardingLabel || '',
+                visibleTo: existing.visibleTo,
+                studentTargetMode: existing.studentTargetMode || 'all',
+                targetColleges: existing.targetColleges || [],
+                targetStudentEmails: existing.targetStudentEmails || [],
+                urgency: existing.priority === 'high' ? 'High' : 'Normal'
+            }
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.deleteCircular = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const tenant = await resolveTpoTenant(req);
+        const existing = await Notification.findById(id);
+        if (!existing) {
+            return res.status(404).json({ success: false, error: 'Circular not found.' });
+        }
+
+        const creatorId = existing.createdBy ? existing.createdBy.toString() : '';
+        const isOwner = Boolean(creatorId && tenant.userIdStr && creatorId === tenant.userIdStr);
+        const isAdmin = (req.user?.role || '').toLowerCase() === 'admin';
+        if (!isOwner && !isAdmin) {
+            return res.status(403).json({ success: false, error: 'You can only delete circulars dispatched by you.' });
+        }
+
+        await existing.deleteOne();
+
+        res.status(200).json({
+            success: true,
+            message: 'Circular deleted successfully.'
         });
     } catch (err) {
         next(err);
@@ -3138,6 +3375,152 @@ exports.fileGrievance = async (req, res, next) => {
                 status: created.status,
                 filedDate: created.createdAt.toISOString().split('T')[0]
             }
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// ==========================================
+// 18. TPO PROFILE & PASSWORD MANAGEMENT
+// ==========================================
+exports.getTpoProfile = async (req, res, next) => {
+    try {
+        const userDoc = await User.findById(req.user._id)
+            .select('-password -loginOtp -loginOtpExpire -resetPasswordToken -resetPasswordExpire')
+            .lean();
+
+        if (!userDoc) {
+            return res.status(404).json({ success: false, error: 'TPO user account not found.' });
+        }
+
+        res.status(200).json({
+            success: true,
+            data: userDoc
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.updateTpoProfile = async (req, res, next) => {
+    try {
+        const userDoc = await User.findById(req.user._id);
+        if (!userDoc) {
+            return res.status(404).json({ success: false, error: 'TPO user account not found.' });
+        }
+
+        const {
+            name,
+            email,
+            phone,
+            designation,
+            department,
+            college,
+            location,
+            gender
+        } = req.body || {};
+
+        if (name !== undefined) {
+            const trimmedName = String(name).trim();
+            if (!trimmedName) {
+                return res.status(400).json({ success: false, error: 'Full name cannot be empty.' });
+            }
+            userDoc.name = trimmedName;
+        }
+
+        if (email !== undefined) {
+            const normalizedEmail = String(email).trim().toLowerCase();
+            const emailRegex = /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/;
+            if (!emailRegex.test(normalizedEmail)) {
+                return res.status(400).json({ success: false, error: 'Please enter a valid email address.' });
+            }
+            if (normalizedEmail !== String(userDoc.email || '').toLowerCase()) {
+                const existing = await User.findOne({
+                    email: normalizedEmail,
+                    _id: { $ne: userDoc._id }
+                }).select('_id').lean();
+                if (existing) {
+                    return res.status(409).json({ success: false, error: 'This email address is already registered with another account.' });
+                }
+                userDoc.email = normalizedEmail;
+            }
+        }
+
+        if (phone !== undefined) userDoc.phone = String(phone).trim();
+        if (designation !== undefined) userDoc.designation = String(designation).trim();
+        if (department !== undefined) userDoc.department = String(department).trim();
+        if (college !== undefined) userDoc.college = String(college).trim();
+        if (location !== undefined) userDoc.location = String(location).trim();
+
+        if (gender !== undefined) {
+            const allowedGenders = ['Male', 'Female', 'Other', 'Unspecified'];
+            if (!allowedGenders.includes(gender)) {
+                return res.status(400).json({ success: false, error: 'Invalid gender selection.' });
+            }
+            userDoc.gender = gender;
+        }
+
+        await userDoc.save();
+
+        const safeUser = await User.findById(userDoc._id)
+            .select('-password -loginOtp -loginOtpExpire -resetPasswordToken -resetPasswordExpire')
+            .lean();
+
+        res.status(200).json({
+            success: true,
+            message: 'TPO profile details updated in database.',
+            data: safeUser
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+exports.updateTpoPassword = async (req, res, next) => {
+    try {
+        const { currentPassword, newPassword, confirmPassword } = req.body || {};
+
+        if (!currentPassword || !newPassword) {
+            return res.status(400).json({
+                success: false,
+                error: 'Current password and new password are required.'
+            });
+        }
+
+        if (String(newPassword).length < 6) {
+            return res.status(400).json({
+                success: false,
+                error: 'New password must be at least 6 characters long.'
+            });
+        }
+
+        if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+            return res.status(400).json({
+                success: false,
+                error: 'New password and confirm password do not match.'
+            });
+        }
+
+        const userDoc = await User.findById(req.user._id).select('+password');
+        if (!userDoc) {
+            return res.status(404).json({ success: false, error: 'TPO user account not found.' });
+        }
+
+        const isMatch = await userDoc.matchPassword(String(currentPassword));
+        if (!isMatch) {
+            return res.status(401).json({
+                success: false,
+                error: 'Current password is incorrect.'
+            });
+        }
+
+        userDoc.password = String(newPassword);
+        await userDoc.save();
+
+        res.status(200).json({
+            success: true,
+            message: 'Password updated successfully in database.'
         });
     } catch (err) {
         next(err);

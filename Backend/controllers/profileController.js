@@ -314,3 +314,170 @@ exports.deleteCertification = async (req, res, next) => {
         next(err);
     }
 };
+
+// @desc    Get authenticated user's account profile (all roles)
+// @route   GET /api/profile/account
+// @access  Private
+exports.getAccountProfile = async (req, res, next) => {
+    try {
+        const userDoc = await User.findById(req.user._id)
+            .select('-password -loginOtp -loginOtpExpire -resetPasswordToken -resetPasswordExpire')
+            .lean();
+
+        if (!userDoc) {
+            return res.status(404).json({ success: false, error: 'User account not found.' });
+        }
+
+        res.status(200).json({ success: true, data: userDoc });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// @desc    Update authenticated user's account profile details in MongoDB (all roles)
+// @route   PUT /api/profile/account
+// @access  Private
+exports.updateAccountProfile = async (req, res, next) => {
+    try {
+        const userDoc = await User.findById(req.user._id);
+        if (!userDoc) {
+            return res.status(404).json({ success: false, error: 'User account not found.' });
+        }
+
+        const {
+            name,
+            email,
+            phone,
+            college,
+            course,
+            branch,
+            semester,
+            department,
+            designation,
+            expertise,
+            companyName,
+            corporateEmail,
+            website,
+            industryType,
+            companySize,
+            location,
+            gender
+        } = req.body || {};
+
+        if (name !== undefined) {
+            const trimmedName = String(name).trim();
+            if (!trimmedName) {
+                return res.status(400).json({ success: false, error: 'Full name cannot be empty.' });
+            }
+            userDoc.name = trimmedName;
+        }
+
+        if (email !== undefined) {
+            const normalizedEmail = String(email).trim().toLowerCase();
+            const emailRegex = /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/;
+            if (!emailRegex.test(normalizedEmail)) {
+                return res.status(400).json({ success: false, error: 'Please enter a valid email address.' });
+            }
+            if (normalizedEmail !== String(userDoc.email || '').toLowerCase()) {
+                const existing = await User.findOne({
+                    email: normalizedEmail,
+                    _id: { $ne: userDoc._id }
+                }).select('_id').lean();
+                if (existing) {
+                    return res.status(409).json({ success: false, error: 'This email address is already registered with another account.' });
+                }
+                userDoc.email = normalizedEmail;
+            }
+        }
+
+        if (phone !== undefined) userDoc.phone = String(phone).trim();
+        if (college !== undefined) userDoc.college = String(college).trim();
+        if (course !== undefined) userDoc.course = String(course).trim();
+        if (branch !== undefined) userDoc.branch = String(branch).trim();
+        if (semester !== undefined) userDoc.semester = String(semester).trim();
+        if (department !== undefined) userDoc.department = String(department).trim();
+        if (designation !== undefined) userDoc.designation = String(designation).trim();
+        if (expertise !== undefined) userDoc.expertise = String(expertise).trim();
+        if (companyName !== undefined) userDoc.companyName = String(companyName).trim();
+        if (corporateEmail !== undefined) userDoc.corporateEmail = String(corporateEmail).trim().toLowerCase();
+        if (website !== undefined) userDoc.website = String(website).trim();
+        if (industryType !== undefined) userDoc.industryType = String(industryType).trim();
+        if (companySize !== undefined) userDoc.companySize = String(companySize).trim();
+        if (location !== undefined) userDoc.location = String(location).trim();
+
+        if (gender !== undefined) {
+            const allowedGenders = ['Male', 'Female', 'Other', 'Unspecified'];
+            if (!allowedGenders.includes(gender)) {
+                return res.status(400).json({ success: false, error: 'Invalid gender selection.' });
+            }
+            userDoc.gender = gender;
+        }
+
+        await userDoc.save();
+
+        const safeUser = await User.findById(userDoc._id)
+            .select('-password -loginOtp -loginOtpExpire -resetPasswordToken -resetPasswordExpire')
+            .lean();
+
+        res.status(200).json({
+            success: true,
+            message: 'Account profile details updated in database.',
+            data: safeUser
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+// @desc    Update authenticated user's password in MongoDB (all roles)
+// @route   PUT /api/profile/account/password
+// @access  Private
+exports.updateAccountPassword = async (req, res, next) => {
+    try {
+        const { currentPassword, newPassword, confirmPassword } = req.body || {};
+
+        if (!currentPassword || !newPassword) {
+            return res.status(400).json({
+                success: false,
+                error: 'Current password and new password are required.'
+            });
+        }
+
+        if (String(newPassword).length < 6) {
+            return res.status(400).json({
+                success: false,
+                error: 'New password must be at least 6 characters long.'
+            });
+        }
+
+        if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+            return res.status(400).json({
+                success: false,
+                error: 'New password and confirm password do not match.'
+            });
+        }
+
+        const userDoc = await User.findById(req.user._id).select('+password');
+        if (!userDoc) {
+            return res.status(404).json({ success: false, error: 'User account not found.' });
+        }
+
+        const isMatch = await userDoc.matchPassword(String(currentPassword));
+        if (!isMatch) {
+            return res.status(401).json({
+                success: false,
+                error: 'Current password is incorrect.'
+            });
+        }
+
+        userDoc.password = String(newPassword);
+        await userDoc.save();
+
+        res.status(200).json({
+            success: true,
+            message: 'Password updated successfully in database.'
+        });
+    } catch (err) {
+        next(err);
+    }
+};

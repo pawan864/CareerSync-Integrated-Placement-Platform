@@ -5,11 +5,13 @@ const {
     createNotification,
     updateNotification,
     deleteNotification,
-    markAsRead
+    markAsRead,
+    markAllAsRead
 } = require('../controllers/notificationController');
 
 // Public route to fetch notifications for ticker and drawer
 router.get('/', getNotifications);
+router.patch('/read-all', markAllAsRead);
 router.patch('/:id/read', markAsRead);
 
 // Management routes for Admin Dashboard

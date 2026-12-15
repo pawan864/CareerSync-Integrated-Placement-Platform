@@ -1,16 +1,16 @@
 import api from '../../services/api';
 import React, { useState, useEffect, useContext, useMemo, useCallback, useRef } from 'react';
-import { AuthContext } from '../../context/AuthContext';
+import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
     LayoutDashboard, Users, Building2, Activity, FileText, ShieldCheck, 
     Settings, LogOut, Menu, X, Bell, Search, AlertCircle, Database,
-    UserCheck, ShieldAlert, BarChart2, Brain, MessageSquare, TrendingUp, CheckCircle, XCircle, Eye, Key, Link2, CreditCard, Plus, Edit3, Trash2, Power, Radio, RefreshCw, Send, Megaphone, Clock, Check, Flame,
+    UserCheck, ShieldAlert, BarChart2, Brain, MessageSquare, TrendingUp, CheckCircle, CheckCircle2, XCircle, Eye, Key, KeyRound, Link2, CreditCard, Plus, Edit3, Trash2, Power, Radio, RefreshCw, Send, Megaphone, Clock, Check, Flame,
     GraduationCap, Briefcase, Globe, BookOpen,
     Phone, Mail, Calendar, CheckSquare, Square, RotateCcw, Filter, UserX, UserPlus, Info, CheckCheck,
     ArrowRight, ExternalLink, MapPin, Flag, Server, Download, Copy, HardDrive,
     Lock, Unlock, ChevronRight, ChevronDown, Sliders, ToggleLeft, ToggleRight, PlusCircle, EyeOff, Layers, Shield, Play, Sparkles, Monitor, Smartphone, HelpCircle,
-    Sun, Moon
+    Sun, Moon, User, Save, AlertTriangle
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import NavbarCMSModule from './NavbarCMSModule';
@@ -5220,14 +5220,20 @@ const renderAudienceBadges = (visibleTo) => {
     );
 };
 
-const NotificationsModule = () => {
+const NotificationsModule = ({ highlightNoticeId, onHighlightHandled }) => {
     const [notifications, setNotifications] = React.useState([]);
     const [loading, setLoading] = React.useState(true);
     const [isModalOpen, setIsModalOpen] = React.useState(false);
     const [editingItem, setEditingItem] = React.useState(null);
+    const [deleteConfirmTarget, setDeleteConfirmTarget] = React.useState(null);
+    const [isDeletingNotice, setIsDeletingNotice] = React.useState(false);
     const [filterCategory, setFilterCategory] = React.useState('all');
     const [filterAudience, setFilterAudience] = React.useState('all');
+    const [noticeSearch, setNoticeSearch] = React.useState('');
+    const [noticeDateFilter, setNoticeDateFilter] = React.useState('');
+    const [noticeHistoryFilter, setNoticeHistoryFilter] = React.useState('all');
     const [feedback, setFeedback] = React.useState('');
+    const [formError, setFormError] = React.useState('');
     const [isSaving, setIsSaving] = React.useState(false);
 
     const getLocalIsoDateTime = (d = new Date()) => {
@@ -5284,6 +5290,15 @@ const NotificationsModule = () => {
     React.useEffect(() => {
         fetchNotices();
     }, []);
+
+    React.useEffect(() => {
+        if (!highlightNoticeId || loading) return;
+        const el = document.getElementById(`admin-notice-card-${highlightNoticeId}`);
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (onHighlightHandled) onHighlightHandled();
+        }
+    }, [highlightNoticeId, loading, notifications, onHighlightHandled]);
 
     const showToast = (msg) => {
         setFeedback(msg);
@@ -5354,8 +5369,10 @@ const NotificationsModule = () => {
 
     const handleSave = async (e) => {
         e.preventDefault();
+        setFormError('');
         if (!form.title.trim() || !form.description.trim()) {
-            return alert('Title and description are required.');
+            setFormError('Title and description are required.');
+            return;
         }
 
         setIsSaving(true);
@@ -5399,11 +5416,11 @@ const NotificationsModule = () => {
                 // Background re-fetch to ensure sync with DB
                 fetchNotices(true);
             } else {
-                alert(res.data?.error || 'Failed to save notification');
+                setFormError(res.data?.error || 'Failed to save notification');
             }
         } catch (err) {
             console.error('Error saving notification:', err);
-            alert(err.response?.data?.error || 'Failed to update notification. Please check server.');
+            setFormError(err.response?.data?.error || 'Failed to update notification. Please check server.');
         } finally {
             setIsSaving(false);
         }
@@ -5425,8 +5442,14 @@ const NotificationsModule = () => {
         }
     };
 
-    const handleDelete = async (id, title) => {
-        if (!window.confirm(`Are you sure you want to delete "${title}"?`)) return;
+    const handleDelete = (id, title) => {
+        setDeleteConfirmTarget({ id, title });
+    };
+
+    const confirmDeleteNotice = async () => {
+        if (!deleteConfirmTarget?.id) return;
+        const { id } = deleteConfirmTarget;
+        setIsDeletingNotice(true);
         try {
             setNotifications(prev => prev.filter(n => n._id !== id));
             const res = await api.delete(`/notifications/${id}`);
@@ -5435,9 +5458,12 @@ const NotificationsModule = () => {
                 window.dispatchEvent(new CustomEvent('careersync_notifications_updated'));
                 localStorage.setItem('careersync_notice_sync_time', Date.now().toString());
             }
+            setDeleteConfirmTarget(null);
         } catch (err) {
             console.error(err);
             fetchNotices();
+        } finally {
+            setIsDeletingNotice(false);
         }
     };
 
@@ -5451,6 +5477,24 @@ const NotificationsModule = () => {
                 ? n.visibleTo
                 : ['faculty', 'student', 'recruiter', 'tpo', 'home'];
             if (!list.includes(filterAudience)) return false;
+        }
+
+        const q = noticeSearch.trim().toLowerCase();
+        if (q) {
+            const hay = [n.title, n.description, n.sender, n.senderName, n.senderId, n.category]
+                .filter(Boolean).join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+
+        if (noticeDateFilter) {
+            const iso = n.createdAt ? new Date(n.createdAt).toISOString().split('T')[0] : '';
+            if (iso !== noticeDateFilter) return false;
+        }
+
+        if (noticeHistoryFilter !== 'all') {
+            const days = Number(noticeHistoryFilter);
+            const ts = n.createdAt ? new Date(n.createdAt).getTime() : 0;
+            if (!ts || (Date.now() - ts) > days * 24 * 60 * 60 * 1000) return false;
         }
 
         return true;
@@ -5477,14 +5521,6 @@ const NotificationsModule = () => {
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={fetchNotices}
-                            className="p-2.5 rounded-xl bg-white/5 border border-gray-800 text-gray-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                            title="Refresh Notifications"
-                        >
-                            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-red-400' : ''}`} />
-                        </button>
                         <button
                             type="button"
                             onClick={handleOpenCreate}
@@ -5555,7 +5591,7 @@ const NotificationsModule = () => {
                 </div>
 
                 {/* Audience Filter Bar */}
-                <div className="flex flex-wrap items-center gap-1.5 mb-5 pb-3 border-b border-gray-800/80">
+                <div className="flex flex-wrap items-center gap-1.5 mb-3 pb-3 border-b border-gray-800/80">
                     <span className="text-[11px] font-semibold text-gray-400 mr-1 flex items-center gap-1 shrink-0">
                         <Globe className="w-3 h-3 text-blue-400" />
                         <span>Filter Audience:</span>
@@ -5583,6 +5619,36 @@ const NotificationsModule = () => {
                     ))}
                 </div>
 
+                {/* Search, Date & History Filters */}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 mb-5 text-xs">
+                    <div className="sm:col-span-2 relative">
+                        <Search className="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                            type="text"
+                            value={noticeSearch}
+                            onChange={(e) => setNoticeSearch(e.target.value)}
+                            placeholder="Search by title, description, or sender..."
+                            className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#0a0a0a] border border-gray-800 text-white placeholder-gray-500 focus:outline-none focus:border-red-500/60"
+                        />
+                    </div>
+                    <input
+                        type="date"
+                        value={noticeDateFilter}
+                        onChange={(e) => setNoticeDateFilter(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-[#0a0a0a] border border-gray-800 text-white focus:outline-none focus:border-red-500/60"
+                    />
+                    <select
+                        value={noticeHistoryFilter}
+                        onChange={(e) => setNoticeHistoryFilter(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-[#0a0a0a] border border-gray-800 text-white focus:outline-none focus:border-red-500/60"
+                    >
+                        <option value="all">All History</option>
+                        <option value="7">Last 7 Days</option>
+                        <option value="30">Last 30 Days</option>
+                        <option value="90">Last 90 Days</option>
+                    </select>
+                </div>
+
                 {/* Items */}
                 {loading ? (
                     <div className="py-16 text-center text-gray-500 text-xs">
@@ -5600,6 +5666,7 @@ const NotificationsModule = () => {
                         {filtered.map((item) => (
                             <div 
                                 key={item._id}
+                                id={`admin-notice-card-${item._id}`}
                                 className={`p-3.5 sm:p-4 rounded-xl border transition-all duration-200 bg-[#0a0a0a] flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 ${
                                     item.isActive 
                                         ? 'border-gray-800 hover:border-gray-700' 
@@ -5735,6 +5802,12 @@ const NotificationsModule = () => {
                         </div>
 
                         <form onSubmit={handleSave} className="space-y-4 mt-4">
+                            {formError && (
+                                <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center gap-2">
+                                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                                    <span>{formError}</span>
+                                </div>
+                            )}
                             <div>
                                 <label className="block text-xs font-semibold text-gray-300 mb-1">
                                     Title *
@@ -6029,6 +6102,258 @@ const NotificationsModule = () => {
                     </div>
                 </div>
             )}
+
+            {/* In-Screen Delete Confirmation Modal */}
+            {deleteConfirmTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+                    <div className="bg-[#121212] border border-gray-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">
+                                <Trash2 className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-bold text-white">Delete Announcement?</h3>
+                                <p className="text-xs text-gray-400 mt-0.5">
+                                    Are you sure you want to permanently remove &ldquo;{deleteConfirmTarget.title}&rdquo;?
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex justify-end gap-2 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setDeleteConfirmTarget(null)}
+                                className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-gray-300 text-xs font-semibold cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={isDeletingNotice}
+                                onClick={confirmDeleteNotice}
+                                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                                {isDeletingNotice ? 'Deleting...' : 'Delete Notice'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+/* =========================================
+   ADMIN PROFILE & SECURITY MODULE
+   ========================================= */
+const AdminProfileModule = ({ user, updateUser }) => {
+    const [profileForm, setProfileForm] = React.useState({
+        name: user?.name || '',
+        email: user?.email || '',
+        phone: user?.phone || '',
+        designation: user?.designation || 'System Administrator',
+        department: user?.department || 'Platform Governance',
+        location: user?.location || ''
+    });
+    const [savingProfile, setSavingProfile] = React.useState(false);
+    const [profileFeedback, setProfileFeedback] = React.useState(null);
+
+    const [passwordForm, setPasswordForm] = React.useState({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: ''
+    });
+    const [showPw, setShowPw] = React.useState({ current: false, next: false, confirm: false });
+    const [savingPassword, setSavingPassword] = React.useState(false);
+    const [passwordFeedback, setPasswordFeedback] = React.useState(null);
+
+    React.useEffect(() => {
+        if (!user) return;
+        setProfileForm({
+            name: user.name || '',
+            email: user.email || '',
+            phone: user.phone || '',
+            designation: user.designation || 'System Administrator',
+            department: user.department || 'Platform Governance',
+            location: user.location || ''
+        });
+    }, [user]);
+
+    const handleSaveProfile = async (e) => {
+        e.preventDefault();
+        setProfileFeedback(null);
+        setSavingProfile(true);
+        try {
+            const res = await api.put('/profile/account', profileForm);
+            if (res.data?.success && res.data?.data) {
+                updateUser(res.data.data);
+                setProfileFeedback({ type: 'success', text: res.data.message || 'Admin profile details updated in database.' });
+            }
+        } catch (err) {
+            setProfileFeedback({ type: 'error', text: err.response?.data?.error || 'Failed to update admin profile.' });
+        } finally {
+            setSavingProfile(false);
+        }
+    };
+
+    const handleUpdatePassword = async (e) => {
+        e.preventDefault();
+        setPasswordFeedback(null);
+        if (passwordForm.newPassword.length < 6) {
+            setPasswordFeedback({ type: 'error', text: 'New password must be at least 6 characters.' });
+            return;
+        }
+        if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+            setPasswordFeedback({ type: 'error', text: 'New password and confirm password do not match.' });
+            return;
+        }
+        setSavingPassword(true);
+        try {
+            const res = await api.put('/profile/account/password', passwordForm);
+            if (res.data?.success) {
+                setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+                setShowPw({ current: false, next: false, confirm: false });
+                setPasswordFeedback({ type: 'success', text: res.data.message || 'Password updated successfully in database.' });
+            }
+        } catch (err) {
+            setPasswordFeedback({ type: 'error', text: err.response?.data?.error || 'Failed to update password.' });
+        } finally {
+            setSavingPassword(false);
+        }
+    };
+
+    return (
+        <div className="space-y-6">
+            <div className="bg-[#121212]/90 border border-gray-800/80 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-center gap-4">
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-red-600 to-red-900 flex items-center justify-center text-white text-2xl font-bold border border-red-500/30 shrink-0">
+                        {(profileForm.name || user?.name || 'A').charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                        <h2 className="text-lg font-bold text-white">{profileForm.name || user?.name || 'Super Admin'}</h2>
+                        <p className="text-xs text-red-400 font-medium">{profileForm.designation || 'System Administrator'}</p>
+                        <p className="text-[11px] text-gray-400 mt-0.5">{profileForm.department}</p>
+                    </div>
+                </div>
+                <div className="text-xs text-gray-400">
+                    <div className="text-[11px]">Admin Console Email</div>
+                    <div className="font-semibold text-white">{profileForm.email || user?.email || '—'}</div>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <form onSubmit={handleSaveProfile} className="lg:col-span-2 bg-[#121212]/90 border border-gray-800/80 rounded-2xl p-6 space-y-4">
+                    <div className="flex items-center gap-2 border-b border-gray-800 pb-3">
+                        <User className="w-5 h-5 text-red-400" />
+                        <div>
+                            <h3 className="font-bold text-white text-base">Administrator Profile Details</h3>
+                            <p className="text-[11px] text-gray-400">Updated directly in MongoDB User collection</p>
+                        </div>
+                    </div>
+
+                    {profileFeedback && (
+                        <div className={`px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-2 ${
+                            profileFeedback.type === 'success'
+                                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                                : 'bg-rose-950/60 text-rose-300 border-rose-500/40'
+                        }`}>
+                            {profileFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                            <span>{profileFeedback.text}</span>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                        <div>
+                            <label className="font-semibold text-gray-300 block mb-1">Full Name *</label>
+                            <input type="text" required value={profileForm.name} onChange={(e) => setProfileForm(p => ({ ...p, name: e.target.value }))} className="w-full px-3 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-white focus:outline-none focus:border-red-500/60" />
+                        </div>
+                        <div>
+                            <label className="font-semibold text-gray-300 block mb-1">Admin Email *</label>
+                            <input type="email" required value={profileForm.email} onChange={(e) => setProfileForm(p => ({ ...p, email: e.target.value }))} className="w-full px-3 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-white focus:outline-none focus:border-red-500/60" />
+                        </div>
+                        <div>
+                            <label className="font-semibold text-gray-300 block mb-1">Phone Number</label>
+                            <input type="text" value={profileForm.phone} onChange={(e) => setProfileForm(p => ({ ...p, phone: e.target.value }))} className="w-full px-3 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-white focus:outline-none focus:border-red-500/60" />
+                        </div>
+                        <div>
+                            <label className="font-semibold text-gray-300 block mb-1">Designation</label>
+                            <input type="text" value={profileForm.designation} onChange={(e) => setProfileForm(p => ({ ...p, designation: e.target.value }))} className="w-full px-3 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-white focus:outline-none focus:border-red-500/60" />
+                        </div>
+                        <div>
+                            <label className="font-semibold text-gray-300 block mb-1">Department</label>
+                            <input type="text" value={profileForm.department} onChange={(e) => setProfileForm(p => ({ ...p, department: e.target.value }))} className="w-full px-3 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-white focus:outline-none focus:border-red-500/60" />
+                        </div>
+                        <div>
+                            <label className="font-semibold text-gray-300 block mb-1">Location</label>
+                            <input type="text" value={profileForm.location} onChange={(e) => setProfileForm(p => ({ ...p, location: e.target.value }))} className="w-full px-3 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-white focus:outline-none focus:border-red-500/60" />
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end pt-2">
+                        <button type="submit" disabled={savingProfile} className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60">
+                            <Save className="w-4 h-4" />
+                            <span>{savingProfile ? 'Saving...' : 'Save Profile Changes'}</span>
+                        </button>
+                    </div>
+                </form>
+
+                <form onSubmit={handleUpdatePassword} className="bg-[#121212]/90 border border-gray-800/80 rounded-2xl p-6 space-y-4 flex flex-col justify-between">
+                    <div className="space-y-4">
+                        <div className="flex items-center gap-2 border-b border-gray-800 pb-3">
+                            <KeyRound className="w-5 h-5 text-amber-400" />
+                            <div>
+                                <h3 className="font-bold text-white text-base">Change Password</h3>
+                                <p className="text-[11px] text-gray-400">Update Admin login password</p>
+                            </div>
+                        </div>
+
+                        {passwordFeedback && (
+                            <div className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-2 ${
+                                passwordFeedback.type === 'success'
+                                    ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                                    : 'bg-rose-950/60 text-rose-300 border-rose-500/40'
+                            }`}>
+                                {passwordFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                                <span>{passwordFeedback.text}</span>
+                            </div>
+                        )}
+
+                        <div className="space-y-3 text-xs">
+                            <div>
+                                <label className="font-semibold text-gray-300 block mb-1">Current Password *</label>
+                                <div className="relative">
+                                    <input type={showPw.current ? 'text' : 'password'} required value={passwordForm.currentPassword} onChange={(e) => setPasswordForm(p => ({ ...p, currentPassword: e.target.value }))} className="w-full pl-3 pr-9 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-white focus:outline-none focus:border-red-500/60" />
+                                    <button type="button" onClick={() => setShowPw(p => ({ ...p, current: !p.current }))} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 cursor-pointer">
+                                        {showPw.current ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
+                                <label className="font-semibold text-gray-300 block mb-1">New Password *</label>
+                                <div className="relative">
+                                    <input type={showPw.next ? 'text' : 'password'} required minLength={6} value={passwordForm.newPassword} onChange={(e) => setPasswordForm(p => ({ ...p, newPassword: e.target.value }))} placeholder="Minimum 6 characters" className="w-full pl-3 pr-9 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-white focus:outline-none focus:border-red-500/60" />
+                                    <button type="button" onClick={() => setShowPw(p => ({ ...p, next: !p.next }))} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 cursor-pointer">
+                                        {showPw.next ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
+                                </div>
+                            </div>
+                            <div>
+                                <label className="font-semibold text-gray-300 block mb-1">Confirm New Password *</label>
+                                <div className="relative">
+                                    <input type={showPw.confirm ? 'text' : 'password'} required minLength={6} value={passwordForm.confirmPassword} onChange={(e) => setPasswordForm(p => ({ ...p, confirmPassword: e.target.value }))} className="w-full pl-3 pr-9 py-2.5 bg-[#0a0a0a] border border-gray-800 rounded-xl text-white focus:outline-none focus:border-red-500/60" />
+                                    <button type="button" onClick={() => setShowPw(p => ({ ...p, confirm: !p.confirm }))} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 cursor-pointer">
+                                        {showPw.confirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" disabled={savingPassword} className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>{savingPassword ? 'Updating...' : 'Update Password'}</span>
+                    </button>
+                </form>
+            </div>
         </div>
     );
 };
@@ -7809,8 +8134,16 @@ const AccessControlModule = () => {
     );
 };
 
+const VALID_ADMIN_TABS = [
+    'Overview', 'Navbar CMS', 'Flash Offers', 'User Verification',
+    'IGRS Grievance Redressal', 'Notifications', 'Content Moderation',
+    'Database Management', 'Analytics & Reports', 'AI Engine',
+    'Access Control', 'API Integrations', 'Billing', 'Feedback & Growth',
+    'Security Audit', 'System Logs', 'Settings', 'Profile'
+];
+
 const AdminDashboard = () => {
-    const { logout, user } = useContext(AuthContext);
+    const { logout, user, updateUser, loading: authLoading } = useContext(AuthContext);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -7819,7 +8152,18 @@ const AdminDashboard = () => {
             navigate('/login?portal=Admin', { state: { portal: 'Admin' } });
         }
     }, [user, navigate]);
-    const [activeTab, setActiveTab] = useState('Overview');
+    const [activeTab, setActiveTab] = useState(() => {
+        if (typeof window !== 'undefined') {
+            try {
+                const urlTab = new URLSearchParams(window.location.search).get('tab');
+                if (urlTab && VALID_ADMIN_TABS.includes(urlTab)) return urlTab;
+                const savedTab = sessionStorage.getItem(PORTAL_TAB_STORAGE_KEYS.admin);
+                if (savedTab && VALID_ADMIN_TABS.includes(savedTab)) return savedTab;
+            } catch {}
+        }
+        return 'Overview';
+    });
+    const [highlightNoticeId, setHighlightNoticeId] = useState(null);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [adminVisibleItemIds, setAdminVisibleItemIds] = useState(null);
@@ -7838,23 +8182,63 @@ const AdminDashboard = () => {
         } catch {}
     }, [isDarkMode]);
 
-    // Live Admin Notification Center
-    const [adminNotifs, setAdminNotifs] = useState([]);
-    const [adminReadIds, setAdminReadIds] = useState(() => {
+    useEffect(() => {
+        if (typeof window === 'undefined' || !VALID_ADMIN_TABS.includes(activeTab)) return;
         try {
-            return JSON.parse(localStorage.getItem('careersync_admin_read_notifs')) || [];
-        } catch {
-            return [];
-        }
-    });
+            sessionStorage.setItem(PORTAL_TAB_STORAGE_KEYS.admin, activeTab);
+            const url = new URL(window.location.href);
+            if (url.searchParams.get('tab') !== activeTab) {
+                url.searchParams.set('tab', activeTab);
+                window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+            }
+        } catch {}
+    }, [activeTab]);
+
+    // Live Admin Notification Center (persisted per-user in MongoDB readBy + scoped localStorage)
+    const adminReaderKey = String(user?._id || user?.id || user?.email || 'admin').trim();
+    const adminReadStorageKey = `careersync_admin_read_notifs_${adminReaderKey}`;
+    const [adminNotifs, setAdminNotifs] = useState([]);
+    const [adminReadIds, setAdminReadIds] = useState([]);
     const [isAdminNotifOpen, setIsAdminNotifOpen] = useState(false);
     const adminNotifRef = useRef(null);
+
+    useEffect(() => {
+        try {
+            const cached = JSON.parse(localStorage.getItem(adminReadStorageKey));
+            setAdminReadIds(Array.isArray(cached) ? cached : []);
+        } catch {
+            setAdminReadIds([]);
+        }
+    }, [adminReadStorageKey]);
+
+    const isAdminNotifRead = (notif) => {
+        if (!notif) return true;
+        if (adminReadIds.includes(notif._id)) return true;
+        if (adminReaderKey && Array.isArray(notif.readBy) && notif.readBy.includes(adminReaderKey)) return true;
+        return false;
+    };
 
     const fetchAdminNotifs = async () => {
         try {
             const res = await api.get('/notifications?audience=admin');
             if (res.data?.success && Array.isArray(res.data.data)) {
                 setAdminNotifs(res.data.data);
+                if (adminReaderKey) {
+                    const dbReadIds = res.data.data
+                        .filter(n => Array.isArray(n.readBy) && n.readBy.includes(adminReaderKey))
+                        .map(n => n._id);
+                    if (dbReadIds.length > 0) {
+                        setAdminReadIds(prev => {
+                            const merged = Array.from(new Set([...prev, ...dbReadIds]));
+                            if (merged.length !== prev.length) {
+                                try {
+                                    localStorage.setItem(adminReadStorageKey, JSON.stringify(merged));
+                                } catch {}
+                            }
+                            return merged;
+                        });
+                    }
+                }
             }
         } catch (err) {
             console.error('Failed to fetch admin notifications:', err);
@@ -7865,7 +8249,7 @@ const AdminDashboard = () => {
         fetchAdminNotifs();
         const interval = setInterval(fetchAdminNotifs, 4000);
         return () => clearInterval(interval);
-    }, []);
+    }, [adminReaderKey]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -7877,29 +8261,40 @@ const AdminDashboard = () => {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const adminUnreadCount = adminNotifs.filter(n => !adminReadIds.includes(n._id)).length;
+    const adminUnreadCount = adminNotifs.filter(n => !isAdminNotifRead(n)).length;
 
-    const markAllAdminNotifsRead = () => {
+    const markAllAdminNotifsRead = async () => {
         const allIds = adminNotifs.map(n => n._id);
         const combined = Array.from(new Set([...adminReadIds, ...allIds]));
         setAdminReadIds(combined);
         try {
-            localStorage.setItem('careersync_admin_read_notifs', JSON.stringify(combined));
+            localStorage.setItem(adminReadStorageKey, JSON.stringify(combined));
         } catch {}
+        if (adminReaderKey && allIds.length > 0) {
+            try {
+                await api.patch('/notifications/read-all', { reader: adminReaderKey, ids: allIds });
+            } catch {}
+        }
     };
 
-    const handleAdminNotifClick = (notif) => {
+    const handleAdminNotifClick = async (notif) => {
         if (!adminReadIds.includes(notif._id)) {
             const updated = [...adminReadIds, notif._id];
             setAdminReadIds(updated);
             try {
-                localStorage.setItem('careersync_admin_read_notifs', JSON.stringify(updated));
+                localStorage.setItem(adminReadStorageKey, JSON.stringify(updated));
+            } catch {}
+        }
+        if (adminReaderKey && notif._id) {
+            try {
+                await api.patch(`/notifications/${notif._id}/read`, { reader: adminReaderKey });
             } catch {}
         }
         setIsAdminNotifOpen(false);
         if (notif.category === 'igrs' || (notif.title && notif.title.includes('IGRS')) || notif.targetTab === 'IGRS Grievance Redressal') {
             setActiveTab('IGRS Grievance Redressal');
         } else {
+            setHighlightNoticeId(notif._id);
             setActiveTab('Notifications');
         }
     };
@@ -7942,11 +8337,12 @@ const AdminDashboard = () => {
         { name: 'Security Audit', icon: ShieldCheck },
         { name: 'System Logs', icon: Activity },
         { name: 'Settings', icon: Settings },
+        { name: 'Profile', icon: User },
     ];
 
     const sidebarItems = defaultSidebarItems.filter(item => {
         if (!adminVisibleItemIds) return true;
-        if (item.name === 'Overview' || item.name === 'Navbar CMS' || item.name === 'Flash Offers' || item.name === 'Access Control' || item.name === 'IGRS Grievance Redressal') return true;
+        if (item.name === 'Overview' || item.name === 'Navbar CMS' || item.name === 'Flash Offers' || item.name === 'Access Control' || item.name === 'IGRS Grievance Redressal' || item.name === 'Profile') return true;
         return adminVisibleItemIds.has(item.name);
     });
 
@@ -7963,7 +8359,7 @@ const AdminDashboard = () => {
             case 'IGRS Grievance Redressal':
                 return <IgrsModule />;
             case 'Notifications':
-                return <NotificationsModule />;
+                return <NotificationsModule highlightNoticeId={highlightNoticeId} onHighlightHandled={() => setHighlightNoticeId(null)} />;
             case 'Content Moderation':
                 return <ModerationModule />;
             case 'Database Management':
@@ -7976,6 +8372,8 @@ const AdminDashboard = () => {
                 return <AccessControlModule />;
             case 'Feedback & Growth':
                 return <FeedbackModule />;
+            case 'Profile':
+                return <AdminProfileModule user={user} updateUser={updateUser} />;
             default:
                 return (
                     <div className="bg-[#121212]/80 backdrop-blur-md border border-gray-800/60 rounded-2xl p-8 min-h-[400px] flex flex-col items-center justify-center text-center">
@@ -8002,15 +8400,13 @@ const AdminDashboard = () => {
             </div>
 
             {/* Sidebar */}
-            <motion.div 
-                initial={{ x: -280 }}
-                animate={{ x: 0 }}
-                className={`fixed md:relative h-full bg-[#0a0a0a] border-r border-gray-800/60 flex flex-col z-30 shadow-2xl transition-all duration-300 ${
+            <aside
+                className={`fixed md:relative h-full bg-[#0a0a0a] border-r border-gray-800/60 flex flex-col z-30 shadow-2xl transition-[width,transform] duration-200 ${
                     sidebarCollapsed ? 'w-64 md:w-20' : 'w-64'
                 } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
             >
                 {/* Brand */}
-                <div className={`h-20 flex items-center border-b border-gray-800/60 transition-all ${
+                <div className={`h-20 flex items-center border-b border-gray-800/60 ${
                     sidebarCollapsed ? 'px-5 md:justify-center md:px-2' : 'px-5 justify-between gap-2'
                 }`}>
                     <div className={`flex items-center min-w-0 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
@@ -8073,7 +8469,7 @@ const AdminDashboard = () => {
                         <span className={sidebarCollapsed ? 'md:hidden' : ''}>Sign Out</span>
                     </button>
                 </div>
-            </motion.div>
+            </aside>
 
             {/* Mobile Overlay */}
             {mobileMenuOpen && (
@@ -8163,7 +8559,7 @@ const AdminDashboard = () => {
                                                 </div>
                                             ) : (
                                                 adminNotifs.map(notif => {
-                                                    const isRead = adminReadIds.includes(notif._id);
+                                                    const isRead = isAdminNotifRead(notif);
                                                     const isIgrs = notif.category === 'igrs' || (notif.title && notif.title.includes('IGRS'));
                                                     return (
                                                         <div
@@ -8232,15 +8628,29 @@ const AdminDashboard = () => {
                             {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                             <span className="hidden sm:inline">{isDarkMode ? 'Light Mode' : 'Dark Mode'}</span>
                         </button>
-                        <div className="flex items-center space-x-3 pl-4 md:pl-6 border-l border-gray-800">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('Profile')}
+                            title="Open Admin Profile"
+                            className="flex items-center space-x-3 pl-4 md:pl-6 border-l border-gray-800 cursor-pointer hover:opacity-85 transition-opacity text-left"
+                        >
                             <div className="text-right hidden md:block">
-                                <p className="text-sm font-bold text-white leading-none">Super Admin</p>
-                                <p className="text-[10px] text-red-400 font-medium">System Administrator</p>
+                                {!user && authLoading ? (
+                                    <div className="space-y-1.5 flex flex-col items-end">
+                                        <div className="h-3.5 w-24 rounded bg-white/15 animate-pulse" />
+                                        <div className="h-2.5 w-28 rounded bg-red-500/20 animate-pulse" />
+                                    </div>
+                                ) : (
+                                    <>
+                                        <p className="text-sm font-bold text-white leading-none">{user?.name || 'Super Admin'}</p>
+                                        <p className="text-[10px] text-red-400 font-medium mt-0.5">{user?.designation || 'System Administrator'}</p>
+                                    </>
+                                )}
                             </div>
-                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-red-600 to-red-900 flex items-center justify-center text-white font-bold shadow-md border-2 border-red-500/20 cursor-pointer">
-                                SA
+                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-red-600 to-red-900 flex items-center justify-center text-white font-bold shadow-md border-2 border-red-500/20">
+                                {user?.name ? user.name.charAt(0).toUpperCase() : (!authLoading ? 'SA' : '')}
                             </div>
-                        </div>
+                        </button>
                     </div>
                 </header>
 

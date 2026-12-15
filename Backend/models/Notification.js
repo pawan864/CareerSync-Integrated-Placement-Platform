@@ -67,6 +67,24 @@ const NotificationSchema = new mongoose.Schema({
         type: [String],
         default: []
     },
+    targetStudentEmails: {
+        type: [String],
+        default: []
+    },
+    studentTargetMode: {
+        type: String,
+        default: 'all',
+        trim: true
+    },
+    targetColleges: {
+        type: [String],
+        default: []
+    },
+    regardingLabel: {
+        type: String,
+        default: '',
+        trim: true
+    },
     targetAudienceLabel: {
         type: String,
         default: '',

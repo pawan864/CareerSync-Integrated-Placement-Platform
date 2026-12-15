@@ -42,13 +42,18 @@ const {
     getInstitutionalAuditReports,
     getBroadcastCirculars,
     publishCircular,
+    updateCircular,
+    deleteCircular,
     getInstitutionalSettings,
     updateInstitutionalSettings,
     getSupportDesk,
     createSupportTicket,
     getGrievances,
     updateGrievanceStatus,
-    fileGrievance
+    fileGrievance,
+    getTpoProfile,
+    updateTpoProfile,
+    updateTpoPassword
 } = require('../controllers/tpoController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
@@ -102,6 +107,8 @@ router.get('/reports', protect, authorize('tpo', 'admin'), getInstitutionalAudit
 
 router.get('/broadcasts', protect, authorize('tpo', 'admin'), getBroadcastCirculars);
 router.post('/broadcasts', protect, authorize('tpo', 'admin'), publishCircular);
+router.put('/broadcasts/:id', protect, authorize('tpo', 'admin'), updateCircular);
+router.delete('/broadcasts/:id', protect, authorize('tpo', 'admin'), deleteCircular);
 
 
 // 11. Settings & Placement Policies
@@ -116,5 +123,10 @@ router.post('/support/tickets', protect, authorize('tpo', 'admin'), createSuppor
 router.get('/igrs', protect, authorize('tpo', 'admin'), getGrievances);
 router.patch('/igrs/:id/status', protect, authorize('tpo', 'admin'), updateGrievanceStatus);
 router.post('/igrs', protect, authorize('tpo', 'admin'), fileGrievance);
+
+// 14. TPO Profile & Password Management
+router.get('/profile', protect, authorize('tpo', 'admin'), getTpoProfile);
+router.put('/profile', protect, authorize('tpo', 'admin'), updateTpoProfile);
+router.put('/profile/password', protect, authorize('tpo', 'admin'), updateTpoPassword);
 
 module.exports = router;

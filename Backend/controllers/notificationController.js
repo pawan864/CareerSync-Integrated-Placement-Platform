@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
 
 const VALID_AUDIENCES = ['faculty', 'student', 'recruiter', 'tpo', 'home', 'admin'];
@@ -105,7 +106,9 @@ exports.getNotifications = async (req, res) => {
         const filter = req.query.all === 'true' ? {} : { isActive: true };
 
         // Support audience filtering (e.g. ?audience=student or ?audience=admin)
-        if (req.query.audience) {
+        if (req.query.sentBy && mongoose.Types.ObjectId.isValid(String(req.query.sentBy))) {
+            filter.createdBy = req.query.sentBy;
+        } else if (req.query.audience) {
             const aud = String(req.query.audience).toLowerCase().trim();
             if (aud === 'admin') {
                 filter.$or = [
@@ -121,20 +124,37 @@ exports.getNotifications = async (req, res) => {
                     { visibleTo: { $exists: false } },
                     { visibleTo: { $size: 0 } }
                 ];
-                
-                // If specific student email is provided, include notices matching their email OR notices with no recipient
-                if (req.query.email) {
-                    const cleanEmail = String(req.query.email).toLowerCase().trim();
-                    filter.$and = [
-                        { $or: studentOrConditions },
-                        {
+
+                if (req.query.email || req.query.college) {
+                    const cleanEmail = req.query.email ? String(req.query.email).toLowerCase().trim() : '';
+                    const cleanCollege = req.query.college ? String(req.query.college).trim() : '';
+                    const andList = [{ $or: studentOrConditions }];
+                    if (cleanEmail) {
+                        andList.push({
                             $or: [
-                                { recipientEmail: '' },
-                                { recipientEmail: { $exists: false } },
-                                { recipientEmail: cleanEmail }
+                                {
+                                    $and: [
+                                        { $or: [{ recipientEmail: '' }, { recipientEmail: { $exists: false } }] },
+                                        { $or: [{ recipientEmails: { $exists: false } }, { recipientEmails: { $size: 0 } }] },
+                                        { $or: [{ targetStudentEmails: { $exists: false } }, { targetStudentEmails: { $size: 0 } }] }
+                                    ]
+                                },
+                                { recipientEmail: cleanEmail },
+                                { recipientEmails: cleanEmail },
+                                { targetStudentEmails: cleanEmail }
                             ]
-                        }
-                    ];
+                        });
+                    }
+                    if (cleanCollege) {
+                        andList.push({
+                            $or: [
+                                { targetColleges: { $exists: false } },
+                                { targetColleges: { $size: 0 } },
+                                { targetColleges: { $regex: `^${cleanCollege.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }
+                            ]
+                        });
+                    }
+                    filter.$and = andList;
                 } else {
                     filter.$or = studentOrConditions;
                 }
@@ -152,37 +172,74 @@ exports.getNotifications = async (req, res) => {
                     { visibleTo: { $size: 0 } }
                 ];
 
+                const andClauses = [{ $or: audOrConditions }];
+
                 if (req.query.email) {
                     const cleanEmail = String(req.query.email).toLowerCase().trim();
-                    filter.$and = [
-                        { $or: audOrConditions },
+                    andClauses.push({
+                        $or: [
+                            {
+                                $and: [
+                                    { $or: [{ recipientEmail: '' }, { recipientEmail: { $exists: false } }] },
+                                    { $or: [{ recipientEmails: { $exists: false } }, { recipientEmails: { $size: 0 } }] }
+                                ]
+                            },
+                            { recipientEmail: cleanEmail },
+                            { recipientEmails: cleanEmail }
+                        ]
+                    });
+                }
+
+                // Multi-tenant isolation for TPO notifications (global system notices OR matching college/institutionCode)
+                if (aud === 'tpo' && (req.query.institutionCode || req.query.college)) {
+                    const instCode = String(req.query.institutionCode || '').trim();
+                    const collegeName = String(req.query.college || '').trim();
+                    const tenantOrConditions = [
                         {
-                            $or: [
-                                {
-                                    $and: [
-                                        { $or: [{ recipientEmail: '' }, { recipientEmail: { $exists: false } }] },
-                                        { $or: [{ recipientEmails: { $exists: false } }, { recipientEmails: { $size: 0 } }] }
-                                    ]
-                                },
-                                { recipientEmail: cleanEmail },
-                                { recipientEmails: cleanEmail }
+                            $and: [
+                                { $or: [{ institutionCode: '' }, { institutionCode: { $exists: false } }] },
+                                { $or: [{ college: '' }, { college: { $exists: false } }] }
                             ]
                         }
                     ];
+                    if (instCode) {
+                        tenantOrConditions.push({ institutionCode: { $regex: `^${instCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } });
+                    }
+                    if (collegeName) {
+                        tenantOrConditions.push({ college: { $regex: `^${collegeName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } });
+                    }
+                    andClauses.push({ $or: tenantOrConditions });
+                }
+
+                const incomingQuery = andClauses.length === 1 ? { $or: audOrConditions } : { $and: andClauses };
+                if (req.query.includeSentBy && mongoose.Types.ObjectId.isValid(String(req.query.includeSentBy))) {
+                    filter.$or = [incomingQuery, { createdBy: req.query.includeSentBy }];
                 } else {
-                    filter.$or = audOrConditions;
+                    Object.assign(filter, incomingQuery);
                 }
             }
         }
 
-        const notifications = await Notification.find(filter).sort({ createdAt: -1 });
+        const notifications = await Notification.find(filter)
+            .populate('createdBy', 'name email tpoId studentId facultyId corporateEmail role')
+            .sort({ createdAt: -1 });
 
-        // Ensure visibleTo array is populated with defaults for older records
+        // Ensure visibleTo array is populated with defaults for older records and attach sender info
         const sanitized = notifications.map(doc => {
             const obj = doc.toObject();
             if (!obj.visibleTo || !Array.isArray(obj.visibleTo) || obj.visibleTo.length === 0) {
                 obj.visibleTo = [...VALID_AUDIENCES];
             }
+            const creator = obj.createdBy && typeof obj.createdBy === 'object' ? obj.createdBy : null;
+            obj.senderName = creator?.name || obj.sender || 'System Admin';
+            obj.senderId =
+                creator?.tpoId ||
+                creator?.studentId ||
+                creator?.facultyId ||
+                creator?.email ||
+                creator?.corporateEmail ||
+                (creator?._id ? creator._id.toString().slice(-6).toUpperCase() : '') ||
+                `NTF-${doc._id.toString().slice(-6).toUpperCase()}`;
             return obj;
         });
 
@@ -215,6 +272,17 @@ exports.createNotification = async (req, res) => {
             isActive,
             isTicker,
             visibleTo,
+            createdBy,
+            college,
+            institutionCode,
+            regardingLabel,
+            targetAudienceLabel,
+            targetTab,
+            targetColleges,
+            recipientEmail,
+            recipientEmails,
+            targetStudentEmails,
+            studentTargetMode,
             createdAt
         } = req.body;
 
@@ -234,8 +302,24 @@ exports.createNotification = async (req, res) => {
             isManual: Boolean(isManual),
             isActive: isActive !== undefined ? isActive : true,
             isTicker: isTicker !== undefined ? isTicker : true,
-            visibleTo: normalizeAudience(visibleTo)
+            visibleTo: normalizeAudience(visibleTo),
+            college: college || '',
+            institutionCode: institutionCode || '',
+            regardingLabel: regardingLabel || '',
+            targetAudienceLabel: targetAudienceLabel || '',
+            targetTab: targetTab || '',
+            targetColleges: Array.isArray(targetColleges) ? targetColleges : [],
+            recipientEmail: recipientEmail || '',
+            recipientEmails: Array.isArray(recipientEmails) ? recipientEmails : [],
+            targetStudentEmails: Array.isArray(targetStudentEmails) ? targetStudentEmails : [],
+            studentTargetMode: studentTargetMode || 'all'
         };
+
+        if (createdBy && mongoose.Types.ObjectId.isValid(String(createdBy))) {
+            notificationData.createdBy = createdBy;
+        } else if (req.user?._id) {
+            notificationData.createdBy = req.user._id;
+        }
 
         if (createdAt) {
             notificationData.createdAt = new Date(createdAt);
@@ -320,7 +404,7 @@ exports.deleteNotification = async (req, res) => {
 exports.markAsRead = async (req, res) => {
     try {
         const { reader } = req.body;
-        const readerId = reader || 'read';
+        const readerId = String(reader || 'read').trim();
         const notification = await Notification.findByIdAndUpdate(
             req.params.id,
             { $addToSet: { readBy: readerId } },
@@ -329,5 +413,26 @@ exports.markAsRead = async (req, res) => {
         res.status(200).json({ success: true, data: notification });
     } catch (error) {
         res.status(500).json({ success: false, error: 'Server Error marking read' });
+    }
+};
+
+// @desc    Mark multiple notifications as read for a user
+// @route   PATCH /api/notifications/read-all
+// @access  Public / User
+exports.markAllAsRead = async (req, res) => {
+    try {
+        const { reader, ids } = req.body;
+        const readerId = String(reader || '').trim();
+        if (!readerId) {
+            return res.status(400).json({ success: false, error: 'Reader identifier is required' });
+        }
+
+        const query = Array.isArray(ids) && ids.length > 0 ? { _id: { $in: ids } } : { isActive: true };
+        await Notification.updateMany(query, { $addToSet: { readBy: readerId } });
+
+        res.status(200).json({ success: true });
+    } catch (error) {
+        console.error('Error marking all notifications read:', error);
+        res.status(500).json({ success: false, error: 'Server Error marking all read' });
     }
 };

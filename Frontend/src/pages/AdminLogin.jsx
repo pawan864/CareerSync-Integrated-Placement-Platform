@@ -48,6 +48,32 @@ const AdminLogin = () => {
     const { login } = useContext(AuthContext);
     const navigate = useNavigate();
 
+    const resetAdminFormState = () => {
+        setShowPassword(false);
+        setIsSubmitting(false);
+        setError('');
+        setSuccessMsg('');
+        setOtpSent(false);
+        setOtp(['', '', '', '', '', '']);
+        setDevOtp('');
+        setTimeLeft(60);
+        setUserId(null);
+    };
+
+    useEffect(() => {
+        const navEntries = typeof performance !== 'undefined' && performance.getEntriesByType
+            ? performance.getEntriesByType('navigation')
+            : [];
+        if (navEntries[0]?.type === 'back_forward') {
+            resetAdminFormState();
+        }
+        const handlePageShow = (event) => {
+            if (event.persisted) resetAdminFormState();
+        };
+        window.addEventListener('pageshow', handlePageShow);
+        return () => window.removeEventListener('pageshow', handlePageShow);
+    }, []);
+
 
     useEffect(() => {
         let timer;
@@ -78,6 +104,7 @@ const AdminLogin = () => {
                         setTimeout(() => setDevOtp(''), 15000); // hide after 15s
                     }
                 } else if (res.success) {
+                    resetAdminFormState();
                     setTimeout(() => navigate('/admin-dashboard'), 800);
                 } else {
                     setError('Invalid Admin credentials');
@@ -89,7 +116,8 @@ const AdminLogin = () => {
                 if (res.data.success) {
                     localStorage.setItem('token', res.data.token);
                     setTimeout(() => {
-                        window.location.href = '/admin-dashboard';
+                        resetAdminFormState();
+                        setTimeout(() => { window.location.href = '/admin-dashboard'; }, 50);
                     }, 800);
                 }
             }

@@ -146,6 +146,54 @@ const Login = () => {
     const [userId, setUserId] = useState(null);
     const [showSupport, setShowSupport] = useState(location.state?.openSupport || false);
 
+    const resetLoginFormState = () => {
+        setEmail('');
+        setPassword('');
+        setInstitutionCode('');
+        setShowPassword(false);
+        setOtp(['', '', '', '', '', '']);
+        setOtpSent(false);
+        setUserId(null);
+        setTimeLeft(60);
+        setDevOtp('');
+        setIsVerifying(false);
+        setLoginSuccess(false);
+        setError('');
+        setSuccessMsg('');
+        setCurrentSlide(0);
+        loginFailedRef.current = false;
+        resetTurnstile();
+    };
+
+    const completeLoginRedirect = (targetPath, useFullReload = true) => {
+        resetLoginFormState();
+        if (useFullReload) {
+            // Let React flush the cleared login card before browser snapshots history/bfcache
+            setTimeout(() => {
+                window.location.href = targetPath;
+            }, 50);
+        } else {
+            navigate(targetPath);
+        }
+    };
+
+    useEffect(() => {
+        const navEntries = typeof performance !== 'undefined' && performance.getEntriesByType
+            ? performance.getEntriesByType('navigation')
+            : [];
+        if (navEntries[0]?.type === 'back_forward') {
+            resetLoginFormState();
+        }
+
+        const handlePageShow = (event) => {
+            if (event.persisted) {
+                resetLoginFormState();
+            }
+        };
+        window.addEventListener('pageshow', handlePageShow);
+        return () => window.removeEventListener('pageshow', handlePageShow);
+    }, []);
+
     const handlePortalSwitch = (p) => {
         const normalized = normalizePortal(p);
         setPortal(normalized);
@@ -153,13 +201,7 @@ const Login = () => {
             sessionStorage.setItem('last_login_portal', normalized);
             localStorage.setItem('last_login_portal', normalized);
         } catch (_) {}
-        setError('');
-        setSuccessMsg('');
-        setPassword('');
-        setEmail('');
-        setInstitutionCode('');
-        setCurrentSlide(0);
-        resetTurnstile();
+        resetLoginFormState();
         navigate(`/login?portal=${normalized}`, { replace: true, state: { portal: normalized } });
     };
 
@@ -287,12 +329,13 @@ const Login = () => {
                 const res = await googleAuth(tokenResponse.access_token, portalRef.current.toLowerCase());
                 if (res.success) {
                     const r = res.user?.role || 'student';
-                    if (r === 'student') navigate('/student-dashboard');
-                    else if (r === 'recruiter') navigate('/recruiter-dashboard');
-                    else if (r === 'faculty') navigate('/faculty-dashboard');
-                    else if (r === 'admin') navigate('/admin-dashboard');
-                    else if (r === 'tpo') navigate('/tpo-dashboard');
-                    else navigate('/profile');
+                    const targetPath = r === 'student' ? '/student-dashboard'
+                        : r === 'recruiter' ? '/recruiter-dashboard'
+                        : r === 'faculty' ? '/faculty-dashboard'
+                        : r === 'admin' ? '/admin-dashboard'
+                        : r === 'tpo' ? '/tpo-dashboard'
+                        : '/profile';
+                    completeLoginRedirect(targetPath, false);
                 } else {
                     setError(res.error || 'Google authentication failed');
                 }
@@ -467,7 +510,8 @@ const Login = () => {
                         setTimeout(() => setDevOtp(''), 15000); // hide after 15s
                     }
                 } else if (res.success) {
-                    navigate(portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/recruiter-dashboard' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/student-dashboard');
+                    const targetPath = portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/recruiter-dashboard' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/student-dashboard';
+                    completeLoginRedirect(targetPath, false);
                 } else {
                     loginFailedRef.current = true;
                     resetTurnstile();
@@ -487,9 +531,10 @@ const Login = () => {
                     setIsVerifying(false);
                     setLoginSuccess(true);
                     
-                    // Wait 1.5s to show the green success state before redirecting
+                    // Wait 1.5s to show the green success state, then refresh card state before redirecting
+                    const targetPath = portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/recruiter-dashboard' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/student-dashboard';
                     setTimeout(() => {
-                        window.location.href = portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/recruiter-dashboard' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/student-dashboard';
+                        completeLoginRedirect(targetPath, true);
                     }, 1500);
                 } else {
                     setIsVerifying(false);
@@ -1530,7 +1575,7 @@ const Login = () => {
                                             <input
                                                 type="text"
                                                 required
-                                                placeholder="e.g. tpo@college.edu or TPO ID"
+                                                placeholder="Enter your email or TPO ID"
                                                 className={`w-full px-4 py-2.5 bg-[#f0f4f8] border-transparent text-gray-900 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} focus:bg-white transition-colors text-sm placeholder-gray-400 autofill-light`}
                                                 value={email}
                                                 onFocus={handleInputInteraction}
@@ -1549,7 +1594,7 @@ const Login = () => {
                                             <input
                                                 type="text"
                                                 required
-                                                placeholder="e.g. INST-2023"
+                                                placeholder="Enter your institution code"
                                                 className={`w-full px-4 py-2.5 bg-[#f0f4f8] border-transparent text-gray-900 rounded-lg focus:outline-none focus:ring-2 ${themeStyles[globalTheme].ringColor} focus:bg-white transition-colors text-sm placeholder-gray-400 autofill-light`}
                                                 value={institutionCode}
                                                 onFocus={handleInputInteraction}

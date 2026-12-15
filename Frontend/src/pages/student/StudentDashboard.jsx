@@ -4,9 +4,9 @@ import api from '../../services/api';
 
 import { 
     GraduationCap, LogOut, User, BookOpen, Briefcase, FileText, BrainCircuit, MessageSquare, Calendar, Home, ChevronRight,
-    Award, Users, Building2, Network, LayoutTemplate, Map, Bookmark, MailOpen, Settings, HelpCircle, Menu, X, ShieldAlert, AlertTriangle, RefreshCw, Power, Bell, CheckCheck, Clock
+    Award, Users, Building2, Network, LayoutTemplate, Map, Bookmark, MailOpen, Settings, HelpCircle, Menu, X, ShieldAlert, AlertTriangle, RefreshCw, Power, Bell, CheckCheck, Clock, Search, Filter
 } from 'lucide-react';
-import { AuthContext } from '../../context/AuthContext';
+import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import DashboardHome from './DashboardHome';
 import ProfileBuilder from './ProfileBuilder';
@@ -27,8 +27,15 @@ import AlumniNetwork from './AlumniNetwork';
 import DashboardSettings from './Settings';
 import DashboardSupport from './DashboardSupport';
 
+const VALID_STUDENT_TABS = [
+    'home', 'profile', 'resume', 'skills', 'certifications',
+    'opportunities', 'applications', 'saved', 'offers',
+    'companies', 'pathways', 'interviews', 'events',
+    'mentorship', 'alumni', 'notices', 'settings', 'support'
+];
+
 const StudentDashboard = () => {
-    const { logout, user } = useContext(AuthContext);
+    const { logout, user, loading: authLoading } = useContext(AuthContext);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -37,7 +44,17 @@ const StudentDashboard = () => {
             navigate('/login?portal=Student', { state: { portal: 'Student' } });
         }
     }, [user, navigate]);
-    const [activeTab, setActiveTab] = useState('home');
+    const [activeTab, setActiveTab] = useState(() => {
+        if (typeof window !== 'undefined') {
+            try {
+                const urlTab = new URLSearchParams(window.location.search).get('tab');
+                if (urlTab && VALID_STUDENT_TABS.includes(urlTab)) return urlTab;
+                const savedTab = sessionStorage.getItem(PORTAL_TAB_STORAGE_KEYS.student);
+                if (savedTab && VALID_STUDENT_TABS.includes(savedTab)) return savedTab;
+            } catch {}
+        }
+        return 'home';
+    });
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -45,26 +62,76 @@ const StudentDashboard = () => {
     const [maintenanceInfo, setMaintenanceInfo] = useState({ isMaintenance: false, message: '' });
     const dropdownRef = useRef(null);
     const notifRef = useRef(null);
+    const pendingScrollNoticeIdRef = useRef(null);
 
-    // Live Notification Center State
-    const [notifications, setNotifications] = useState([]);
-    const [readNotifIds, setReadNotifIds] = useState(() => {
+    // Sync activeTab to sessionStorage and URL query ?tab= so browser refresh preserves the active module
+    useEffect(() => {
+        if (typeof window === 'undefined' || !VALID_STUDENT_TABS.includes(activeTab)) return;
         try {
-            const key = `careersync_notif_read_${user?.email || 'student'}`;
-            return JSON.parse(localStorage.getItem(key)) || [];
-        } catch {
-            return [];
-        }
-    });
+            sessionStorage.setItem(PORTAL_TAB_STORAGE_KEYS.student, activeTab);
+            const url = new URL(window.location.href);
+            if (url.searchParams.get('tab') !== activeTab) {
+                url.searchParams.set('tab', activeTab);
+                window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+            }
+        } catch {}
+    }, [activeTab]);
+
+    // Live Notification Center State (persisted per-user in MongoDB readBy + scoped localStorage)
+    const studentReaderKey = String(user?._id || user?.id || user?.email || '').trim();
+    const studentReadStorageKey = studentReaderKey ? `careersync_student_read_notifs_${studentReaderKey}` : '';
+    const [notifications, setNotifications] = useState([]);
+    const [readNotifIds, setReadNotifIds] = useState([]);
     const [isNotifOpen, setIsNotifOpen] = useState(false);
     const [notifFilter, setNotifFilter] = useState('all');
+    const [noticeSearch, setNoticeSearch] = useState('');
+    const [noticeDateFilter, setNoticeDateFilter] = useState('');
+    const [noticeHistoryFilter, setNoticeHistoryFilter] = useState('all');
+
+    useEffect(() => {
+        if (!studentReadStorageKey) {
+            setReadNotifIds([]);
+            return;
+        }
+        try {
+            const cached = JSON.parse(localStorage.getItem(studentReadStorageKey));
+            setReadNotifIds(Array.isArray(cached) ? cached : []);
+        } catch {
+            setReadNotifIds([]);
+        }
+    }, [studentReadStorageKey]);
+
+    const isStudentNotifRead = (notif) => {
+        if (!notif) return true;
+        if (readNotifIds.includes(notif._id)) return true;
+        if (studentReaderKey && Array.isArray(notif.readBy) && notif.readBy.includes(studentReaderKey)) return true;
+        return false;
+    };
 
     const fetchNotifications = async () => {
         try {
-            const emailParam = user?.email ? `&email=${encodeURIComponent(user.email)}` : '';
-            const res = await api.get(`/notifications?audience=student${emailParam}`);
+            const params = new URLSearchParams({ audience: 'student' });
+            if (user?.email) params.set('email', user.email);
+            if (user?.college) params.set('college', user.college);
+            const res = await api.get(`/notifications?${params.toString()}`);
             if (res.data?.success && Array.isArray(res.data.data)) {
                 setNotifications(res.data.data);
+                if (studentReaderKey) {
+                    const dbReadIds = res.data.data
+                        .filter(n => Array.isArray(n.readBy) && n.readBy.includes(studentReaderKey))
+                        .map(n => n._id);
+                    if (dbReadIds.length > 0) {
+                        setReadNotifIds(prev => {
+                            const merged = Array.from(new Set([...prev, ...dbReadIds]));
+                            if (merged.length !== prev.length && studentReadStorageKey) {
+                                try {
+                                    localStorage.setItem(studentReadStorageKey, JSON.stringify(merged));
+                                } catch {}
+                            }
+                            return merged;
+                        });
+                    }
+                }
             }
         } catch (err) {
             console.error('Failed to fetch student notifications:', err);
@@ -75,7 +142,7 @@ const StudentDashboard = () => {
         fetchNotifications();
         const interval = setInterval(fetchNotifications, 4000);
         return () => clearInterval(interval);
-    }, [user?.email]);
+    }, [user?.email, user?.college, studentReaderKey]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -92,26 +159,61 @@ const StudentDashboard = () => {
         };
     }, []);
 
-    const markSingleNotifRead = (id) => {
+    useEffect(() => {
+        if (activeTab !== 'notices' || !pendingScrollNoticeIdRef.current) return;
+        const targetId = pendingScrollNoticeIdRef.current;
+        const tryScroll = () => {
+            const el = document.getElementById(`student-notice-card-${targetId}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                pendingScrollNoticeIdRef.current = null;
+                return true;
+            }
+            return false;
+        };
+        if (tryScroll()) return;
+        const t1 = setTimeout(tryScroll, 300);
+        const t2 = setTimeout(tryScroll, 650);
+        return () => {
+            clearTimeout(t1);
+            clearTimeout(t2);
+        };
+    }, [activeTab, notifications]);
+
+    const markSingleNotifRead = async (id) => {
         if (!readNotifIds.includes(id)) {
             const updated = [...readNotifIds, id];
             setReadNotifIds(updated);
+            if (studentReadStorageKey) {
+                try {
+                    localStorage.setItem(studentReadStorageKey, JSON.stringify(updated));
+                } catch {}
+            }
+        }
+        if (studentReaderKey && id) {
             try {
-                localStorage.setItem(`careersync_notif_read_${user?.email || 'student'}`, JSON.stringify(updated));
+                await api.patch(`/notifications/${id}/read`, { reader: studentReaderKey });
             } catch {}
         }
     };
 
-    const markAllNotifsRead = () => {
+    const markAllNotifsRead = async () => {
         const allIds = notifications.map(n => n._id);
         const combined = Array.from(new Set([...readNotifIds, ...allIds]));
         setReadNotifIds(combined);
-        try {
-            localStorage.setItem(`careersync_notif_read_${user?.email || 'student'}`, JSON.stringify(combined));
-        } catch {}
+        if (studentReadStorageKey) {
+            try {
+                localStorage.setItem(studentReadStorageKey, JSON.stringify(combined));
+            } catch {}
+        }
+        if (studentReaderKey && allIds.length > 0) {
+            try {
+                await api.patch('/notifications/read-all', { reader: studentReaderKey, ids: allIds });
+            } catch {}
+        }
     };
 
-    const unreadNotifCount = notifications.filter(n => !readNotifIds.includes(n._id)).length;
+    const unreadNotifCount = notifications.filter(n => !isStudentNotifRead(n)).length;
 
     const filteredNotifs = notifications.filter(n => {
         if (notifFilter === 'igrs') {
@@ -119,6 +221,32 @@ const StudentDashboard = () => {
         }
         if (notifFilter === 'notices') {
             return n.category !== 'igrs' && !(n.title && n.title.includes('IGRS'));
+        }
+        return true;
+    });
+
+    const filteredBoardNotices = notifications.filter(item => {
+        const query = noticeSearch.trim().toLowerCase();
+        if (query) {
+            const haystack = [
+                item.title,
+                item.description,
+                item.senderName,
+                item.sender,
+                item.senderId,
+                item.category,
+                item.regardingLabel
+            ].filter(Boolean).join(' ').toLowerCase();
+            if (!haystack.includes(query)) return false;
+        }
+        if (noticeDateFilter) {
+            const itemIsoDate = item.createdAt ? new Date(item.createdAt).toISOString().split('T')[0] : '';
+            if (itemIsoDate !== noticeDateFilter) return false;
+        }
+        if (noticeHistoryFilter !== 'all') {
+            const days = Number(noticeHistoryFilter);
+            const createdTs = item.createdAt ? new Date(item.createdAt).getTime() : 0;
+            if (!createdTs || (Date.now() - createdTs) > days * 24 * 60 * 60 * 1000) return false;
         }
         return true;
     });
@@ -141,10 +269,14 @@ const StudentDashboard = () => {
         setIsNotifOpen(false);
         if (notif.category === 'igrs' || notif.targetTab === 'support' || (notif.title && notif.title.includes('IGRS'))) {
             setActiveTab('support');
-        } else if (notif.targetTab) {
+        } else if (notif.targetTab && VALID_STUDENT_TABS.includes(notif.targetTab)) {
             setActiveTab(notif.targetTab);
-        } else if (notif.actionUrl && notif.actionUrl.startsWith('/')) {
-            navigate(notif.actionUrl);
+        } else {
+            pendingScrollNoticeIdRef.current = notif._id;
+            setNoticeSearch('');
+            setNoticeDateFilter('');
+            setNoticeHistoryFilter('all');
+            setActiveTab('notices');
         }
     };
 
@@ -207,11 +339,13 @@ const StudentDashboard = () => {
         { id: 'mentorship', label: 'Mentorship', icon: Users, desc: 'Connect with industry mentors' },
         { id: 'alumni', label: 'Alumni Network', icon: Network, desc: 'Connect with graduates' },
         
-        { id: 'settings', label: 'Settings', icon: Settings, desc: 'Account configuration' },
+        { id: 'notices', label: 'Notices & Circulars', icon: Bell, desc: 'TPO & Admin announcements' },
+        { id: 'settings', label: 'Settings', icon: Settings, desc: 'Account & password security' },
         { id: 'support', label: 'Help & Support', icon: HelpCircle, desc: 'Contact technical support' }
     ];
 
     const navItems = defaultNavItems.filter(item => {
+        if (item.id === 'notices') return true;
         if (!visibleItemIds) return true;
         return visibleItemIds.has(item.id);
     });
@@ -274,16 +408,14 @@ const StudentDashboard = () => {
             <div className="flex flex-1 overflow-hidden">
             
             {/* Sidebar */}
-            <motion.div 
-                initial={{ x: -300 }}
-                animate={{ x: 0 }}
-                className={`fixed md:relative h-full bg-white/95 backdrop-blur-md border-r border-blue-200 flex flex-col z-30 transition-all duration-300 ${
+            <aside
+                className={`fixed md:relative h-full bg-white/95 backdrop-blur-md border-r border-blue-200 flex flex-col z-30 transition-[width,transform] duration-200 ${
                     sidebarCollapsed ? 'w-72 md:w-20' : 'w-72'
                 } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
             >
                 
                 {/* Logo Area */}
-                <div className={`p-5 border-b border-blue-200 bg-white/40 flex items-center transition-all ${
+                <div className={`p-5 border-b border-blue-200 bg-white/40 flex items-center ${
                     sidebarCollapsed ? 'justify-between md:justify-center md:px-2' : 'justify-between gap-2'
                 }`}>
                     <div className={`flex items-center min-w-0 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
@@ -356,7 +488,7 @@ const StudentDashboard = () => {
                         <span className={sidebarCollapsed ? 'md:hidden' : ''}>Secure Logout</span>
                     </button>
                 </div>
-            </motion.div>
+            </aside>
 
             {/* Mobile Overlay */}
             {mobileMenuOpen && (
@@ -467,7 +599,7 @@ const StudentDashboard = () => {
                                                 </div>
                                             ) : (
                                                 filteredNotifs.map((item) => {
-                                                    const isRead = readNotifIds.includes(item._id);
+                                                    const isRead = isStudentNotifRead(item);
                                                     const isIgrs = item.category === 'igrs' || (item.title && item.title.includes('IGRS'));
                                                     return (
                                                         <div
@@ -543,17 +675,26 @@ const StudentDashboard = () => {
                             className="flex flex-col text-right mr-2 cursor-pointer select-none"
                             onClick={() => setIsDropdownOpen(prev => !prev)}
                         >
-                            <span className="text-sm font-semibold text-blue-900">{user?.name || 'Student Name'}</span>
-                            <span className="text-xs text-blue-600 font-medium uppercase flex items-center justify-end">
-                                STUDENT
-                            </span>
+                            {!user && authLoading ? (
+                                <div className="space-y-1.5 py-0.5 flex flex-col items-end">
+                                    <div className="h-3.5 w-28 rounded bg-blue-900/15 animate-pulse" />
+                                    <div className="h-2.5 w-16 rounded bg-blue-600/15 animate-pulse" />
+                                </div>
+                            ) : (
+                                <>
+                                    <span className="text-sm font-semibold text-blue-900">{user?.name || 'Student Name'}</span>
+                                    <span className="text-xs text-blue-600 font-medium uppercase flex items-center justify-end">
+                                        STUDENT
+                                    </span>
+                                </>
+                            )}
                         </div>
                         <div 
                             onClick={() => setIsDropdownOpen(prev => !prev)}
                             className="w-10 h-10 rounded-full bg-blue-900 flex items-center justify-center text-white font-bold shadow-md border-2 border-white cursor-pointer hover:shadow-lg transition-all active:scale-95"
                             title="Profile menu"
                         >
-                            {user?.name ? user.name.charAt(0).toUpperCase() : 'S'}
+                            {user?.name ? user.name.charAt(0).toUpperCase() : (!authLoading ? 'S' : '')}
                         </div>
                         
                         {/* Dropdown Menu */}
@@ -650,6 +791,132 @@ const StudentDashboard = () => {
                             {activeTab === 'pathways' && <CareerPathways />}
                             {activeTab === 'mentorship' && <Mentorship />}
                             {activeTab === 'alumni' && <AlumniNetwork />}
+                            {activeTab === 'notices' && (
+                                <div className="max-w-5xl mx-auto p-3 sm:p-6 space-y-6 pb-12">
+                                    <div className="bg-white rounded-2xl border border-blue-100 p-5 shadow-sm flex flex-col gap-4">
+                                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                            <div>
+                                                <h3 className="text-lg font-bold text-blue-900 flex items-center gap-2">
+                                                    <Bell className="w-5 h-5 text-blue-600" />
+                                                    <span>Campus Circulars &amp; Official Notice Board</span>
+                                                </h3>
+                                                <p className="text-xs text-gray-500 mt-0.5">
+                                                    Search circulars by title, sender, or date across all campus announcements.
+                                                </p>
+                                            </div>
+                                            {unreadNotifCount > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={markAllNotifsRead}
+                                                    className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer self-start"
+                                                >
+                                                    <CheckCheck className="w-4 h-4" />
+                                                    <span>Mark All Read ({unreadNotifCount})</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                                            <div className="sm:col-span-2 relative">
+                                                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                                <input
+                                                    type="text"
+                                                    value={noticeSearch}
+                                                    onChange={(e) => setNoticeSearch(e.target.value)}
+                                                    placeholder="Search notices by title, keyword, or sender..."
+                                                    className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                                                />
+                                            </div>
+                                            <div>
+                                                <input
+                                                    type="date"
+                                                    value={noticeDateFilter}
+                                                    onChange={(e) => setNoticeDateFilter(e.target.value)}
+                                                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                                                />
+                                            </div>
+                                            <div>
+                                                <select
+                                                    value={noticeHistoryFilter}
+                                                    onChange={(e) => setNoticeHistoryFilter(e.target.value)}
+                                                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                >
+                                                    <option value="all">All History</option>
+                                                    <option value="7">Last 7 Days</option>
+                                                    <option value="30">Last 30 Days</option>
+                                                    <option value="90">Last 90 Days</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        {filteredBoardNotices.map((item) => {
+                                            const isRead = isStudentNotifRead(item);
+                                            const categoryLabel = item.regardingLabel || item.category || 'Notice';
+                                            return (
+                                                <div
+                                                    key={item._id}
+                                                    id={`student-notice-card-${item._id}`}
+                                                    onClick={() => markSingleNotifRead(item._id)}
+                                                    className={`bg-white p-5 rounded-2xl border shadow-sm transition-all space-y-3 cursor-pointer ${
+                                                        !isRead ? 'border-blue-300 ring-1 ring-blue-100' : 'border-gray-200/80 hover:border-blue-200'
+                                                    }`}
+                                                >
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+                                                            <span className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${
+                                                                item.priority === 'high'
+                                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                                                            }`}>
+                                                                {item.priority === 'high' ? 'High Priority' : 'Normal'}
+                                                            </span>
+                                                            {item.createdAt && (
+                                                                <span className="inline-flex items-center gap-1 text-[11px] text-gray-400">
+                                                                    <Clock className="w-3 h-3" />
+                                                                    {new Date(item.createdAt).toLocaleString()}
+                                                                </span>
+                                                            )}
+                                                            {!isRead && (
+                                                                <span className="text-[10px] font-bold bg-blue-600 text-white px-2 py-0.5 rounded-full">
+                                                                    New
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+                                                            {categoryLabel}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="space-y-1.5 min-w-0">
+                                                        <h4 className="text-sm font-semibold text-blue-900 tracking-tight">{item.title}</h4>
+                                                        {item.description && (
+                                                            <p className="text-xs sm:text-sm text-gray-600 leading-relaxed whitespace-pre-line">{item.description}</p>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="pt-1 flex items-center justify-start">
+                                                        <span className="inline-flex items-center gap-1.5 text-xs bg-slate-100 border border-slate-200 px-3 py-1 rounded-lg">
+                                                            <span className="text-gray-500 font-medium">Sender:</span>
+                                                            <strong className="text-gray-900">{item.senderName || item.sender || 'Placement Office'}</strong>
+                                                            <span className="text-gray-400">•</span>
+                                                            <span className="font-mono text-[11px] text-blue-900 font-semibold">
+                                                                ID: {item.senderId || `NTF-${String(item._id || '').slice(-6).toUpperCase()}`}
+                                                            </span>
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                        {filteredBoardNotices.length === 0 && (
+                                            <div className="bg-white p-10 rounded-2xl border border-gray-200 text-center text-gray-400 text-xs">
+                                                No circulars or notices match the current search/date filters.
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                             {activeTab === 'settings' && <DashboardSettings />}
                             {activeTab === 'support' && <DashboardSupport />}
 

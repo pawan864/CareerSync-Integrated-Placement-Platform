@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AuthContext } from '../context/AuthContext';
+import { AuthContext, TPO_ACTIVE_TAB_STORAGE_KEY } from '../context/AuthContext';
 import api from '../services/api';
 import {
     Users, Briefcase, CheckCircle2, TrendingUp, BarChart3, ShieldAlert,
@@ -9,14 +9,31 @@ import {
     Send, Download, Search, Check, X, BookOpen, Layers,
     Clock, ChevronRight, PieChart, Sparkles, Plus, GraduationCap,
     Menu, LogOut, ArrowLeft, LayoutDashboard, ShieldCheck, CheckSquare, FileText, FileSpreadsheet, Bell, Filter, Activity, CheckCheck, Settings, HelpCircle, Scale, Sliders, Shield, MessageSquare, Headphones, FileQuestion,
-    Eye, Mail, Phone, Globe, MapPin, ExternalLink, Pencil, Trash2 } from 'lucide-react';
+    Eye, EyeOff, Mail, Phone, Globe, MapPin, ExternalLink, Pencil, Trash2, User, Lock, KeyRound, Save } from 'lucide-react';
+
+const VALID_TPO_TABS = [
+    'overview', 'companies', 'analytics', 'readiness', 'students',
+    'drives', 'approvals', 'applications', 'offers', 'interviews',
+    'training', 'alumni', 'reports', 'broadcasts', 'policies',
+    'settings', 'support', 'igrs', 'profile'
+];
 
 const InstitutionDashboard = () => {
-    const { logout, user } = useContext(AuthContext);
+    const { logout, user, updateUser, loading: authLoading } = useContext(AuthContext);
     const navigate = useNavigate();
 
-    // Active Tab Navigation (UC-25 to UC-28)
-    const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'companies' | 'analytics' | 'readiness'
+    // Active Tab Navigation (UC-25 to UC-28) — persisted across page refreshes via URL ?tab= & sessionStorage
+    const [activeTab, setActiveTab] = useState(() => {
+        if (typeof window !== 'undefined') {
+            try {
+                const urlTab = new URLSearchParams(window.location.search).get('tab');
+                if (urlTab && VALID_TPO_TABS.includes(urlTab)) return urlTab;
+                const savedTab = sessionStorage.getItem(TPO_ACTIVE_TAB_STORAGE_KEY);
+                if (savedTab && VALID_TPO_TABS.includes(savedTab)) return savedTab;
+            } catch {}
+        }
+        return 'overview';
+    }); // 'overview' | 'companies' | 'analytics' | 'readiness' | ... | 'profile'
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -24,6 +41,153 @@ const InstitutionDashboard = () => {
     const [lastSyncedAt, setLastSyncedAt] = useState(new Date());
     const [isLiveSync, setIsLiveSync] = useState(true);
     const [toastMessage, setToastMessage] = useState('');
+
+    // Real-Time TPO Notification Center (persisted per-user in MongoDB readBy + scoped localStorage)
+    const tpoReaderKey = String(user?._id || user?.id || user?.email || '').trim();
+    const tpoReadStorageKey = tpoReaderKey ? `careersync_tpo_read_notifs_${tpoReaderKey}` : '';
+    const [tpoNotifs, setTpoNotifs] = useState([]);
+    const [tpoReadIds, setTpoReadIds] = useState([]);
+    const [isTpoNotifOpen, setIsTpoNotifOpen] = useState(false);
+    const [selectedNotice, setSelectedNotice] = useState(null);
+    const [broadcastSearch, setBroadcastSearch] = useState('');
+    const [broadcastDateFilter, setBroadcastDateFilter] = useState('');
+    const [broadcastHistoryFilter, setBroadcastHistoryFilter] = useState('all');
+    const [broadcastCategoryFilter, setBroadcastCategoryFilter] = useState('all');
+    const [broadcastViewMode, setBroadcastViewMode] = useState('all'); // 'all' | 'mine'
+    const [editingCircularId, setEditingCircularId] = useState(null);
+    const [deleteCircularTarget, setDeleteCircularTarget] = useState(null);
+    const [deletingCircular, setDeletingCircular] = useState(false);
+    const tpoNotifRef = useRef(null);
+    const pendingScrollNoticeIdRef = useRef(null);
+
+    useEffect(() => {
+        if (!tpoReadStorageKey) {
+            setTpoReadIds([]);
+            return;
+        }
+        try {
+            const cached = JSON.parse(localStorage.getItem(tpoReadStorageKey));
+            setTpoReadIds(Array.isArray(cached) ? cached : []);
+        } catch {
+            setTpoReadIds([]);
+        }
+    }, [tpoReadStorageKey]);
+
+    const fetchTpoNotifs = useCallback(async () => {
+        if (!tpoReaderKey) return;
+        try {
+            const res = await api.get('/notifications', {
+                params: {
+                    audience: 'tpo',
+                    email: user?.email || '',
+                    institutionCode: user?.institutionCode || '',
+                    college: user?.college || ''
+                }
+            });
+            if (res.data?.success && Array.isArray(res.data.data)) {
+                setTpoNotifs(res.data.data);
+            }
+        } catch (err) {
+            console.error('Failed to fetch TPO notifications:', err);
+        }
+    }, [tpoReaderKey, user?.email, user?.institutionCode, user?.college]);
+
+    useEffect(() => {
+        fetchTpoNotifs();
+        if (!isLiveSync) return;
+        const interval = setInterval(fetchTpoNotifs, 5000);
+        return () => clearInterval(interval);
+    }, [fetchTpoNotifs, isLiveSync]);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (tpoNotifRef.current && !tpoNotifRef.current.contains(event.target)) {
+                setIsTpoNotifOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const isTpoNotifRead = (notif) => {
+        if (!notif) return true;
+        if (tpoReaderKey && Array.isArray(notif.readBy) && notif.readBy.includes(tpoReaderKey)) {
+            return true;
+        }
+        return tpoReadIds.includes(notif._id);
+    };
+
+    const tpoUnreadCount = tpoNotifs.filter(n => !isTpoNotifRead(n)).length;
+
+    const persistLocalReadIds = (idsToAdd) => {
+        setTpoReadIds(prev => {
+            const merged = Array.from(new Set([...prev, ...idsToAdd]));
+            if (tpoReadStorageKey) {
+                try {
+                    localStorage.setItem(tpoReadStorageKey, JSON.stringify(merged));
+                } catch {}
+            }
+            return merged;
+        });
+    };
+
+    const markAllTpoNotifsRead = async () => {
+        const unreadIds = tpoNotifs.filter(n => !isTpoNotifRead(n)).map(n => n._id);
+        if (unreadIds.length === 0) return;
+
+        persistLocalReadIds(unreadIds);
+        if (tpoReaderKey) {
+            setTpoNotifs(prev => prev.map(n => ({
+                ...n,
+                readBy: Array.from(new Set([...(Array.isArray(n.readBy) ? n.readBy : []), tpoReaderKey]))
+            })));
+            try {
+                await api.patch('/notifications/read-all', { reader: tpoReaderKey, ids: unreadIds });
+            } catch (err) {
+                console.error('Failed to mark all TPO notifications read:', err);
+            }
+        }
+    };
+
+    const handleTpoNotifClick = async (notif) => {
+        if (!isTpoNotifRead(notif)) {
+            persistLocalReadIds([notif._id]);
+            if (tpoReaderKey) {
+                setTpoNotifs(prev => prev.map(n => (
+                    n._id === notif._id
+                        ? { ...n, readBy: Array.from(new Set([...(Array.isArray(n.readBy) ? n.readBy : []), tpoReaderKey])) }
+                        : n
+                )));
+                try {
+                    await api.patch(`/notifications/${notif._id}/read`, { reader: tpoReaderKey });
+                } catch (err) {
+                    console.error('Failed to mark TPO notification read:', err);
+                }
+            }
+        }
+        setIsTpoNotifOpen(false);
+        pendingScrollNoticeIdRef.current = notif._id;
+        setBroadcastSearch('');
+        setBroadcastDateFilter('');
+        setBroadcastHistoryFilter('all');
+        setBroadcastCategoryFilter('all');
+        setBroadcastViewMode('all');
+        setSelectedNotice({
+            id: notif._id,
+            title: notif.title,
+            description: notif.description || '',
+            audience: notif.targetAudienceLabel || (Array.isArray(notif.visibleTo) && notif.visibleTo.length > 0 ? notif.visibleTo.join(', ') : 'Campus Users'),
+            category: notif.category || 'notices',
+            date: notif.createdAt ? new Date(notif.createdAt).toISOString().split('T')[0] : '',
+            time: notif.createdAt ? new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+            urgency: notif.priority === 'high' ? 'High' : 'Normal',
+            dispatchedBy: notif.sender || 'System Alert',
+            senderName: notif.senderName || notif.sender || 'System Alert',
+            senderId: notif.senderId || `NTF-${String(notif._id || '').slice(-6).toUpperCase()}`,
+            senderRole: notif.senderRole || ''
+        });
+        setActiveTab('broadcasts');
+    };
 
     const handleLogout = async () => {
         await logout();
@@ -55,7 +219,8 @@ const InstitutionDashboard = () => {
         { id: 'policies', label: 'Placement Policies', icon: ShieldCheck },
         { id: 'settings', label: 'Settings', icon: Settings },
         { id: 'support', label: 'Help & Support Desk', icon: HelpCircle },
-        { id: 'igrs', label: 'IGRS Grievance Redressal', icon: Scale }
+        { id: 'igrs', label: 'IGRS Grievance Redressal', icon: Scale },
+        { id: 'profile', label: 'Profile', icon: User }
     ];
 
     // Dashboard Data States
@@ -74,6 +239,181 @@ const InstitutionDashboard = () => {
     const [alumniData, setAlumniData] = useState([]);
     const [reportsData, setReportsData] = useState(null);
     const [broadcastsData, setBroadcastsData] = useState([]);
+
+    // TPO Profile & Password Management States
+    const profileDirtyRef = useRef(false);
+    const [profileLoading, setProfileLoading] = useState(false);
+    const [savingProfile, setSavingProfile] = useState(false);
+    const [profileFeedback, setProfileFeedback] = useState(null);
+    const [profileForm, setProfileForm] = useState({
+        name: user?.name || '',
+        email: user?.email || '',
+        phone: user?.phone || '',
+        designation: user?.designation || '',
+        department: user?.department || '',
+        college: user?.college || '',
+        location: user?.location || '',
+        gender: user?.gender || 'Unspecified',
+        tpoId: user?.tpoId || '',
+        institutionCode: user?.institutionCode || '',
+        role: user?.role || 'tpo',
+        verificationStatus: user?.verificationStatus || 'approved',
+        lastLogin: user?.lastLogin || null,
+        createdAt: user?.createdAt || null
+    });
+    const [passwordForm, setPasswordForm] = useState({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: ''
+    });
+    const [showPasswords, setShowPasswords] = useState({
+        current: false,
+        next: false,
+        confirm: false
+    });
+    const [savingPassword, setSavingPassword] = useState(false);
+    const [passwordFeedback, setPasswordFeedback] = useState(null);
+
+    useEffect(() => {
+        if (!user || profileDirtyRef.current) return;
+        setProfileForm((prev) => ({
+            ...prev,
+            name: user.name || prev.name || '',
+            email: user.email || prev.email || '',
+            phone: user.phone || prev.phone || '',
+            designation: user.designation || prev.designation || '',
+            department: user.department || prev.department || '',
+            college: user.college || prev.college || '',
+            location: user.location || prev.location || '',
+            gender: user.gender || prev.gender || 'Unspecified',
+            tpoId: user.tpoId || prev.tpoId || '',
+            institutionCode: user.institutionCode || prev.institutionCode || '',
+            role: user.role || prev.role || 'tpo',
+            verificationStatus: user.verificationStatus || prev.verificationStatus || 'approved',
+            lastLogin: user.lastLogin || prev.lastLogin || null,
+            createdAt: user.createdAt || prev.createdAt || null
+        }));
+    }, [user]);
+
+    const handleProfileFieldChange = (field, value) => {
+        profileDirtyRef.current = true;
+        setProfileFeedback(null);
+        setProfileForm((prev) => ({ ...prev, [field]: value }));
+    };
+
+    const handleSaveProfile = async (e) => {
+        e.preventDefault();
+        setProfileFeedback(null);
+        if (!String(profileForm.name || '').trim()) {
+            setProfileFeedback({ type: 'error', text: 'Full name cannot be empty.' });
+            return;
+        }
+        if (!String(profileForm.email || '').trim()) {
+            setProfileFeedback({ type: 'error', text: 'Official email cannot be empty.' });
+            return;
+        }
+        setSavingProfile(true);
+        try {
+            const res = await api.put('/tpo/profile', {
+                name: profileForm.name,
+                email: profileForm.email,
+                phone: profileForm.phone,
+                designation: profileForm.designation,
+                department: profileForm.department,
+                college: profileForm.college,
+                location: profileForm.location,
+                gender: profileForm.gender
+            });
+            if (res.data?.success && res.data?.data) {
+                const updated = res.data.data;
+                profileDirtyRef.current = false;
+                setProfileForm((prev) => ({
+                    ...prev,
+                    name: updated.name || '',
+                    email: updated.email || '',
+                    phone: updated.phone || '',
+                    designation: updated.designation || '',
+                    department: updated.department || '',
+                    college: updated.college || '',
+                    location: updated.location || '',
+                    gender: updated.gender || 'Unspecified',
+                    tpoId: updated.tpoId || prev.tpoId || '',
+                    institutionCode: updated.institutionCode || prev.institutionCode || ''
+                }));
+                updateUser(updated);
+                setProfileFeedback({ type: 'success', text: res.data.message || 'Profile details updated successfully in database.' });
+                showToast('TPO profile details updated in database.');
+            }
+        } catch (err) {
+            const errMsg = err.response?.data?.error || 'Failed to update profile details.';
+            setProfileFeedback({ type: 'error', text: errMsg });
+            showToast(errMsg);
+        } finally {
+            setSavingProfile(false);
+        }
+    };
+
+    const handleUpdatePassword = async (e) => {
+        e.preventDefault();
+        setPasswordFeedback(null);
+
+        if (!passwordForm.currentPassword || !passwordForm.newPassword) {
+            setPasswordFeedback({ type: 'error', text: 'Please enter both your current password and a new password.' });
+            return;
+        }
+        if (passwordForm.newPassword.length < 6) {
+            setPasswordFeedback({ type: 'error', text: 'New password must be at least 6 characters long.' });
+            return;
+        }
+        if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+            setPasswordFeedback({ type: 'error', text: 'New password and confirm password do not match.' });
+            return;
+        }
+
+        setSavingPassword(true);
+        try {
+            const res = await api.put('/tpo/profile/password', {
+                currentPassword: passwordForm.currentPassword,
+                newPassword: passwordForm.newPassword,
+                confirmPassword: passwordForm.confirmPassword
+            });
+            if (res.data?.success) {
+                setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+                setShowPasswords({ current: false, next: false, confirm: false });
+                setPasswordFeedback({ type: 'success', text: res.data.message || 'Password updated successfully in database.' });
+                showToast('Password updated successfully in database.');
+            }
+        } catch (err) {
+            const errMsg = err.response?.data?.error || 'Failed to update password.';
+            setPasswordFeedback({ type: 'error', text: errMsg });
+            showToast(errMsg);
+        } finally {
+            setSavingPassword(false);
+        }
+    };
+
+    useEffect(() => {
+        if (activeTab !== 'broadcasts' || !pendingScrollNoticeIdRef.current) return;
+        const targetId = pendingScrollNoticeIdRef.current;
+
+        const tryScroll = () => {
+            const el = document.getElementById(`tpo-notice-card-${targetId}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                pendingScrollNoticeIdRef.current = null;
+                return true;
+            }
+            return false;
+        };
+
+        if (tryScroll()) return;
+        const t1 = setTimeout(tryScroll, 320);
+        const t2 = setTimeout(tryScroll, 700);
+        return () => {
+            clearTimeout(t1);
+            clearTimeout(t2);
+        };
+    }, [activeTab, broadcastsData, selectedNotice]);
 
     // 3 New Modules States: Settings, Help & Support, IGRS
     const [settingsData, setSettingsData] = useState({
@@ -205,8 +545,13 @@ const InstitutionDashboard = () => {
     const [driveVisibilityStatus, setDriveVisibilityStatus] = useState('all');
     const [selectedDriveStudentIds, setSelectedDriveStudentIds] = useState([]);
     const [commForm, setCommForm] = useState({
-        subject: '', message: '', urgency: 'Normal'
+        subject: '', message: '', urgency: 'Normal', category: 'drives', customRegarding: ''
     });
+    const [circularTargetRoles, setCircularTargetRoles] = useState(['student', 'recruiter']);
+    const [circularStudentMode, setCircularStudentMode] = useState('all'); // 'all' | 'college' | 'specific'
+    const [circularStudentColleges, setCircularStudentColleges] = useState([]);
+    const [circularStudentEmails, setCircularStudentEmails] = useState([]);
+    const [circularStudentSearch, setCircularStudentSearch] = useState('');
     const [noticeTargetMode, setNoticeTargetMode] = useState('all'); // 'all' | 'filtered'
     const [noticeSearch, setNoticeSearch] = useState('');
     const [noticeStatusFilter, setNoticeStatusFilter] = useState('all');
@@ -374,6 +719,35 @@ const InstitutionDashboard = () => {
             } else if (tab === 'igrs') {
                 const res = await api.get('/tpo/igrs');
                 if (res.data?.success) setIgrsData(res.data.data);
+            } else if (tab === 'profile' && !isBackgroundPoll) {
+                setProfileLoading(true);
+                try {
+                    const res = await api.get('/tpo/profile');
+                    if (res.data?.success && res.data?.data) {
+                        const p = res.data.data;
+                        if (!profileDirtyRef.current) {
+                            setProfileForm({
+                                name: p.name || '',
+                                email: p.email || '',
+                                phone: p.phone || '',
+                                designation: p.designation || '',
+                                department: p.department || '',
+                                college: p.college || '',
+                                location: p.location || '',
+                                gender: p.gender || 'Unspecified',
+                                tpoId: p.tpoId || '',
+                                institutionCode: p.institutionCode || '',
+                                role: p.role || 'tpo',
+                                verificationStatus: p.verificationStatus || 'approved',
+                                lastLogin: p.lastLogin || null,
+                                createdAt: p.createdAt || null
+                            });
+                        }
+                        updateUser(p);
+                    }
+                } finally {
+                    setProfileLoading(false);
+                }
             }
             setLastSyncedAt(new Date());
         } catch (err) {
@@ -383,17 +757,30 @@ const InstitutionDashboard = () => {
         }
     };
 
+    // Persist active sidebar tab in sessionStorage and URL query param so refresh keeps current page
+    useEffect(() => {
+        if (typeof window === 'undefined' || !VALID_TPO_TABS.includes(activeTab)) return;
+        try {
+            sessionStorage.setItem(TPO_ACTIVE_TAB_STORAGE_KEY, activeTab);
+            const url = new URL(window.location.href);
+            if (url.searchParams.get('tab') !== activeTab) {
+                url.searchParams.set('tab', activeTab);
+                window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+            }
+        } catch {}
+    }, [activeTab]);
+
     // Effect to auto-fetch immediately when tab changes
     useEffect(() => {
         fetchTabSpecificData(activeTab, false);
     }, [activeTab]);
 
-    // Ensure student list is loaded when Schedule Drive modal opens for visibility filtering
+    // Ensure student list is loaded when Schedule Drive or Dispatch Circular modal opens
     useEffect(() => {
-        if (showScheduleModal && (!studentsData.students || studentsData.students.length === 0)) {
+        if ((showScheduleModal || showCommunicateModal) && (!studentsData.students || studentsData.students.length === 0)) {
             fetchTabSpecificData('students', true);
         }
-    }, [showScheduleModal]);
+    }, [showScheduleModal, showCommunicateModal]);
 
     // Real-Time 5-Second Auto-Sync Polling + Window Focus / Visibility Sync across all 17 sidebar pages
     useEffect(() => {
@@ -1280,7 +1667,13 @@ const InstitutionDashboard = () => {
 
     const resetNoticeModal = () => {
         setShowCommunicateModal(false);
-        setCommForm({ subject: '', message: '', urgency: 'Normal' });
+        setEditingCircularId(null);
+        setCommForm({ subject: '', message: '', urgency: 'Normal', category: 'drives', customRegarding: '' });
+        setCircularTargetRoles(['student', 'recruiter']);
+        setCircularStudentMode('all');
+        setCircularStudentColleges([]);
+        setCircularStudentEmails([]);
+        setCircularStudentSearch('');
         setNoticeTargetMode('all');
         setNoticeSearch('');
         setNoticeStatusFilter('all');
@@ -1289,16 +1682,98 @@ const InstitutionDashboard = () => {
         setSelectedNoticeRecruiters([]);
     };
 
+    const handleEditCircular = (item) => {
+        setEditingCircularId(item.id);
+        const existingCat = (item.category || 'notices').toLowerCase();
+        const isCustomOther = existingCat === 'message' && Boolean(item.regardingLabel);
+        const roles = Array.isArray(item.visibleTo)
+            ? item.visibleTo.filter(r => ['admin', 'student', 'recruiter'].includes(r))
+            : ['student', 'recruiter'];
+
+        setCommForm({
+            subject: (item.title || '').replace(/^\[TPO Official Notice\]\s*/i, ''),
+            message: item.description || '',
+            urgency: item.urgency === 'High' ? 'High' : 'Normal',
+            category: isCustomOther ? 'other' : existingCat,
+            customRegarding: isCustomOther ? item.regardingLabel : ''
+        });
+        setCircularTargetRoles(roles.length > 0 ? roles : ['student']);
+        setCircularStudentMode(item.studentTargetMode || 'all');
+        setCircularStudentColleges(Array.isArray(item.targetColleges) ? item.targetColleges : []);
+        setCircularStudentEmails(Array.isArray(item.targetStudentEmails) ? item.targetStudentEmails : []);
+        setCircularStudentSearch('');
+        setShowCommunicateModal(true);
+    };
+
+    const handleDeleteCircular = (item) => {
+        if (!item?.id) return;
+        setDeleteCircularTarget(item);
+    };
+
+    const confirmDeleteCircular = async () => {
+        if (!deleteCircularTarget?.id || deletingCircular) return;
+        setDeletingCircular(true);
+        const targetId = deleteCircularTarget.id;
+        try {
+            await api.delete(`/tpo/broadcasts/${targetId}`);
+            setBroadcastsData(prev => prev.filter(item => item.id !== targetId));
+            setTpoNotifs(prev => prev.filter(n => n._id !== targetId));
+            if (selectedNotice?.id === targetId) setSelectedNotice(null);
+            setDeleteCircularTarget(null);
+            showToast('Circular deleted successfully!');
+        } catch (err) {
+            showToast(err.response?.data?.error || 'Failed to delete circular.');
+        } finally {
+            setDeletingCircular(false);
+        }
+    };
+
     const handleCommunicateSubmit = async (e) => {
         e.preventDefault();
         try {
-            if (activeTab === 'broadcasts') {
-                await api.post('/tpo/broadcasts', {
+            if (editingCircularId || activeTab === 'broadcasts') {
+                if (circularTargetRoles.length === 0) {
+                    showToast('Please select at least one recipient (Admin, Students, or Recruiters).');
+                    return;
+                }
+                if (circularTargetRoles.includes('student')) {
+                    if (circularStudentMode === 'college' && circularStudentColleges.length === 0) {
+                        showToast('Please select at least one college for Student targeting.');
+                        return;
+                    }
+                    if (circularStudentMode === 'specific' && circularStudentEmails.length === 0) {
+                        showToast('Please select at least one specific student.');
+                        return;
+                    }
+                }
+            }
+
+            if (editingCircularId) {
+                await api.put(`/tpo/broadcasts/${editingCircularId}`, {
                     title: commForm.subject,
                     message: commForm.message,
-                    urgency: commForm.urgency
+                    urgency: commForm.urgency,
+                    category: commForm.category,
+                    customRegarding: commForm.customRegarding,
+                    targetRoles: circularTargetRoles,
+                    studentTargetMode: circularStudentMode,
+                    selectedStudentColleges: circularStudentColleges,
+                    selectedStudentEmails: circularStudentEmails
                 });
-                showToast('Notice successfully dispatched and logged!');
+                showToast('Circular updated successfully!');
+            } else if (activeTab === 'broadcasts') {
+                const res = await api.post('/tpo/broadcasts', {
+                    title: commForm.subject,
+                    message: commForm.message,
+                    urgency: commForm.urgency,
+                    category: commForm.category,
+                    customRegarding: commForm.customRegarding,
+                    targetRoles: circularTargetRoles,
+                    studentTargetMode: circularStudentMode,
+                    selectedStudentColleges: circularStudentColleges,
+                    selectedStudentEmails: circularStudentEmails
+                });
+                showToast(res.data?.message || 'Circular successfully dispatched!');
             } else {
                 const hasActiveFilters =
                     noticeTargetMode === 'filtered' ||
@@ -1331,6 +1806,7 @@ const InstitutionDashboard = () => {
             }
             resetNoticeModal();
             fetchTabSpecificData('broadcasts');
+            fetchTpoNotifs();
         } catch (err) {
             showToast(err.response?.data?.error || 'Failed to dispatch notice.');
         }
@@ -1659,17 +2135,15 @@ const InstitutionDashboard = () => {
 
             <div className="flex flex-1 overflow-hidden">
                 {/* SIDEBAR */}
-                <motion.div 
-                    initial={{ x: -280 }}
-                    animate={{ x: 0 }}
-                    className={`fixed md:relative h-full bg-[#1e3a8a] flex flex-col z-30 shadow-2xl transition-all duration-300 ${
+                <aside
+                    className={`fixed md:relative h-full bg-[#1e3a8a] flex flex-col z-30 shadow-2xl transition-[width,transform] duration-200 ${
                         sidebarCollapsed ? 'w-64 md:w-20' : 'w-64'
                     } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
                 >
                     <div className="absolute inset-0 bg-gradient-to-b from-[#1e3a8a]/90 via-[#1e3a8a]/80 to-[#172554] z-0"></div>
 
                     {/* Brand */}
-                    <div className={`h-20 flex items-center border-b border-blue-900/50 relative z-10 bg-black/30 shadow-inner transition-all ${
+                    <div className={`h-20 flex items-center border-b border-blue-900/50 relative z-10 bg-black/30 shadow-inner ${
                         sidebarCollapsed ? 'md:justify-center md:px-2 px-6' : 'px-6'
                     }`}>
                         <div className={`w-8 h-8 bg-gradient-to-br from-amber-400 to-orange-500 rounded-lg flex items-center justify-center shadow-[0_0_15px_rgba(245,158,11,0.4)] shrink-0 ${
@@ -1684,13 +2158,17 @@ const InstitutionDashboard = () => {
                     </div>
 
                     {/* Institution Code badge & Sidebar Collapse Toggle */}
-                    <div className={`py-3.5 border-b border-blue-900/40 relative z-10 bg-black/10 transition-all ${
+                    <div className={`py-3.5 border-b border-blue-900/40 relative z-10 bg-black/10 ${
                         sidebarCollapsed ? 'px-5 md:px-2' : 'px-5'
                     }`}>
                         <div className={`flex items-center gap-2 ${sidebarCollapsed ? 'justify-between md:justify-center' : 'justify-between'}`}>
-                            <p className={`text-xs font-bold text-white truncate ${sidebarCollapsed ? 'md:hidden' : ''}`} title={user?.college || 'Institution Portal'}>
-                                {user?.college || 'Institution Portal'}
-                            </p>
+                            {!user && authLoading ? (
+                                <div className={`h-4 w-32 rounded bg-white/15 animate-pulse ${sidebarCollapsed ? 'md:hidden' : ''}`} />
+                            ) : (
+                                <p className={`text-xs font-bold text-white truncate ${sidebarCollapsed ? 'md:hidden' : ''}`} title={user?.college || 'Institution Portal'}>
+                                    {user?.college || 'Institution Portal'}
+                                </p>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => {
@@ -1708,9 +2186,13 @@ const InstitutionDashboard = () => {
                             </button>
                         </div>
                         <div className={`flex items-center space-x-1.5 mt-1.5 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
-                            <span className="text-[10px] font-semibold text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded-md border border-amber-400/20">
-                                {user?.institutionCode ? `Code: ${user.institutionCode}` : 'Placement Cell'}
-                            </span>
+                            {!user && authLoading ? (
+                                <div className="h-5 w-24 rounded-md bg-amber-400/15 animate-pulse" />
+                            ) : (
+                                <span className="text-[10px] font-semibold text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded-md border border-amber-400/20">
+                                    {user?.institutionCode ? `Code: ${user.institutionCode}` : 'Placement Cell'}
+                                </span>
+                            )}
                         </div>
                     </div>
 
@@ -1737,15 +2219,29 @@ const InstitutionDashboard = () => {
 
                     {/* Officer Profile & Sign Out */}
                     <div className={`p-4 border-t border-blue-900/50 relative z-10 bg-black/20 space-y-3 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
-                        <div className={`flex items-center space-x-3 ${sidebarCollapsed ? 'md:justify-center md:space-x-0' : ''}`}>
+                        <button
+                            type="button"
+                            onClick={() => { setActiveTab('profile'); setMobileMenuOpen(false); }}
+                            title="Open TPO Profile"
+                            className={`w-full flex items-center space-x-3 text-left rounded-lg p-1.5 -m-1.5 hover:bg-white/10 transition-colors cursor-pointer ${sidebarCollapsed ? 'md:justify-center md:space-x-0' : ''}`}
+                        >
                             <div className="w-8 h-8 rounded-full bg-blue-500/30 border border-blue-400/40 flex items-center justify-center text-white font-bold text-xs shrink-0" title={user?.name || 'Placement Officer'}>
-                                {user?.name ? user.name.charAt(0).toUpperCase() : 'T'}
+                                {user?.name ? user.name.charAt(0).toUpperCase() : (!authLoading ? 'T' : '')}
                             </div>
                             <div className={`overflow-hidden ${sidebarCollapsed ? 'md:hidden' : ''}`}>
-                                <p className="text-xs font-bold text-white truncate">{user?.name || 'Placement Officer'}</p>
-                                <p className="text-[10px] text-blue-300 truncate">Placement Cell Head</p>
+                                {!user && authLoading ? (
+                                    <div className="space-y-1.5 py-0.5">
+                                        <div className="h-3.5 w-28 rounded bg-white/15 animate-pulse" />
+                                        <div className="h-2.5 w-24 rounded bg-blue-300/20 animate-pulse" />
+                                    </div>
+                                ) : (
+                                    <>
+                                        <p className="text-xs font-bold text-white truncate">{user?.name || 'Placement Officer'}</p>
+                                        <p className="text-[10px] text-blue-300 truncate">{user?.designation || 'Placement Cell Head'}</p>
+                                    </>
+                                )}
                             </div>
-                        </div>
+                        </button>
                         <button 
                             onClick={handleLogout}
                             title="Sign Out"
@@ -1757,7 +2253,7 @@ const InstitutionDashboard = () => {
                             <span className={sidebarCollapsed ? 'md:hidden' : ''}>Sign Out</span>
                         </button>
                     </div>
-                </motion.div>
+                </aside>
 
                 {/* Mobile Overlay */}
                 {mobileMenuOpen && (
@@ -1798,6 +2294,7 @@ const InstitutionDashboard = () => {
                                     {activeTab === 'settings' && 'Institutional Settings'}
                                     {activeTab === 'support' && 'Help & TPO Support Desk'}
                                     {activeTab === 'igrs' && 'Integrated Grievance Redressal System (IGRS)'}
+                                    {activeTab === 'profile' && 'TPO Profile & Security'}
                                 </h1>
                             </div>
                         </div>
@@ -1819,6 +2316,105 @@ const InstitutionDashboard = () => {
                                     • {lastSyncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                                 </span>
                             </button>
+                            {/* TPO Notification Bell beside Schedule Drive (left side) */}
+                            <div ref={tpoNotifRef} className="relative">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsTpoNotifOpen(prev => !prev)}
+                                    className="relative p-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-xl transition-all cursor-pointer shadow-sm active:scale-95"
+                                    title="Notifications & Campus Alerts"
+                                    aria-label="Notifications"
+                                >
+                                    <Bell className="w-4 h-4 text-blue-900" />
+                                    {tpoUnreadCount > 0 && (
+                                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-red-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-white shadow-sm">
+                                            {tpoUnreadCount > 9 ? '9+' : tpoUnreadCount}
+                                        </span>
+                                    )}
+                                </button>
+
+                                <AnimatePresence>
+                                    {isTpoNotifOpen && (
+                                        <motion.div
+                                            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                                            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                                            transition={{ duration: 0.15 }}
+                                            className="absolute top-full mt-2.5 right-0 w-[320px] sm:w-[390px] bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden z-50 text-left"
+                                        >
+                                            <div className="p-3.5 border-b border-gray-100 bg-slate-50 flex items-center justify-between">
+                                                <div className="flex items-center gap-2">
+                                                    <Bell className="w-4 h-4 text-blue-900" />
+                                                    <h3 className="font-bold text-xs sm:text-sm text-gray-900">TPO Notifications</h3>
+                                                    {tpoUnreadCount > 0 && (
+                                                        <span className="text-[10px] bg-red-50 text-red-600 border border-red-200 px-2 py-0.5 rounded-full font-bold">
+                                                            {tpoUnreadCount} unread
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {tpoUnreadCount > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={markAllTpoNotifsRead}
+                                                        className="text-xs text-blue-700 hover:text-blue-900 font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                                                    >
+                                                        <CheckCheck className="w-3.5 h-3.5" />
+                                                        <span>Mark all read</span>
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            <div className="max-h-[340px] overflow-y-auto divide-y divide-gray-100 slim-scrollbar">
+                                                {tpoNotifs.length === 0 ? (
+                                                    <div className="py-10 px-4 text-center text-gray-400">
+                                                        <Bell className="w-7 h-7 mx-auto mb-2 text-gray-300 stroke-1" />
+                                                        <p className="text-xs font-medium text-gray-500">No notifications yet</p>
+                                                        <p className="text-[11px] text-gray-400 mt-0.5">Real-time drive, circular & grievance alerts appear here.</p>
+                                                    </div>
+                                                ) : (
+                                                    tpoNotifs.map(notif => {
+                                                        const isRead = isTpoNotifRead(notif);
+                                                        return (
+                                                            <div
+                                                                key={notif._id}
+                                                                onClick={() => handleTpoNotifClick(notif)}
+                                                                className={`p-3.5 hover:bg-slate-50 transition-colors cursor-pointer flex gap-3 items-start ${!isRead ? 'bg-red-50/40' : 'bg-white'}`}
+                                                            >
+                                                                <div className={`w-8 h-8 rounded-lg shrink-0 flex items-center justify-center ${
+                                                                    !isRead
+                                                                        ? 'bg-red-100 text-red-600 border border-red-200'
+                                                                        : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                                                }`}>
+                                                                    <Bell className="w-4 h-4" />
+                                                                </div>
+                                                                <div className="flex-1 min-w-0">
+                                                                    <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                                                                        <span className={`text-xs truncate ${!isRead ? 'font-bold text-gray-900' : 'font-medium text-gray-600'}`}>
+                                                                            {notif.title}
+                                                                        </span>
+                                                                        {!isRead && (
+                                                                            <span className="w-2 h-2 rounded-full bg-red-600 shrink-0" title="Unread"></span>
+                                                                        )}
+                                                                    </div>
+                                                                    <p className="text-[11px] text-gray-500 line-clamp-2 leading-relaxed">
+                                                                        {notif.description}
+                                                                    </p>
+                                                                    <div className="flex items-center justify-between mt-1 text-[10px] text-gray-400">
+                                                                        <span>{notif.sender || 'System Alert'}</span>
+                                                                        <span>
+                                                                            {notif.createdAt ? new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })
+                                                )}
+                                            </div>
+                                        </motion.div>
+                                    )}
+                                </AnimatePresence>
+                            </div>
                             <button
                                 onClick={() => setShowScheduleModal(true)}
                                 className="px-3 py-1.5 md:px-4 md:py-2 bg-blue-900 hover:bg-blue-950 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-blue-900/20 transition-all cursor-pointer"
@@ -1839,14 +2435,6 @@ const InstitutionDashboard = () => {
                             >
                                 <Download className="w-4 h-4 text-blue-600" />
                                 <span className="hidden md:inline">Export</span>
-                            </button>
-                            <button
-                                onClick={loadAllData}
-                                disabled={refreshing}
-                                className="p-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95"
-                                title="Refresh Data"
-                            >
-                                <RefreshCw className={`w-4 h-4 text-blue-600 ${refreshing ? 'animate-spin' : ''}`} />
                             </button>
                         </div>
                     </header>
@@ -4646,58 +5234,317 @@ const InstitutionDashboard = () => {
                             {/* ============================================================ */}
                             {/* 14. CIRCULARS & NOTICE BROADCAST */}
                             {/* ============================================================ */}
-                            {activeTab === 'broadcasts' && (
-                                <motion.div
-                                    key="broadcasts"
-                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
-                                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
-                                    transition={{ duration: 0.25, ease: "easeOut" }}
-                                    className="space-y-6"
-                                >
-                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                                        <div>
-                                            <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Notice Board & Official Circular Broadcasts</h2>
-                                        </div>
-                                        <button
-                                            onClick={() => setShowCommunicateModal(true)}
-                                            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
-                                        >
-                                            <Plus className="w-3.5 h-3.5" />
-                                            <span>Dispatch New Circular</span>
-                                        </button>
-                                    </div>
+                            {activeTab === 'broadcasts' && (() => {
+                                const tpoUserIdStr = String(user?._id || user?.id || '').trim();
+                                const mySentCount = broadcastsData.filter(item => Boolean(tpoUserIdStr && item.createdById === tpoUserIdStr)).length;
+                                const todayIso = new Date().toISOString().split('T')[0];
+                                const nowMs = Date.now();
+                                const q = broadcastSearch.trim().toLowerCase();
 
-                                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                                        <div className="divide-y divide-gray-50">
-                                            {broadcastsData.map((item, idx) => (
-                                                <div key={idx} className="p-5 hover:bg-blue-50/20 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                                    <div className="space-y-1">
-                                                        <div className="flex items-center space-x-2">
-                                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                                                                item.urgency === 'High' ? 'bg-rose-100 text-rose-800' : 'bg-blue-100 text-blue-800'
-                                                            }`}>
-                                                                {item.urgency === 'High' ? 'High Priority' : 'Official Circular'}
-                                                            </span>
-                                                            <span className="text-[11px] text-gray-400 font-semibold">{item.date}</span>
-                                                        </div>
-                                                        <h4 className="font-bold text-base text-gray-900">{item.title}</h4>
-                                                        <p className="text-xs text-gray-500">Audience: <strong className="text-gray-700">{item.audience}</strong> • Category: {item.category}</p>
-                                                    </div>
-                                                    <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-lg shrink-0">
-                                                        {item.dispatchedBy}
+                                const filteredBroadcasts = broadcastsData.filter((item) => {
+                                    if (broadcastViewMode === 'mine' && !(tpoUserIdStr && item.createdById === tpoUserIdStr)) {
+                                        return false;
+                                    }
+
+                                    if (q) {
+                                        const haystack = [
+                                            item.title,
+                                            item.description,
+                                            item.dispatchedBy,
+                                            item.senderName,
+                                            item.senderId,
+                                            item.category,
+                                            item.date
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' ')
+                                            .toLowerCase();
+                                        if (!haystack.includes(q)) return false;
+                                    }
+
+                                    if (broadcastDateFilter && item.date !== broadcastDateFilter) {
+                                        return false;
+                                    }
+
+                                    if (broadcastCategoryFilter !== 'all' && (item.category || '').toLowerCase() !== broadcastCategoryFilter) {
+                                        return false;
+                                    }
+
+                                    if (broadcastHistoryFilter === 'today' && item.date !== todayIso) {
+                                        return false;
+                                    }
+                                    if (broadcastHistoryFilter === '7d') {
+                                        const itemMs = item.createdAt ? new Date(item.createdAt).getTime() : (item.date ? new Date(item.date).getTime() : 0);
+                                        if (!itemMs || nowMs - itemMs > 7 * 24 * 60 * 60 * 1000) return false;
+                                    }
+                                    if (broadcastHistoryFilter === '30d') {
+                                        const itemMs = item.createdAt ? new Date(item.createdAt).getTime() : (item.date ? new Date(item.date).getTime() : 0);
+                                        if (!itemMs || nowMs - itemMs > 30 * 24 * 60 * 60 * 1000) return false;
+                                    }
+                                    if (broadcastHistoryFilter === 'published' && item.status !== 'Published') {
+                                        return false;
+                                    }
+                                    if (broadcastHistoryFilter === 'archived' && item.status !== 'Archived') {
+                                        return false;
+                                    }
+
+                                    return true;
+                                });
+
+                                const hasActiveFilter = Boolean(
+                                    broadcastSearch ||
+                                    broadcastDateFilter ||
+                                    broadcastHistoryFilter !== 'all' ||
+                                    broadcastCategoryFilter !== 'all' ||
+                                    broadcastViewMode !== 'all'
+                                );
+
+                                return (
+                                    <motion.div
+                                        key="broadcasts"
+                                        initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                        exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                        transition={{ duration: 0.25, ease: "easeOut" }}
+                                        className="space-y-6"
+                                    >
+                                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                            <div>
+                                                <h2 className="inline-flex items-center justify-center px-3 py-1.5 md:px-4 md:py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">Notice Board & Official Circular Broadcasts</h2>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-2.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setBroadcastViewMode(prev => prev === 'mine' ? 'all' : 'mine')}
+                                                    className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 border transition-all cursor-pointer shadow-xs ${
+                                                        broadcastViewMode === 'mine'
+                                                            ? 'bg-blue-900 text-white border-blue-950 shadow-md shadow-blue-900/20'
+                                                            : 'bg-white text-blue-900 border-blue-200 hover:bg-blue-50'
+                                                    }`}
+                                                    title="View only circulars dispatched by you"
+                                                >
+                                                    <Send className="w-3.5 h-3.5" />
+                                                    <span>My Sent</span>
+                                                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                                        broadcastViewMode === 'mine'
+                                                            ? 'bg-white text-blue-900'
+                                                            : 'bg-blue-900 text-white'
+                                                    }`}>
+                                                        {mySentCount}
                                                     </span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setEditingCircularId(null);
+                                                        setCommForm({ subject: '', message: '', urgency: 'Normal', category: 'drives', customRegarding: '' });
+                                                        setCircularTargetRoles(['student', 'recruiter']);
+                                                        setCircularStudentMode('all');
+                                                        setCircularStudentColleges([]);
+                                                        setCircularStudentEmails([]);
+                                                        setCircularStudentSearch('');
+                                                        setShowCommunicateModal(true);
+                                                    }}
+                                                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
+                                                >
+                                                    <Plus className="w-3.5 h-3.5" />
+                                                    <span>Dispatch New Circular</span>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-4 space-y-3">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                                <div className="relative lg:col-span-2">
+                                                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                                    <input
+                                                        type="text"
+                                                        value={broadcastSearch}
+                                                        onChange={(e) => setBroadcastSearch(e.target.value)}
+                                                        placeholder="Search by title, message, sender, or date (YYYY-MM-DD)..."
+                                                        className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-gray-200 rounded-xl text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:bg-white transition-all"
+                                                    />
+                                                    {broadcastSearch && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setBroadcastSearch('')}
+                                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                                                            title="Clear search"
+                                                        >
+                                                            <X className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    )}
                                                 </div>
-                                            ))}
-                                            {broadcastsData.length === 0 && (
-                                                <div className="p-8 text-center text-gray-400 text-xs">
-                                                    No circulars or official notices published yet.
+
+                                                <div className="relative">
+                                                    <Calendar className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                                    <input
+                                                        type="date"
+                                                        value={broadcastDateFilter}
+                                                        onChange={(e) => setBroadcastDateFilter(e.target.value)}
+                                                        className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:bg-white transition-all"
+                                                        title="Filter circulars by exact date"
+                                                    />
+                                                </div>
+
+                                                <div className="flex items-center gap-2">
+                                                    <select
+                                                        value={broadcastHistoryFilter}
+                                                        onChange={(e) => setBroadcastHistoryFilter(e.target.value)}
+                                                        className="w-full px-3 py-2 bg-slate-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:bg-white transition-all cursor-pointer"
+                                                        title="Filter by history window or archive status"
+                                                    >
+                                                        <option value="all">All History ({broadcastsData.length})</option>
+                                                        <option value="today">Today</option>
+                                                        <option value="7d">Last 7 Days</option>
+                                                        <option value="30d">Last 30 Days</option>
+                                                        <option value="published">Active / Published</option>
+                                                        <option value="archived">Archived History</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-100">
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    {['all', 'notices', 'drives', 'events', 'academic', 'igrs', 'message'].map(cat => (
+                                                        <button
+                                                            key={cat}
+                                                            type="button"
+                                                            onClick={() => setBroadcastCategoryFilter(cat)}
+                                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold capitalize transition-all cursor-pointer ${
+                                                                broadcastCategoryFilter === cat
+                                                                    ? 'bg-indigo-600 text-white shadow-xs'
+                                                                    : 'bg-slate-100 text-gray-600 hover:bg-slate-200'
+                                                            }`}
+                                                        >
+                                                            {cat === 'all' ? 'All Categories' : cat === 'igrs' ? 'IGRS' : cat}
+                                                        </button>
+                                                    ))}
+                                                </div>
+
+                                                <div className="flex items-center gap-2 text-[11px] text-gray-500">
+                                                    <span>
+                                                        Showing <strong className="text-gray-800">{filteredBroadcasts.length}</strong> of <strong className="text-gray-800">{broadcastsData.length}</strong> messages
+                                                    </span>
+                                                    {hasActiveFilter && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setBroadcastSearch('');
+                                                                setBroadcastDateFilter('');
+                                                                setBroadcastHistoryFilter('all');
+                                                                setBroadcastCategoryFilter('all');
+                                                                setBroadcastViewMode('all');
+                                                            }}
+                                                            className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 font-semibold cursor-pointer"
+                                                        >
+                                                            Reset Filters
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-4">
+                                            {filteredBroadcasts.map((item, idx) => {
+                                                const isSelected = selectedNotice?.id === item.id;
+                                                const isOwnCircular = Boolean(tpoUserIdStr && item.createdById === tpoUserIdStr);
+                                                return (
+                                                    <div
+                                                        key={item.id || idx}
+                                                        id={item.id ? `tpo-notice-card-${item.id}` : undefined}
+                                                        onClick={() => setSelectedNotice(prev => prev?.id === item.id ? null : item)}
+                                                        className={`bg-white rounded-2xl border shadow-sm p-5 transition-all flex flex-col gap-3 cursor-pointer ${
+                                                            isSelected
+                                                                ? 'border-blue-400 bg-blue-50/50 ring-2 ring-blue-500/20 shadow-md'
+                                                                : 'border-gray-200/80 hover:border-blue-300 hover:shadow-md'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-start justify-between gap-3">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span className="text-[11px] font-semibold text-white bg-blue-900 border border-blue-950 px-2.5 py-0.5 rounded-lg shadow-xs">
+                                                                    {item.dispatchedBy}
+                                                                </span>
+                                                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                                                                    item.urgency === 'High' ? 'bg-rose-100 text-rose-800' : 'bg-blue-100 text-blue-800'
+                                                                }`}>
+                                                                    {item.urgency === 'High' ? 'High Priority' : 'Official Circular'}
+                                                                </span>
+                                                                {isOwnCircular && (
+                                                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                                        Sent by You
+                                                                    </span>
+                                                                )}
+                                                                <span className="text-[11px] text-gray-400 font-semibold">{item.date}{item.time ? ` • ${item.time}` : ''}</span>
+                                                            </div>
+                                                            <div className="flex items-center gap-2 shrink-0">
+                                                                <span className="text-xs font-bold text-indigo-600 bg-indigo-50 border border-indigo-100 px-3 py-1 rounded-lg">
+                                                                    {item.regardingLabel
+                                                                        ? item.regardingLabel
+                                                                        : (item.category || 'notices').toLowerCase() === 'igrs'
+                                                                        ? 'IGRS'
+                                                                        : (item.category || 'Notices').replace(/^\w/, c => c.toUpperCase())}
+                                                                </span>
+                                                                {isOwnCircular && (
+                                                                    <>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                handleEditCircular(item);
+                                                                            }}
+                                                                            className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition-colors cursor-pointer"
+                                                                            title="Edit your circular"
+                                                                        >
+                                                                            <Pencil className="w-3.5 h-3.5" />
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                handleDeleteCircular(item);
+                                                                            }}
+                                                                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
+                                                                            title="Delete your circular"
+                                                                        >
+                                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                                        </button>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        <div className="space-y-1.5 min-w-0">
+                                                            <h4 className="text-sm font-semibold text-blue-900 tracking-tight">{item.title}</h4>
+                                                            {item.description && (
+                                                                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed whitespace-pre-line">{item.description}</p>
+                                                            )}
+                                                        </div>
+                                                        <div className="pt-1 flex items-center justify-start">
+                                                            <span className="inline-flex items-center gap-1.5 text-xs bg-slate-100 border border-slate-200 px-3 py-1 rounded-lg">
+                                                                <span className="text-gray-500 font-medium">Sender:</span>
+                                                                <strong className="text-gray-900">{item.senderName || item.dispatchedBy}</strong>
+                                                                <span className="text-gray-400">•</span>
+                                                                <span className="font-mono text-[11px] text-blue-900 font-semibold">
+                                                                    ID: {item.senderId || `NTF-${String(item.id || '').slice(-6).toUpperCase()}`}
+                                                                </span>
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                            {filteredBroadcasts.length === 0 && (
+                                                <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-8 text-center text-gray-400 text-xs">
+                                                    {broadcastViewMode === 'mine'
+                                                        ? 'You have not dispatched any circulars matching the current filter yet.'
+                                                        : broadcastsData.length === 0
+                                                        ? 'No circulars or official notices published yet.'
+                                                        : 'No notices match your current search, date, or history filter.'}
                                                 </div>
                                             )}
                                         </div>
-                                    </div>
-                                </motion.div>
-                            )}
+                                    </motion.div>
+                                );
+                            })()}
                             {/* ============================================================ */}
                             {/* 15. SETTINGS & PLACEMENT POLICIES */}
                             {/* ============================================================ */}
@@ -5241,6 +6088,342 @@ const InstitutionDashboard = () => {
                                                 </div>
                                             )}
                                         </div>
+                                    </div>
+                                </motion.div>
+                            )}
+
+                            {/* ============================================================ */}
+                            {/* 18. TPO PROFILE & PASSWORD MANAGEMENT */}
+                            {/* ============================================================ */}
+                            {activeTab === 'profile' && (
+                                <motion.div
+                                    key="profile"
+                                    initial={{ opacity: 0, y: 15, scale: 0.99 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
+                                    transition={{ duration: 0.25, ease: "easeOut" }}
+                                    className="space-y-6"
+                                >
+                                    {/* Top Profile Banner */}
+                                    <div className="bg-gradient-to-r from-[#1e3a8a] via-[#1d4ed8] to-[#172554] rounded-2xl p-6 text-white shadow-md flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                                        <div className="flex items-center gap-4">
+                                            <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-2xl font-bold text-white shadow-inner shrink-0">
+                                                {(profileForm.name || user?.name || 'T').charAt(0).toUpperCase()}
+                                            </div>
+                                            <div className="space-y-1 min-w-0">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <h2 className="text-lg font-bold text-white truncate">
+                                                        {profileForm.name || user?.name || 'Training & Placement Officer'}
+                                                    </h2>
+                                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
+                                                        {profileForm.verificationStatus || 'verified'}
+                                                    </span>
+                                                </div>
+                                                <p className="text-xs text-blue-100">
+                                                    {profileForm.designation || 'Placement Cell Head'}
+                                                    {profileForm.college ? ` • ${profileForm.college}` : ''}
+                                                </p>
+                                                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                                                    <span className="px-2.5 py-0.5 rounded-md bg-white/10 border border-white/15 font-mono text-amber-200">
+                                                        TPO ID: {profileForm.tpoId || 'Not Assigned'}
+                                                    </span>
+                                                    <span className="px-2.5 py-0.5 rounded-md bg-white/10 border border-white/15 font-mono text-blue-100">
+                                                        Institution Code: {profileForm.institutionCode || 'DEFAULT'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="text-left md:text-right text-xs text-blue-100 space-y-1 shrink-0">
+                                            <div className="text-[11px] text-blue-200">Official Email</div>
+                                            <div className="font-semibold text-white">{profileForm.email || user?.email || '—'}</div>
+                                            {profileForm.lastLogin && (
+                                                <div className="text-[11px] text-blue-200 pt-1">
+                                                    Last Login: {new Date(profileForm.lastLogin).toLocaleString()}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                                        {/* Personal & Institutional Details Form */}
+                                        <form
+                                            onSubmit={handleSaveProfile}
+                                            className="lg:col-span-2 bg-white p-6 rounded-2xl border border-gray-200/80 shadow-sm space-y-5"
+                                        >
+                                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                                                <div className="flex items-center gap-2">
+                                                    <User className="w-5 h-5 text-blue-700" />
+                                                    <div>
+                                                        <h3 className="font-bold text-gray-900 text-base">TPO Personal & Institution Details</h3>
+                                                        <p className="text-[11px] text-gray-500">Update your profile details directly in the CareerSync database</p>
+                                                    </div>
+                                                </div>
+                                                {profileLoading && (
+                                                    <span className="text-[11px] text-blue-600 font-semibold flex items-center gap-1">
+                                                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                                        Syncing...
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            {profileFeedback && (
+                                                <div className={`px-4 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-2 ${
+                                                    profileFeedback.type === 'success'
+                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                                                }`}>
+                                                    {profileFeedback.type === 'success' ? (
+                                                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                                    ) : (
+                                                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                                                    )}
+                                                    <span>{profileFeedback.text}</span>
+                                                </div>
+                                            )}
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1.5">Full Name *</label>
+                                                    <input
+                                                        type="text"
+                                                        required
+                                                        value={profileForm.name}
+                                                        onChange={(e) => handleProfileFieldChange('name', e.target.value)}
+                                                        placeholder="Enter your full name"
+                                                        className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1.5">Official Email *</label>
+                                                    <input
+                                                        type="email"
+                                                        required
+                                                        value={profileForm.email}
+                                                        onChange={(e) => handleProfileFieldChange('email', e.target.value)}
+                                                        placeholder="Enter official TPO email"
+                                                        className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1.5">Phone Number</label>
+                                                    <input
+                                                        type="text"
+                                                        value={profileForm.phone}
+                                                        onChange={(e) => handleProfileFieldChange('phone', e.target.value)}
+                                                        placeholder="Enter contact number"
+                                                        className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1.5">Designation</label>
+                                                    <input
+                                                        type="text"
+                                                        value={profileForm.designation}
+                                                        onChange={(e) => handleProfileFieldChange('designation', e.target.value)}
+                                                        placeholder="e.g. Training & Placement Officer"
+                                                        className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1.5">Department / Cell</label>
+                                                    <input
+                                                        type="text"
+                                                        value={profileForm.department}
+                                                        onChange={(e) => handleProfileFieldChange('department', e.target.value)}
+                                                        placeholder="e.g. Training & Placement Cell"
+                                                        className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-700 block mb-1.5">Gender</label>
+                                                    <select
+                                                        value={profileForm.gender || 'Unspecified'}
+                                                        onChange={(e) => handleProfileFieldChange('gender', e.target.value)}
+                                                        className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                    >
+                                                        <option value="Unspecified">Prefer not to say</option>
+                                                        <option value="Male">Male</option>
+                                                        <option value="Female">Female</option>
+                                                        <option value="Other">Other</option>
+                                                    </select>
+                                                </div>
+                                                <div className="sm:col-span-2">
+                                                    <label className="font-semibold text-gray-700 block mb-1.5">College / Institution Name</label>
+                                                    <input
+                                                        type="text"
+                                                        value={profileForm.college}
+                                                        onChange={(e) => handleProfileFieldChange('college', e.target.value)}
+                                                        placeholder="Enter your institution or college name"
+                                                        className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-2">
+                                                    <label className="font-semibold text-gray-700 block mb-1.5">Campus Location / City</label>
+                                                    <input
+                                                        type="text"
+                                                        value={profileForm.location}
+                                                        onChange={(e) => handleProfileFieldChange('location', e.target.value)}
+                                                        placeholder="e.g. Greater Noida, Uttar Pradesh"
+                                                        className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-500 block mb-1.5">TPO ID (System Assigned)</label>
+                                                    <input
+                                                        type="text"
+                                                        readOnly
+                                                        value={profileForm.tpoId || 'Not Assigned'}
+                                                        className="w-full px-3 py-2.5 bg-slate-100 border border-gray-200 rounded-xl text-gray-500 font-mono cursor-not-allowed"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="font-semibold text-gray-500 block mb-1.5">Institution Code (System Assigned)</label>
+                                                    <input
+                                                        type="text"
+                                                        readOnly
+                                                        value={profileForm.institutionCode || 'DEFAULT'}
+                                                        className="w-full px-3 py-2.5 bg-slate-100 border border-gray-200 rounded-xl text-gray-500 font-mono cursor-not-allowed"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div className="pt-2 flex items-center justify-end">
+                                                <button
+                                                    type="submit"
+                                                    disabled={savingProfile}
+                                                    className="px-5 py-2.5 bg-blue-900 hover:bg-blue-950 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-2"
+                                                >
+                                                    <Save className="w-4 h-4" />
+                                                    <span>{savingProfile ? 'Saving Changes...' : 'Save Profile Changes'}</span>
+                                                </button>
+                                            </div>
+                                        </form>
+
+                                        {/* Change Password Form */}
+                                        <form
+                                            onSubmit={handleUpdatePassword}
+                                            className="bg-white p-6 rounded-2xl border border-gray-200/80 shadow-sm space-y-5 flex flex-col justify-between"
+                                        >
+                                            <div className="space-y-4">
+                                                <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
+                                                    <KeyRound className="w-5 h-5 text-amber-600" />
+                                                    <div>
+                                                        <h3 className="font-bold text-gray-900 text-base">Change Password</h3>
+                                                        <p className="text-[11px] text-gray-500">Secure your TPO account credentials</p>
+                                                    </div>
+                                                </div>
+
+                                                {passwordFeedback && (
+                                                    <div className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center gap-2 ${
+                                                        passwordFeedback.type === 'success'
+                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                                                    }`}>
+                                                        {passwordFeedback.type === 'success' ? (
+                                                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                                        ) : (
+                                                            <AlertTriangle className="w-4 h-4 shrink-0" />
+                                                        )}
+                                                        <span>{passwordFeedback.text}</span>
+                                                    </div>
+                                                )}
+
+                                                <div className="space-y-3.5 text-xs">
+                                                    <div>
+                                                        <label className="font-semibold text-gray-700 block mb-1.5">Current Password *</label>
+                                                        <div className="relative">
+                                                            <input
+                                                                type={showPasswords.current ? 'text' : 'password'}
+                                                                required
+                                                                value={passwordForm.currentPassword}
+                                                                onChange={(e) => {
+                                                                    setPasswordFeedback(null);
+                                                                    setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }));
+                                                                }}
+                                                                placeholder="Enter current password"
+                                                                className="w-full pl-3 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setShowPasswords((prev) => ({ ...prev, current: !prev.current }))}
+                                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                                                                aria-label="Toggle current password visibility"
+                                                            >
+                                                                {showPasswords.current ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="font-semibold text-gray-700 block mb-1.5">New Password *</label>
+                                                        <div className="relative">
+                                                            <input
+                                                                type={showPasswords.next ? 'text' : 'password'}
+                                                                required
+                                                                minLength={6}
+                                                                value={passwordForm.newPassword}
+                                                                onChange={(e) => {
+                                                                    setPasswordFeedback(null);
+                                                                    setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }));
+                                                                }}
+                                                                placeholder="Minimum 6 characters"
+                                                                className="w-full pl-3 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setShowPasswords((prev) => ({ ...prev, next: !prev.next }))}
+                                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                                                                aria-label="Toggle new password visibility"
+                                                            >
+                                                                {showPasswords.next ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="font-semibold text-gray-700 block mb-1.5">Confirm New Password *</label>
+                                                        <div className="relative">
+                                                            <input
+                                                                type={showPasswords.confirm ? 'text' : 'password'}
+                                                                required
+                                                                minLength={6}
+                                                                value={passwordForm.confirmPassword}
+                                                                onChange={(e) => {
+                                                                    setPasswordFeedback(null);
+                                                                    setPasswordForm((prev) => ({ ...prev, confirmPassword: e.target.value }));
+                                                                }}
+                                                                placeholder="Re-enter new password"
+                                                                className="w-full pl-3 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white font-medium"
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setShowPasswords((prev) => ({ ...prev, confirm: !prev.confirm }))}
+                                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                                                                aria-label="Toggle confirm password visibility"
+                                                            >
+                                                                {showPasswords.confirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-gray-600 space-y-1">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <Lock className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                                                            <span>Password is securely hashed with bcrypt before saving to MongoDB.</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <button
+                                                type="submit"
+                                                disabled={savingPassword}
+                                                className="w-full py-2.5 px-4 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
+                                            >
+                                                <ShieldCheck className="w-4 h-4" />
+                                                <span>{savingPassword ? 'Updating Password...' : 'Update Password'}</span>
+                                            </button>
+                                        </form>
                                     </div>
                                 </motion.div>
                             )}
@@ -5869,7 +7052,7 @@ const InstitutionDashboard = () => {
                             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
                                 <h3 className="font-bold text-gray-900 text-base flex items-center space-x-2">
                                     <Send className="w-5 h-5 text-blue-900" />
-                                    <span>Broadcast Notice to Corporate Recruiters</span>
+                                    <span>{editingCircularId ? 'Update Dispatched Circular' : activeTab === 'broadcasts' ? 'Dispatch New Circular / Notice' : 'Broadcast Notice to Corporate Recruiters'}</span>
                                 </h3>
                                 <button type="button" onClick={resetNoticeModal} className="text-gray-400 hover:text-gray-600 cursor-pointer">
                                     <X className="w-5 h-5" />
@@ -5877,7 +7060,7 @@ const InstitutionDashboard = () => {
                             </div>
 
                             <form onSubmit={handleCommunicateSubmit} className="space-y-3.5 text-xs">
-                                {activeTab !== 'broadcasts' && (
+                                {activeTab !== 'broadcasts' && !editingCircularId && (
                                     <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-200/80 space-y-3">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <label className="font-bold text-gray-800">Target Recruiter Filter</label>
@@ -6081,17 +7264,262 @@ const InstitutionDashboard = () => {
                                     />
                                 </div>
 
-                                <div>
-                                    <label className="block font-bold text-gray-700 mb-1">Urgency Level</label>
-                                    <select
-                                        value={commForm.urgency}
-                                        onChange={(e) => setCommForm({ ...commForm, urgency: e.target.value })}
-                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    >
-                                        <option value="Normal">Normal Notification</option>
-                                        <option value="High">High Priority / Urgent Circular</option>
-                                    </select>
-                                </div>
+                                {(activeTab === 'broadcasts' || editingCircularId) && (() => {
+                                    const allCircularStudents = Array.isArray(studentsData?.students) ? studentsData.students : [];
+                                    const availableColleges = Array.from(
+                                        new Set(
+                                            allCircularStudents
+                                                .map(s => String(s.college || '').trim())
+                                                .filter(Boolean)
+                                        )
+                                    ).sort();
+                                    const sq = circularStudentSearch.trim().toLowerCase();
+                                    const filteredModalStudents = allCircularStudents.filter(s => {
+                                        if (!sq) return true;
+                                        return [s.name, s.email, s.studentId, s.college, s.branch]
+                                            .filter(Boolean)
+                                            .join(' ')
+                                            .toLowerCase()
+                                            .includes(sq);
+                                    });
+
+                                    const toggleRole = (roleKey) => {
+                                        setCircularTargetRoles(prev =>
+                                            prev.includes(roleKey)
+                                                ? prev.filter(r => r !== roleKey)
+                                                : [...prev, roleKey]
+                                        );
+                                    };
+
+                                    return (
+                                        <>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                <div>
+                                                    <label className="block font-bold text-gray-700 mb-1">Regarding / Message Topic</label>
+                                                    <select
+                                                        value={commForm.category}
+                                                        onChange={(e) => setCommForm({ ...commForm, category: e.target.value })}
+                                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                    >
+                                                        <option value="drives">Campus Placement Drive</option>
+                                                        <option value="events">Events / Workshops / Fair</option>
+                                                        <option value="notices">Official Notice / Circular</option>
+                                                        <option value="academic">Academic / Skill Assessment</option>
+                                                        <option value="igrs">IGRS / Grievance Redressal</option>
+                                                        <option value="other">Other (Specify Topic)</option>
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label className="block font-bold text-gray-700 mb-1">Urgency Level</label>
+                                                    <select
+                                                        value={commForm.urgency}
+                                                        onChange={(e) => setCommForm({ ...commForm, urgency: e.target.value })}
+                                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                    >
+                                                        <option value="Normal">Normal Notification</option>
+                                                        <option value="High">High Priority / Urgent Circular</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            {commForm.category === 'other' && (
+                                                <div>
+                                                    <label className="block font-bold text-gray-700 mb-1">Specify Topic (Regarding What?)</label>
+                                                    <input
+                                                        type="text"
+                                                        required
+                                                        placeholder="e.g. Mock Interview Schedule, Document Verification, Alumni Talk..."
+                                                        value={commForm.customRegarding}
+                                                        onChange={(e) => setCommForm({ ...commForm, customRegarding: e.target.value })}
+                                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                    />
+                                                </div>
+                                            )}
+
+                                            <div className="p-3.5 bg-slate-50 rounded-xl border border-gray-200/80 space-y-3">
+                                                <label className="block font-bold text-gray-800">Send To (Select Recipients)</label>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {[
+                                                        { key: 'admin', label: 'Admin' },
+                                                        { key: 'student', label: 'Students' },
+                                                        { key: 'recruiter', label: 'Recruiters' }
+                                                    ].map(r => {
+                                                        const active = circularTargetRoles.includes(r.key);
+                                                        return (
+                                                            <button
+                                                                key={r.key}
+                                                                type="button"
+                                                                onClick={() => toggleRole(r.key)}
+                                                                className={`px-3 py-1.5 rounded-lg font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                                                                    active
+                                                                        ? 'bg-blue-900 text-white border-blue-950 shadow-xs'
+                                                                        : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'
+                                                                }`}
+                                                            >
+                                                                {active && <Check className="w-3.5 h-3.5" />}
+                                                                <span>{r.label}</span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                                {circularTargetRoles.includes('student') && (
+                                                    <div className="pt-2 border-t border-gray-200 space-y-2.5">
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <span className="font-semibold text-gray-700">Student Targeting:</span>
+                                                            <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
+                                                                {[
+                                                                    { id: 'all', label: `All College Students (${allCircularStudents.length})` },
+                                                                    { id: 'college', label: 'By College' },
+                                                                    { id: 'specific', label: 'Specific Student(s)' }
+                                                                ].map(mode => (
+                                                                    <button
+                                                                        key={mode.id}
+                                                                        type="button"
+                                                                        onClick={() => setCircularStudentMode(mode.id)}
+                                                                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                                                                            circularStudentMode === mode.id
+                                                                                ? 'bg-indigo-600 text-white shadow-xs'
+                                                                                : 'text-gray-600 hover:bg-gray-100'
+                                                                        }`}
+                                                                    >
+                                                                        {mode.label}
+                                                                    </button>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+
+                                                        {circularStudentMode === 'college' && (
+                                                            <div className="bg-white rounded-lg border border-gray-200 p-2.5 space-y-2">
+                                                                <p className="text-[11px] text-gray-500 font-medium">
+                                                                    Select college(s) ({circularStudentColleges.length} selected):
+                                                                </p>
+                                                                {availableColleges.length > 0 ? (
+                                                                    <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto slim-scrollbar">
+                                                                        {availableColleges.map(col => {
+                                                                            const checked = circularStudentColleges.includes(col);
+                                                                            return (
+                                                                                <button
+                                                                                    key={col}
+                                                                                    type="button"
+                                                                                    onClick={() =>
+                                                                                        setCircularStudentColleges(prev =>
+                                                                                            prev.includes(col) ? prev.filter(c => c !== col) : [...prev, col]
+                                                                                        )
+                                                                                    }
+                                                                                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-all ${
+                                                                                        checked
+                                                                                            ? 'bg-blue-600 text-white border-blue-700'
+                                                                                            : 'bg-slate-50 text-gray-700 border-gray-200 hover:bg-slate-100'
+                                                                                    }`}
+                                                                                >
+                                                                                    {col}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                ) : (
+                                                                    <p className="text-[11px] text-gray-400">No college metadata found on student profiles yet.</p>
+                                                                )}
+                                                            </div>
+                                                        )}
+
+                                                        {circularStudentMode === 'specific' && (
+                                                            <div className="bg-white rounded-lg border border-gray-200 p-2.5 space-y-2">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <div className="relative flex-1">
+                                                                        <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                                                                        <input
+                                                                            type="text"
+                                                                            value={circularStudentSearch}
+                                                                            onChange={(e) => setCircularStudentSearch(e.target.value)}
+                                                                            placeholder="Search student by name, ID, email, or college..."
+                                                                            className="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 border border-gray-200 rounded-lg text-[11px] focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="flex items-center gap-1.5 shrink-0 text-[11px]">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                setCircularStudentEmails(
+                                                                                    Array.from(new Set(filteredModalStudents.map(s => String(s.email || '').toLowerCase()).filter(Boolean)))
+                                                                                )
+                                                                            }
+                                                                            className="px-2 py-1 rounded bg-blue-50 text-blue-700 font-semibold hover:bg-blue-100 cursor-pointer"
+                                                                        >
+                                                                            Select All
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setCircularStudentEmails([])}
+                                                                            className="px-2 py-1 rounded bg-gray-100 text-gray-600 font-semibold hover:bg-gray-200 cursor-pointer"
+                                                                        >
+                                                                            Clear ({circularStudentEmails.length})
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                                <div className="max-h-36 overflow-y-auto divide-y divide-gray-100 slim-scrollbar">
+                                                                    {filteredModalStudents.map((stu, sIdx) => {
+                                                                        const stuEmail = String(stu.email || '').toLowerCase().trim();
+                                                                        const isChecked = Boolean(stuEmail && circularStudentEmails.includes(stuEmail));
+                                                                        return (
+                                                                            <label
+                                                                                key={stu.id || stuEmail || sIdx}
+                                                                                className="flex items-center justify-between gap-2 py-1.5 px-1.5 hover:bg-slate-50 rounded cursor-pointer"
+                                                                            >
+                                                                                <div className="flex items-center gap-2 min-w-0">
+                                                                                    <input
+                                                                                        type="checkbox"
+                                                                                        checked={isChecked}
+                                                                                        onChange={() => {
+                                                                                            if (!stuEmail) return;
+                                                                                            setCircularStudentEmails(prev =>
+                                                                                                prev.includes(stuEmail) ? prev.filter(e => e !== stuEmail) : [...prev, stuEmail]
+                                                                                            );
+                                                                                        }}
+                                                                                        className="rounded border-gray-300 text-blue-900 focus:ring-blue-500"
+                                                                                    />
+                                                                                    <div className="min-w-0">
+                                                                                        <div className="font-semibold text-gray-900 truncate">{stu.name || 'Student'}</div>
+                                                                                        <div className="text-[10px] text-gray-500 truncate">
+                                                                                            {stu.email} {stu.college ? `• ${stu.college}` : ''} {stu.branch ? `• ${stu.branch}` : ''}
+                                                                                        </div>
+                                                                                    </div>
+                                                                                </div>
+                                                                                {stu.studentId && (
+                                                                                    <span className="text-[10px] font-mono text-gray-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
+                                                                                        {stu.studentId}
+                                                                                    </span>
+                                                                                )}
+                                                                            </label>
+                                                                        );
+                                                                    })}
+                                                                    {filteredModalStudents.length === 0 && (
+                                                                        <p className="py-3 text-center text-[11px] text-gray-400">No students match your search.</p>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </>
+                                    );
+                                })()}
+
+                                {activeTab !== 'broadcasts' && !editingCircularId && (
+                                    <div>
+                                        <label className="block font-bold text-gray-700 mb-1">Urgency Level</label>
+                                        <select
+                                            value={commForm.urgency}
+                                            onChange={(e) => setCommForm({ ...commForm, urgency: e.target.value })}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        >
+                                            <option value="Normal">Normal Notification</option>
+                                            <option value="High">High Priority / Urgent Circular</option>
+                                        </select>
+                                    </div>
+                                )}
 
                                 <div>
                                     <label className="block font-bold text-gray-700 mb-1">Detailed Message / Circular Content</label>
@@ -6117,17 +7545,79 @@ const InstitutionDashboard = () => {
                                         type="submit"
                                         className="px-4 py-2 bg-blue-900 hover:bg-blue-950 text-white rounded-lg font-bold shadow-sm cursor-pointer"
                                     >
-                                        {activeTab !== 'broadcasts' &&
-                                        (noticeTargetMode === 'filtered' ||
-                                            noticeStatusFilter !== 'all' ||
-                                            noticeDomainFilter !== 'all' ||
-                                            noticeLocationFilter !== 'all' ||
-                                            Boolean(noticeSearch.trim()))
+                                        {editingCircularId
+                                            ? 'Update Circular'
+                                            : activeTab !== 'broadcasts' &&
+                                              (noticeTargetMode === 'filtered' ||
+                                                  noticeStatusFilter !== 'all' ||
+                                                  noticeDomainFilter !== 'all' ||
+                                                  noticeLocationFilter !== 'all' ||
+                                                  Boolean(noticeSearch.trim()))
                                             ? `Dispatch to ${selectedNoticeRecruiters.length > 0 ? selectedNoticeRecruiters.length : filteredNoticeRecipients.length} Recruiter(s)`
                                             : 'Dispatch Circular'}
                                     </button>
                                 </div>
                             </form>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* ============================================================ */}
+            {/* MODAL 2B: IN-SCREEN DELETE CIRCULAR CONFIRMATION */}
+            {/* ============================================================ */}
+            <AnimatePresence>
+                {deleteCircularTarget && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+                        onClick={() => !deletingCircular && setDeleteCircularTarget(null)}
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                            transition={{ duration: 0.18 }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 space-y-4"
+                        >
+                            <div className="flex items-start gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                                    <Trash2 className="w-5 h-5" />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-base font-bold text-gray-900">Delete Circular?</h3>
+                                    <p className="text-xs text-gray-500 mt-0.5">
+                                        This notice will be permanently deleted for all recipients.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                                <p className="font-bold text-gray-900 line-clamp-2">{deleteCircularTarget.title}</p>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2.5 pt-1">
+                                <button
+                                    type="button"
+                                    disabled={deletingCircular}
+                                    onClick={() => setDeleteCircularTarget(null)}
+                                    className="px-4 py-2 rounded-xl border border-gray-300 text-gray-700 text-xs font-semibold hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={deletingCircular}
+                                    onClick={confirmDeleteCircular}
+                                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>{deletingCircular ? 'Deleting...' : 'Delete Circular'}</span>
+                                </button>
+                            </div>
                         </motion.div>
                     </motion.div>
                 )}
