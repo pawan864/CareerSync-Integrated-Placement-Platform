@@ -58,4 +58,6 @@ const DataBackupSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+DataBackupSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model('DataBackup', DataBackupSchema);

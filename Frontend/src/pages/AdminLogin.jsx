@@ -76,14 +76,18 @@ const AdminLogin = () => {
 
 
     useEffect(() => {
-        let timer;
-        if (otpSent && timeLeft > 0) {
-            timer = setInterval(() => {
-                setTimeLeft(prev => prev - 1);
-            }, 1000);
-        }
+        if (!otpSent) return undefined;
+        const timer = setInterval(() => {
+            setTimeLeft(prev => {
+                if (prev <= 1) {
+                    clearInterval(timer);
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
         return () => clearInterval(timer);
-    }, [otpSent, timeLeft]);
+    }, [otpSent]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -158,24 +162,14 @@ const AdminLogin = () => {
             transition={{ duration: 0.6 }}
             className="min-h-[100dvh] w-full bg-[#050505] flex overflow-y-auto overflow-x-hidden p-4 pb-32 font-sans"
         >
-            {/* Animated Interactive Background Elements */}
-            <motion.div 
-                animate={{ 
-                    x: [0, 50, 0, -50, 0],
-                    y: [0, -50, 50, -30, 0],
-                    scale: [1, 1.2, 0.8, 1.1, 1]
+            {/* Static Radial Glow Ambient Elements */}
+            <div
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                    background:
+                        'radial-gradient(circle 420px at 26% 32%, rgba(220, 38, 38, 0.14), transparent 70%), radial-gradient(circle 480px at 76% 74%, rgba(29, 78, 216, 0.14), transparent 70%)'
                 }}
-                transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-                className="absolute top-1/4 left-1/4 w-[400px] h-[400px] bg-red-600/10 rounded-full blur-[120px] pointer-events-none"
-            />
-            <motion.div 
-                animate={{ 
-                    x: [0, -60, 20, -20, 0],
-                    y: [0, 40, -60, 40, 0],
-                    scale: [1, 0.9, 1.3, 0.9, 1]
-                }}
-                transition={{ duration: 25, repeat: Infinity, ease: "linear" }}
-                className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-blue-700/10 rounded-full blur-[130px] pointer-events-none"
             />
             
             {/* Grid Pattern Overlay */}
@@ -211,7 +205,7 @@ const AdminLogin = () => {
                     variants={containerVariants}
                     initial="hidden"
                     animate="visible"
-                    onSubmit={(e) => { e.preventDefault(); }} 
+                    onSubmit={handleSubmit} 
                     className="space-y-5"
                 >
                     <AnimatePresence>
@@ -326,8 +320,7 @@ const AdminLogin = () => {
 
                     <motion.div variants={itemVariants} className="pt-4">
                         <button
-                            type="button"
-                            onClick={handleSubmit}
+                            type="submit"
                             disabled={isSubmitting}
                             className={`relative w-full overflow-hidden bg-red-700 hover:bg-red-600 text-white font-bold py-3 rounded-xl transition-all shadow-[0_0_20px_rgba(220,38,38,0.2)] hover:shadow-[0_0_30px_rgba(220,38,38,0.4)] active:scale-[0.98] text-sm tracking-widest uppercase ${isSubmitting ? 'opacity-80 cursor-wait' : ''}`}
                         >

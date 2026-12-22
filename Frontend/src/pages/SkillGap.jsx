@@ -22,8 +22,8 @@ const SkillGap = () => {
         const fetchRoles = async () => {
             try {
                 const res = await api.get('/skills/roles');
-                if (res.data.success) {
-                    setRoles(res.data.data);
+                if (res.data?.success) {
+                    setRoles(Array.isArray(res.data.data) ? res.data.data : []);
                 }
             } catch (error) {
                 console.error('Error fetching roles', error);
@@ -87,35 +87,35 @@ const SkillGap = () => {
                         <div className="bg-white p-6 rounded-lg shadow border-t-4 border-green-500">
                             <h3 className="text-lg font-medium text-green-800 mb-4">Matched Skills</h3>
                             <ul className="space-y-2">
-                                {analysis.analysis.matchedSkills.map((s, idx) => (
+                                {(Array.isArray(analysis?.analysis?.matchedSkills) ? analysis.analysis.matchedSkills : []).map((s, idx) => (
                                     <li key={idx} className="flex justify-between text-sm">
                                         <span className="font-semibold">{s.name}</span>
                                         <span className="text-gray-500">Required: {s.requiredLevel} | You: {s.currentLevel}</span>
                                     </li>
                                 ))}
-                                {analysis.analysis.matchedSkills.length === 0 && <p className="text-sm text-gray-500">No matched skills.</p>}
+                                {(analysis?.analysis?.matchedSkills || []).length === 0 && <p className="text-sm text-gray-500">No matched skills.</p>}
                             </ul>
                         </div>
 
                         <div className="bg-white p-6 rounded-lg shadow border-t-4 border-red-500">
                             <h3 className="text-lg font-medium text-red-800 mb-4">Missing Skills</h3>
                             <ul className="space-y-2">
-                                {analysis.analysis.missingSkills.map((s, idx) => (
+                                {(Array.isArray(analysis?.analysis?.missingSkills) ? analysis.analysis.missingSkills : []).map((s, idx) => (
                                     <li key={idx} className="flex justify-between text-sm">
                                         <span className="font-semibold">{s.name}</span>
                                         <span className="text-red-500">Required: {s.level}</span>
                                     </li>
                                 ))}
-                                {analysis.analysis.missingSkills.length === 0 && <p className="text-sm text-gray-500">No missing skills.</p>}
+                                {(analysis?.analysis?.missingSkills || []).length === 0 && <p className="text-sm text-gray-500">No missing skills.</p>}
                             </ul>
                         </div>
                     </div>
 
-                    {analysis.recommendations.length > 0 && (
+                    {(analysis?.recommendations || []).length > 0 && (
                         <div className="bg-indigo-50 p-6 rounded-lg shadow">
                             <h3 className="text-lg font-medium text-indigo-900 mb-4">Personalized Recommendations</h3>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                {analysis.recommendations.map((rec, idx) => (
+                                {(Array.isArray(analysis?.recommendations) ? analysis.recommendations : []).map((rec, idx) => (
                                     <div key={idx} className="bg-white p-4 rounded border border-indigo-100">
                                         <span className="inline-block px-2 py-1 text-xs font-semibold bg-indigo-100 text-indigo-800 rounded-full mb-2">
                                             {rec.type}

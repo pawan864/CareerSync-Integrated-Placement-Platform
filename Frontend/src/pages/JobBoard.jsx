@@ -34,8 +34,8 @@ const JobBoard = () => {
         try {
             const url = filter ? `/opportunities?type=${filter}` : '/opportunities';
             const res = await api.get(url);
-            if (res.data.success) {
-                setOpportunities(res.data.data);
+            if (res.data?.success) {
+                setOpportunities(Array.isArray(res.data.data) ? res.data.data : []);
             }
         } catch (error) {
             console.error('Error fetching opportunities', error);
@@ -99,9 +99,9 @@ const JobBoard = () => {
                                 <div className="mt-4">
                                     <h4 className="text-sm font-semibold text-gray-900">Required Skills:</h4>
                                     <div className="flex flex-wrap gap-2 mt-2">
-                                        {opp.requiredSkills.map((skill, idx) => (
+                                        {(Array.isArray(opp.requiredSkills) ? opp.requiredSkills : []).map((skill, idx) => (
                                             <span key={idx} className="bg-gray-100 text-gray-700 px-2 py-1 text-xs rounded">
-                                                {skill.name}
+                                                {skill?.name || skill}
                                             </span>
                                         ))}
                                     </div>

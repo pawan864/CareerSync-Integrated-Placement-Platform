@@ -24,4 +24,27 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
+api.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        const status = error?.response?.status;
+        const reqUrl = String(error?.config?.url || '');
+        const isPublicOrAuthCheck =
+            reqUrl.includes('/auth/login') ||
+            reqUrl.includes('/auth/verify-otp') ||
+            reqUrl.includes('/auth/register') ||
+            reqUrl.includes('/admin/emergency-login') ||
+            reqUrl.includes('/admin/site-status');
+
+        if (status === 401 && !isPublicOrAuthCheck && localStorage.getItem('token')) {
+            try {
+                localStorage.removeItem('token');
+                localStorage.removeItem('careersync_user_cache');
+                window.dispatchEvent(new CustomEvent('careersync_session_expired'));
+            } catch {}
+        }
+        return Promise.reject(error);
+    }
+);
+
 export default api;

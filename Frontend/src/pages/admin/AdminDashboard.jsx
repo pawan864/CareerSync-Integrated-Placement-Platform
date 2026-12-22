@@ -1,4 +1,5 @@
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import React, { useState, useEffect, useContext, useMemo, useCallback, useRef } from 'react';
 import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -72,18 +73,15 @@ const OverviewModule = ({ onNavigate }) => {
         }
     };
 
-    React.useEffect(() => {
-        fetchStats();
-        // 5-second real-time database polling
-        const interval = setInterval(() => fetchStats(true), 5000);
+    usePolling(() => fetchStats(true), 5000, true, []);
 
+    React.useEffect(() => {
         const handleNotifUpdate = () => fetchStats(true);
         const handleUserUpdate = () => fetchStats(true);
         window.addEventListener('careersync_notifications_updated', handleNotifUpdate);
         window.addEventListener('careersync_user_verified', handleUserUpdate);
 
         return () => {
-            clearInterval(interval);
             window.removeEventListener('careersync_notifications_updated', handleNotifUpdate);
             window.removeEventListener('careersync_user_verified', handleUserUpdate);
         };
@@ -1121,16 +1119,13 @@ const VerificationModule = () => {
         }
     };
 
-    React.useEffect(() => {
-        fetchVerifications();
+    usePolling(() => fetchVerifications(true), 5000, true, []);
 
-        // Real-time synchronization interval
-        const timer = setInterval(() => fetchVerifications(true), 5000);
+    React.useEffect(() => {
         const handleUpdate = () => fetchVerifications(true);
         window.addEventListener('careersync_user_verified', handleUpdate);
 
         return () => {
-            clearInterval(timer);
             window.removeEventListener('careersync_user_verified', handleUpdate);
         };
     }, []);
@@ -2186,12 +2181,7 @@ const ModerationModule = () => {
         }
     };
 
-    React.useEffect(() => {
-        fetchModerationData();
-        // 5-second real-time database polling
-        const timer = setInterval(() => fetchModerationData(true), 5000);
-        return () => clearInterval(timer);
-    }, []);
+    usePolling(() => fetchModerationData(true), 5000, true, []);
 
     const formatTimeAgo = (dateStr) => {
         if (!dateStr) return 'Recently';
@@ -3563,12 +3553,7 @@ const DatabaseModule = () => {
         }
     };
 
-    React.useEffect(() => {
-        fetchDbOverview();
-        // 5-second real-time database polling
-        const timer = setInterval(() => fetchDbOverview(true), 5000);
-        return () => clearInterval(timer);
-    }, []);
+    usePolling(() => fetchDbOverview(true), 5000, true, []);
 
     const fetchCollectionDocs = async (colName, page = 1, search = '') => {
         setDocsLoading(true);
@@ -8661,9 +8646,9 @@ const AdminDashboard = () => {
         return false;
     };
 
-    const fetchAdminNotifs = async () => {
+    const fetchAdminNotifs = useCallback(async (signal) => {
         try {
-            const res = await api.get('/notifications?audience=admin');
+            const res = await api.get('/notifications?audience=admin', { signal });
             if (res.data?.success && Array.isArray(res.data.data)) {
                 setAdminNotifs(res.data.data);
                 if (adminReaderKey) {
@@ -8673,7 +8658,7 @@ const AdminDashboard = () => {
                     if (dbReadIds.length > 0) {
                         setAdminReadIds(prev => {
                             const merged = Array.from(new Set([...prev, ...dbReadIds]));
-                            if (merged.length !== prev.length) {
+                            if (merged.length !== prev.length && adminReadStorageKey) {
                                 try {
                                     localStorage.setItem(adminReadStorageKey, JSON.stringify(merged));
                                 } catch {}
@@ -8684,15 +8669,13 @@ const AdminDashboard = () => {
                 }
             }
         } catch (err) {
-            console.error('Failed to fetch admin notifications:', err);
+            if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
+                console.error('Failed to fetch admin notifications:', err);
+            }
         }
-    };
+    }, [adminReaderKey, adminReadStorageKey]);
 
-    useEffect(() => {
-        fetchAdminNotifs();
-        const interval = setInterval(fetchAdminNotifs, 4000);
-        return () => clearInterval(interval);
-    }, [adminReaderKey]);
+    usePolling(fetchAdminNotifs, 4000, true, [adminReaderKey]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -8872,10 +8855,12 @@ const AdminDashboard = () => {
             isDarkMode ? 'admin-dark-theme bg-[#050505]' : 'admin-light-theme bg-slate-50 text-slate-900'
         }`}>
             {/* Background elements */}
-            <div className="fixed inset-0 pointer-events-none z-0">
-                <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-red-900/10 rounded-full blur-[120px]"></div>
-                <div className="absolute bottom-[-10%] right-[-10%] w-[30%] h-[40%] bg-red-900/10 rounded-full blur-[100px]"></div>
-            </div>
+            <div
+                className="fixed inset-0 pointer-events-none z-0"
+                style={{
+                    backgroundImage: 'radial-gradient(circle at 0% 0%, rgba(127, 29, 29, 0.14), transparent 45%), radial-gradient(circle at 100% 100%, rgba(127, 29, 29, 0.12), transparent 45%)'
+                }}
+            />
 
             {/* Sidebar */}
             <aside

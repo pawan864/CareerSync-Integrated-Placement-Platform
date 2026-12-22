@@ -1066,7 +1066,8 @@ exports.getMasterData = async (req, res) => {
         if (status === 'active') query.isActive = true;
         if (status === 'inactive') query.isActive = false;
         if (search && String(search).trim()) {
-            const regex = new RegExp(String(search).trim(), 'i');
+            const safeSearch = String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regex = new RegExp(safeSearch, 'i');
             query.$or = [{ name: regex }, { code: regex }, { description: regex }];
         }
 
@@ -1470,21 +1471,32 @@ exports.importCollectionData = async (req, res) => {
                     else insertedCount++;
                 } else if (collection === 'notifications') {
                     const title = String(row.title || '').trim();
-                    const message = String(row.message || '').trim();
-                    if (!title || !message) {
+                    const description = String(row.description || row.message || '').trim();
+                    if (!title || !description) {
                         skippedCount++;
                         continue;
                     }
+                    const rawCat = String(row.category || 'notices').toLowerCase().trim();
+                    const normalizedCategory = ['drives', 'notices', 'events', 'academic', 'igrs', 'message'].includes(rawCat)
+                        ? rawCat
+                        : (rawCat === 'drive' ? 'drives' : 'notices');
+                    const rawPri = String(row.priority || 'normal').toLowerCase().trim();
+                    const normalizedPriority = rawPri === 'medium'
+                        ? 'normal'
+                        : (['low', 'normal', 'high'].includes(rawPri) ? rawPri : 'normal');
+                    const audienceVal = String(row.audience || 'all').toLowerCase().trim();
+                    const visibleTo = Array.isArray(row.visibleTo) && row.visibleTo.length > 0
+                        ? row.visibleTo
+                        : (audienceVal === 'all' ? ['faculty', 'student', 'recruiter', 'tpo', 'home', 'admin'] : [audienceVal]);
                     await Notification.create({
                         title,
-                        message,
-                        audience: String(row.audience || 'all').trim(),
-                        category: String(row.category || 'general').trim(),
-                        priority: ['low', 'medium', 'high'].includes(String(row.priority || '').toLowerCase())
-                            ? String(row.priority).toLowerCase()
-                            : 'medium',
-                        senderName: req.user?.name || 'Administrator',
-                        senderEmail: req.user?.email || 'admin@careersync.com'
+                        description,
+                        visibleTo,
+                        category: normalizedCategory,
+                        priority: normalizedPriority,
+                        sender: row.sender || req.user?.name || 'Administrator',
+                        senderRole: row.senderRole || 'System Import',
+                        createdBy: req.user?._id
                     });
                     insertedCount++;
                 }

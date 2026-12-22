@@ -118,4 +118,8 @@ GrievanceTicketSchema.statics.getNextTicketNumber = async function () {
     return { ticketNumber: nextNumber, ticketCode };
 };
 
+GrievanceTicketSchema.index({ user: 1, ticketNumber: -1 });
+GrievanceTicketSchema.index({ userEmail: 1, ticketNumber: -1 });
+GrievanceTicketSchema.index({ institutionCode: 1, createdAt: -1 });
+
 module.exports = mongoose.model('GrievanceTicket', GrievanceTicketSchema);

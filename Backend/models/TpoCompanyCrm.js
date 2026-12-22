@@ -72,4 +72,8 @@ const TpoCompanyCrmSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+TpoCompanyCrmSchema.index({ createdAt: -1 });
+TpoCompanyCrmSchema.index({ institutionCode: 1, createdAt: -1 });
+TpoCompanyCrmSchema.index({ college: 1, createdAt: -1 });
+
 module.exports = mongoose.model('TpoCompanyCrm', TpoCompanyCrmSchema);

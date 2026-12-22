@@ -15,7 +15,8 @@ const calculateMatchScore = (studentSkills, requiredSkills) => {
     
     let matched = 0;
     requiredSkills.forEach(reqSkill => {
-        const hasSkill = studentSkills?.some(s => s.name.toLowerCase() === reqSkill.name.toLowerCase());
+        const targetName = String(reqSkill?.name || '').toLowerCase();
+        const hasSkill = targetName && studentSkills?.some(s => String(s?.name || '').toLowerCase() === targetName);
         if (hasSkill) matched++;
     });
     

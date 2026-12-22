@@ -54,4 +54,7 @@ const TpoSurveySchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+TpoSurveySchema.index({ createdAt: -1 });
+TpoSurveySchema.index({ institutionCode: 1, status: 1, createdAt: -1 });
+
 module.exports = mongoose.model('TpoSurvey', TpoSurveySchema);

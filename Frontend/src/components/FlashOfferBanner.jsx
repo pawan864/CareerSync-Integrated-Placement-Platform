@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useContext, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -7,6 +7,18 @@ import {
 } from 'lucide-react';
 import { AuthContext } from '../context/AuthContext';
 import api from '../services/api';
+import usePolling from '../hooks/usePolling';
+
+const DISMISSED_FLASH_STORAGE_KEY = 'careersync_dismissed_flash_offers';
+
+const readDismissedOffers = () => {
+    try {
+        const parsed = JSON.parse(sessionStorage.getItem(DISMISSED_FLASH_STORAGE_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+};
 
 const FlashOfferBanner = () => {
     const { user } = useContext(AuthContext);
@@ -15,7 +27,7 @@ const FlashOfferBanner = () => {
 
     const [offers, setOffers] = useState([]);
     const [currentIndex, setCurrentIndex] = useState(0);
-    const [isDismissed, setIsDismissed] = useState(false);
+    const [dismissedIds, setDismissedIds] = useState(() => readDismissedOffers());
 
     // Don't show modal on auth / onboarding forms
     const isAuthRoute = 
@@ -25,55 +37,52 @@ const FlashOfferBanner = () => {
         location.pathname === '/admin-login' || 
         location.pathname === '/github/callback';
 
-    // Fetch active flash offers for current user role
-    useEffect(() => {
-        if (isAuthRoute) return;
+    const userRole = user?.role || 'public';
+    const userIdentifier = user?._id || user?.id || user?.email || '';
 
-        const fetchOffers = async () => {
-            try {
-                const userRole = user?.role || 'public';
-                const userIdentifier = user?._id || user?.id || user?.email || '';
-                const res = await api.get(`/flash-offers/active?role=${userRole}&userId=${userIdentifier}`);
-                
-                if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
-                    // Filter out any offers where this user has already taken the action (persisted in localStorage as well)
-                    const eligibleOffers = res.data.data.filter(offer => {
-                        const completedLocally = 
-                            localStorage.getItem(`completed_flash_action_${userIdentifier}_${offer._id}`) ||
-                            localStorage.getItem(`completed_flash_action_${offer._id}`);
-                        return !completedLocally;
-                    });
+    const fetchOffers = useCallback(async (signal) => {
+        try {
+            const res = await api.get(`/flash-offers/active?role=${userRole}&userId=${userIdentifier}`, { signal });
+            
+            if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+                const eligibleOffers = res.data.data.filter(offer => {
+                    const completedLocally = 
+                        localStorage.getItem(`completed_flash_action_${userIdentifier}_${offer._id}`) ||
+                        localStorage.getItem(`completed_flash_action_${offer._id}`);
+                    return !completedLocally;
+                });
 
-                    setOffers(eligibleOffers);
-                    if (eligibleOffers.length > 0) {
-                        setIsDismissed(false);
-                        setCurrentIndex(0);
-                    }
-                } else {
-                    setOffers([]);
-                }
-            } catch (err) {
+                setOffers(eligibleOffers);
+                setCurrentIndex((prev) => (prev < eligibleOffers.length ? prev : 0));
+            } else {
                 setOffers([]);
             }
-        };
+        } catch (err) {
+            if (err?.name !== 'CanceledError' && err?.name !== 'AbortError' && err?.code !== 'ERR_CANCELED') {
+                setOffers([]);
+            }
+        }
+    }, [userRole, userIdentifier]);
 
-        fetchOffers();
-        // Poll for new live broadcasts every 30 seconds
-        const interval = setInterval(fetchOffers, 30000);
-        return () => clearInterval(interval);
-    }, [user, location.pathname, isAuthRoute]);
+    usePolling(fetchOffers, 30000, !isAuthRoute, [userRole, userIdentifier]);
 
-    if (isAuthRoute || offers.length === 0 || isDismissed) {
+    const visibleOffers = offers.filter((o) => !dismissedIds.includes(o._id));
+
+    if (isAuthRoute || visibleOffers.length === 0) {
         return null;
     }
 
-    const currentOffer = offers[currentIndex] || offers[0];
+    const currentOffer = visibleOffers[currentIndex % visibleOffers.length] || visibleOffers[0];
 
-    // User clicked 'Later On' / '✕':
-    // Dismisses the modal for now, but does NOT mark action as completed.
-    // When the user refreshes or logs in next time, it WILL show up again!
     const handleLaterOn = () => {
-        setIsDismissed(true);
+        if (!currentOffer?._id) return;
+        setDismissedIds((prev) => {
+            const next = prev.includes(currentOffer._id) ? prev : [...prev, currentOffer._id];
+            try {
+                sessionStorage.setItem(DISMISSED_FLASH_STORAGE_KEY, JSON.stringify(next));
+            } catch {}
+            return next;
+        });
     };
 
     // User clicked the Primary Action button:

@@ -1,11 +1,25 @@
 const NavbarConfig = require('../models/NavbarConfig');
 const defaultNavItems = require('../data/defaultNavbarData');
 
+const NAVBAR_CACHE_TTL_MS = 60000;
+let cachedNavbarPayload = null;
+let cachedNavbarAt = 0;
+
+const invalidateNavbarCache = () => {
+    cachedNavbarPayload = null;
+    cachedNavbarAt = 0;
+};
+
 // @desc    Get Navbar Configuration (public/authenticated)
 // @route   GET /api/navbar-config
 // @access  Public
 exports.getNavbarConfig = async (req, res) => {
     try {
+        res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        if (cachedNavbarPayload && (Date.now() - cachedNavbarAt) < NAVBAR_CACHE_TTL_MS) {
+            return res.status(200).json(cachedNavbarPayload);
+        }
+
         let config = await NavbarConfig.findOne({ configKey: 'main_navbar' });
         
         if (!config || !config.items || config.items.length === 0) {
@@ -19,7 +33,7 @@ exports.getNavbarConfig = async (req, res) => {
                     updatedAt: new Date()
                 },
                 { upsert: true, new: true }
-            );
+            ).lean();
         } else if (!config.schemaVersion || config.schemaVersion < 2) {
             // One-time sync to ensure newly introduced 'Product' nav item & card exist in seeded configs
             const hasProduct = config.items.some(i => i.name === 'Product');
@@ -34,12 +48,15 @@ exports.getNavbarConfig = async (req, res) => {
             await config.save();
         }
 
-        res.status(200).json({
+        cachedNavbarPayload = {
             success: true,
             data: config.items,
             updatedAt: config.updatedAt,
             lastUpdatedBy: config.lastUpdatedBy
-        });
+        };
+        cachedNavbarAt = Date.now();
+
+        res.status(200).json(cachedNavbarPayload);
     } catch (error) {
         console.error('Error in getNavbarConfig:', error);
         res.status(500).json({
@@ -73,6 +90,7 @@ exports.updateNavbarConfig = async (req, res) => {
             },
             { upsert: true, new: true }
         );
+        invalidateNavbarCache();
 
         res.status(200).json({
             success: true,
@@ -124,6 +142,7 @@ exports.updateNavbarLink = async (req, res) => {
         config.updatedAt = new Date();
         config.markModified('items');
         await config.save();
+        invalidateNavbarCache();
 
         res.status(200).json({
             success: true,
@@ -150,6 +169,7 @@ exports.resetNavbarConfig = async (req, res) => {
             },
             { upsert: true, new: true }
         );
+        invalidateNavbarCache();
 
         res.status(200).json({
             success: true,

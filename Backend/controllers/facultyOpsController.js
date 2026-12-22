@@ -578,6 +578,25 @@ exports.getPlacementReadiness = async (req, res) => {
             StudentAssessmentAttempt.find({ student: { $in: Array.from(studentUserIds) } }).lean()
         ]);
 
+        const appsByProfileId = new Map();
+        apps.forEach((a) => {
+            const k = String(a.student);
+            if (!appsByProfileId.has(k)) appsByProfileId.set(k, []);
+            appsByProfileId.get(k).push(a);
+        });
+        const mocksByStudentId = new Map();
+        mocks.forEach((m) => {
+            const k = String(m.student);
+            if (!mocksByStudentId.has(k)) mocksByStudentId.set(k, []);
+            mocksByStudentId.get(k).push(m);
+        });
+        const attemptsByStudentId = new Map();
+        attempts.forEach((a) => {
+            const k = String(a.student);
+            if (!attemptsByStudentId.has(k)) attemptsByStudentId.set(k, []);
+            attemptsByStudentId.get(k).push(a);
+        });
+
         const readinessList = students.map((s) => {
             const uid = String(s._id);
             const prof = profileByUserId.get(uid);
@@ -586,9 +605,9 @@ exports.getPlacementReadiness = async (req, res) => {
             const skillsCount = (prof?.skills || []).length;
             const projectsCount = (prof?.projects || []).length;
             const certsCount = (prof?.certifications || []).length;
-            const myApps = pid ? apps.filter((a) => String(a.student) === pid) : [];
-            const myMocks = mocks.filter((m) => String(m.student) === uid);
-            const myAttempts = attempts.filter((a) => String(a.student) === uid);
+            const myApps = pid ? (appsByProfileId.get(pid) || []) : [];
+            const myMocks = mocksByStudentId.get(uid) || [];
+            const myAttempts = attemptsByStudentId.get(uid) || [];
 
             const mockScores = myMocks.filter((m) => typeof m.score === 'number').map((m) => m.score);
             const avgMock = mockScores.length ? Math.round(mockScores.reduce((a, b) => a + b, 0) / mockScores.length) : 0;

@@ -4,7 +4,7 @@
  * @module Frontend/App
  * @description Main application routing and context provider wrapper.
  */
-import React, { Suspense, lazy, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import React, { Suspense, lazy, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, useNavigationType, useNavigate } from 'react-router-dom';
 import api from './services/api';
 import { Lock, Eye, EyeOff, AlertTriangle, AlertCircle, ArrowLeft } from 'lucide-react';
@@ -284,9 +284,17 @@ const AppContent = () => {
     return () => clearTimeout(timer);
   }, [adminLoginError]);
 
+  const siteStatusInFlightRef = useRef(false);
+  const siteStatusAbortRef = useRef(null);
+
   const fetchSiteStatus = useCallback(async () => {
+    if (siteStatusInFlightRef.current) return;
+    siteStatusInFlightRef.current = true;
+    if (siteStatusAbortRef.current) siteStatusAbortRef.current.abort();
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    siteStatusAbortRef.current = controller;
     try {
-      const res = await api.get('/admin/site-status', { timeout: 8000 });
+      const res = await api.get('/admin/site-status', { timeout: 8000, signal: controller?.signal });
       if (res.data?.success && res.data?.data) {
         const nextStatus = {
           isSiteClosed: Boolean(res.data.data.isSiteClosed),
@@ -299,6 +307,8 @@ const AppContent = () => {
       }
     } catch {
       // Fail open so first-time visitors never stall on cold backend / network check
+    } finally {
+      siteStatusInFlightRef.current = false;
     }
   }, []);
 
@@ -369,7 +379,7 @@ const AppContent = () => {
   const isAuthPage = location.pathname === '/login' || location.pathname === '/github/callback' || location.pathname === '/register' || location.pathname === '/forgot-password' || location.pathname === '/admin-login' || location.pathname === '/otp-verify' || location.pathname === '/student-dashboard' || location.pathname === '/admin-dashboard' || location.pathname === '/faculty-dashboard' || location.pathname === '/tpo-dashboard' || location.pathname === '/institution' || location.pathname === '/employer' || location.pathname === '/recruiter-dashboard';
   const showNav = !isAuthPage;
 
-  const cachedAdminSession = (() => {
+  const cachedAdminSession = useMemo(() => {
     try {
       const token = localStorage.getItem('token');
       if (!token) return false;
@@ -380,7 +390,7 @@ const AppContent = () => {
     } catch {
       return false;
     }
-  })();
+  }, [user, authLoading]);
 
   const isAdminRoute =
     location.pathname === '/admin-login' ||

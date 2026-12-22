@@ -99,4 +99,8 @@ const TpoMockInterviewSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+TpoMockInterviewSchema.index({ createdAt: -1 });
+TpoMockInterviewSchema.index({ institutionCode: 1, createdAt: -1 });
+TpoMockInterviewSchema.index({ studentEmail: 1, createdAt: -1 });
+
 module.exports = mongoose.model('TpoMockInterview', TpoMockInterviewSchema);

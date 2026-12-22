@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import {
     CheckCircle2, AlertTriangle, RefreshCw, Radio, Trophy, Plus, Trash2, ExternalLink,
     FolderLock, Upload, Download, FileText, Calendar, Clock, MessageSquare, Star
@@ -92,11 +93,7 @@ export const StudentAchievementsModule = () => {
     }, []);
 
     useEffect(() => { loadItems(); }, [loadItems]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadItems(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadItems]);
+    usePolling(() => loadItems(true), 5000, live, [loadItems]);
 
     const handleAdd = async (e) => {
         e.preventDefault();
@@ -239,11 +236,7 @@ export const StudentDocumentVaultModule = () => {
     }, []);
 
     useEffect(() => { loadDocs(); }, [loadDocs]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadDocs(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadDocs]);
+    usePolling(() => loadDocs(true), 5000, live, [loadDocs]);
 
     const handleFileSelect = (e) => {
         const file = e.target.files?.[0];
@@ -409,11 +402,7 @@ export const StudentInterviewScheduleModule = () => {
     }, []);
 
     useEffect(() => { loadSchedule(); }, [loadSchedule]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadSchedule(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadSchedule]);
+    usePolling(() => loadSchedule(true), 5000, live, [loadSchedule]);
 
     const combined = [
         ...(data.driveSlots || []),
@@ -506,11 +495,7 @@ export const StudentFeedbackSurveyModule = () => {
     }, []);
 
     useEffect(() => { loadSurveys(); }, [loadSurveys]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadSurveys(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadSurveys]);
+    usePolling(() => loadSurveys(true), 5000, live, [loadSurveys]);
 
     const handleSubmit = async (survey) => {
         const draft = draftMap[survey._id] || { rating: survey.myResponse?.rating || 5, feedback: survey.myResponse?.feedback || '' };

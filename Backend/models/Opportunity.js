@@ -80,4 +80,9 @@ const OpportunitySchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+OpportunitySchema.index({ company: 1, status: 1 });
+OpportunitySchema.index({ status: 1, moderationStatus: 1, createdAt: -1 });
+OpportunitySchema.index({ moderationStatus: 1, createdAt: -1 });
+OpportunitySchema.index({ institutionCode: 1 });
+
 module.exports = mongoose.model('Opportunity', OpportunitySchema);

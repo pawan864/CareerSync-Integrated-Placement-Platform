@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import {
     CheckCircle2, AlertTriangle, RefreshCw, Radio, Plus, Trash2, Search,
     BookOpen, HelpCircle, ClipboardList, FolderGit2, Users, ExternalLink
@@ -104,11 +105,7 @@ export const FacultyAttendanceModule = () => {
     }, []);
 
     useEffect(() => { loadAttendance(); }, [loadAttendance]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadAttendance(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadAttendance]);
+    usePolling(() => loadAttendance(true), 5000, live, [loadAttendance]);
 
     const handleCreateSession = async (e) => {
         e.preventDefault();
@@ -290,11 +287,7 @@ export const FacultyLessonPlanningModule = () => {
     }, []);
 
     useEffect(() => { loadPlans(); }, [loadPlans]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadPlans(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadPlans]);
+    usePolling(() => loadPlans(true), 5000, live, [loadPlans]);
 
     const handleCreate = async (e) => {
         e.preventDefault();
@@ -439,11 +432,7 @@ export const FacultyQuestionBankModule = () => {
     }, []);
 
     useEffect(() => { loadBank(); }, [loadBank]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadBank(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadBank]);
+    usePolling(() => loadBank(true), 5000, live, [loadBank]);
 
     const handleCreate = async (e) => {
         e.preventDefault();
@@ -594,11 +583,7 @@ export const FacultyOnlineAssessmentsModule = () => {
     }, []);
 
     useEffect(() => { loadAssessments(); }, [loadAssessments]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadAssessments(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadAssessments]);
+    usePolling(() => loadAssessments(true), 5000, live, [loadAssessments]);
 
     const handleCreate = async (e) => {
         e.preventDefault();
@@ -789,11 +774,7 @@ export const FacultyProjectSupervisionModule = () => {
     }, []);
 
     useEffect(() => { loadProjects(); }, [loadProjects]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadProjects(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadProjects]);
+    usePolling(() => loadProjects(true), 5000, live, [loadProjects]);
 
     const handleCreate = async (e) => {
         e.preventDefault();

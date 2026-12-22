@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import { RecruiterLiveBanner, RecruiterFeedback } from './RecruiterHiringOpsModules';
 import {
     Building2, Users, Calendar, MessageSquare, BarChart3, Download,
@@ -19,11 +20,11 @@ const useSimplePoll = (url) => {
         setTimeout(() => setFeedback(null), 4000);
     };
 
-    const load = useCallback(async (silent = false) => {
+    const load = useCallback(async (silent = false, signal) => {
         if (!silent) setLoading(true);
         else setRefreshing(true);
         try {
-            const res = await api.get(url);
+            const res = await api.get(url, { signal });
             if (res.data?.success) {
                 setResData(res.data);
                 setLastSync(res.data.serverTime || new Date().toISOString());
@@ -37,11 +38,8 @@ const useSimplePoll = (url) => {
     }, [url]);
 
     useEffect(() => { load(); }, [load]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => load(true), 5000);
-        return () => clearInterval(id);
-    }, [live, load]);
+    const pollTick = useCallback((signal) => load(true, signal), [load]);
+    usePolling(pollTick, 5000, live, [pollTick]);
 
     return { resData, loading, refreshing, live, setLive, lastSync, feedback, showFeedback, load };
 };

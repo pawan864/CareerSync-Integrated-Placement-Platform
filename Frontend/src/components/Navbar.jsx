@@ -110,7 +110,8 @@ const Navbar = () => {
             // Only cycle navbar colors if user is at the top of the page
             if (window.scrollY <= 20) {
                 const themes = ['blue', 'indigo', 'orange'];
-                setNavTheme(themes[e.detail.slide] || 'blue');
+                const nextTheme = themes[e.detail.slide] || 'blue';
+                setNavTheme((prev) => (prev === nextTheme ? prev : nextTheme));
             }
         };
 
@@ -136,11 +137,18 @@ const Navbar = () => {
     }, []);
 
     useEffect(() => {
-        // Handle scrolling state
+        let ticking = false;
         const handleScroll = () => {
-            setScrolled(window.scrollY > 20);
+            if (ticking) return;
+            ticking = true;
+            requestAnimationFrame(() => {
+                const nextScrolled = window.scrollY > 20;
+                setScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+                ticking = false;
+            });
         };
-        window.addEventListener('scroll', handleScroll);
+        handleScroll();
+        window.addEventListener('scroll', handleScroll, { passive: true });
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 

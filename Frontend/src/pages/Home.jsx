@@ -215,6 +215,12 @@ const Home = () => {
     const chatEndRef = React.useRef(null);
     
     const chatBodyRef = React.useRef(null);
+    const chatTimeoutRef = React.useRef(null);
+    useEffect(() => {
+        return () => {
+            if (chatTimeoutRef.current) clearTimeout(chatTimeoutRef.current);
+        };
+    }, []);
     useEffect(() => {
         if (chatBodyRef.current) {
             chatBodyRef.current.scrollTo({
@@ -236,7 +242,8 @@ const Home = () => {
         
         try {
             // Local Specialized CareerSync AI (100% Reliable, Offline Mode)
-            setTimeout(() => {
+            if (chatTimeoutRef.current) clearTimeout(chatTimeoutRef.current);
+            chatTimeoutRef.current = setTimeout(() => {
                 let botResponse = "";
                 const input = userMsg.toLowerCase();
                 
@@ -301,9 +308,9 @@ const Home = () => {
     }, [pageTheme, isPaused]);
 
     const pageStyles = {
-        blue: { bgDark: "bg-blue-500", cardBg: "bg-blue-50", iconBg: "bg-blue-100", iconText: "text-blue-600", borderHover: "hover:border-blue-200", btnBg: "bg-blue-900 hover:bg-blue-600", ctaGradient: "from-white via-blue-100 to-blue-300", textLight: "text-white", syncText: "text-blue-900", glowBorder: "hover:border-blue-500 hover:shadow-[0_0_25px_rgba(59,130,246,0.5)]" },
-        indigo: { bgDark: "bg-indigo-500", cardBg: "bg-[#f3f0fc]", iconBg: "bg-indigo-100", iconText: "text-indigo-600", borderHover: "hover:border-indigo-100", btnBg: "bg-indigo-900 hover:bg-indigo-600", ctaGradient: "from-white via-indigo-100 to-indigo-300", textLight: "text-white", syncText: "text-indigo-900", glowBorder: "hover:border-indigo-500 hover:shadow-[0_0_25px_rgba(99,102,241,0.5)]" },
-        orange: { bgDark: "bg-orange-200", cardBg: "bg-[#fdfbf5]", iconBg: "bg-orange-100", iconText: "text-orange-600", borderHover: "hover:border-orange-200", btnBg: "bg-orange-900 hover:bg-orange-600", ctaGradient: "from-white via-orange-50 to-orange-100", textLight: "text-orange-900", syncText: "text-orange-900", glowBorder: "hover:border-orange-500 hover:shadow-[0_0_25px_rgba(249,115,22,0.5)]" }
+        blue: { bgDark: "bg-blue-500", textDark: "text-blue-950", cardBg: "bg-blue-50", iconBg: "bg-blue-100", iconText: "text-blue-600", borderHover: "hover:border-blue-200", btnBg: "bg-blue-900 hover:bg-blue-600", ctaGradient: "from-white via-blue-100 to-blue-300", textLight: "text-white", syncText: "text-blue-900", glowBorder: "hover:border-blue-500 hover:shadow-[0_0_25px_rgba(59,130,246,0.5)]" },
+        indigo: { bgDark: "bg-indigo-500", textDark: "text-indigo-950", cardBg: "bg-[#f3f0fc]", iconBg: "bg-indigo-100", iconText: "text-indigo-600", borderHover: "hover:border-indigo-100", btnBg: "bg-indigo-900 hover:bg-indigo-600", ctaGradient: "from-white via-indigo-100 to-indigo-300", textLight: "text-white", syncText: "text-indigo-900", glowBorder: "hover:border-indigo-500 hover:shadow-[0_0_25px_rgba(99,102,241,0.5)]" },
+        orange: { bgDark: "bg-orange-200", textDark: "text-amber-950", cardBg: "bg-[#fdfbf5]", iconBg: "bg-orange-100", iconText: "text-orange-600", borderHover: "hover:border-orange-200", btnBg: "bg-orange-900 hover:bg-orange-600", ctaGradient: "from-white via-orange-50 to-orange-100", textLight: "text-orange-900", syncText: "text-orange-900", glowBorder: "hover:border-orange-500 hover:shadow-[0_0_25px_rgba(249,115,22,0.5)]" }
     };
 
 
@@ -321,7 +328,9 @@ const Home = () => {
     useEffect(() => {
         if (isPaused) return;
         const timer = setInterval(() => {
-            setCurrentSlide((prev) => (prev === 2 ? 0 : prev + 1));
+            if (typeof document === 'undefined' || !document.hidden) {
+                setCurrentSlide((prev) => (prev === 2 ? 0 : prev + 1));
+            }
         }, 3000);
         return () => clearInterval(timer);
     }, [isPaused]);
@@ -847,7 +856,7 @@ const Home = () => {
                             {/* Default Visible State (Minimal & Professional) */}
                             <div className={`absolute inset-0 flex flex-col items-center justify-center p-8 transition-opacity duration-300 group-hover:opacity-0 z-10 transition-colors duration-500 ${pageStyles[pageTheme].cardBg}`}>
                                 <div className="w-24 h-24 rounded-full mb-4">
-                                    <img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=facearea&facepad=2&w=150&h=150&q=60" alt="Aryan Sharma" className="w-full h-full object-cover rounded-full border-2 border-white shadow-sm" />
+                                    <img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=facearea&facepad=2&w=150&h=150&q=60" alt="Aryan Sharma" loading="lazy" decoding="async" className="w-full h-full object-cover rounded-full border-2 border-white shadow-sm" />
                                 </div>
                                 <h4 className="text-sm font-bold tracking-widest text-black mb-1">Aryan Sharma</h4>
                                 <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide text-center">Placed at TechCorp</p>
@@ -876,7 +885,7 @@ const Home = () => {
                             {/* Default Visible State */}
                             <div className={`absolute inset-0 flex flex-col items-center justify-center p-8 transition-opacity duration-300 group-hover:opacity-0 z-10 transition-colors duration-500 ${pageStyles[pageTheme].cardBg}`}>
                                 <div className="w-24 h-24 rounded-full mb-4">
-                                    <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=facearea&facepad=2.2&w=150&h=150&q=60" alt="Priya Reddy" className="w-full h-full object-cover rounded-full border-2 border-white shadow-sm" />
+                                    <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=facearea&facepad=2.2&w=150&h=150&q=60" alt="Priya Reddy" loading="lazy" decoding="async" className="w-full h-full object-cover rounded-full border-2 border-white shadow-sm" />
                                 </div>
                                 <h4 className="text-sm font-bold tracking-widest text-black mb-1">Priya Reddy</h4>
                                 <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide text-center">Talent Acquisition, InnovateInc</p>
@@ -905,7 +914,7 @@ const Home = () => {
                             {/* Default Visible State */}
                             <div className={`absolute inset-0 flex flex-col items-center justify-center p-8 transition-opacity duration-300 group-hover:opacity-0 z-10 transition-colors duration-500 ${pageStyles[pageTheme].cardBg}`}>
                                 <div className="w-24 h-24 rounded-full mb-4">
-                                    <img src="https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=facearea&facepad=2&w=150&h=150&q=60" alt="Dr. Manish Kumar" className="w-full h-full object-cover rounded-full border-2 border-white shadow-sm" />
+                                    <img src="https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=facearea&facepad=2&w=150&h=150&q=60" alt="Dr. Manish Kumar" loading="lazy" decoding="async" className="w-full h-full object-cover rounded-full border-2 border-white shadow-sm" />
                                 </div>
                                 <h4 className="text-sm font-bold tracking-widest text-black mb-1">Dr. Manish Kumar</h4>
                                 <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide text-center">TPO Head, Global Institute</p>

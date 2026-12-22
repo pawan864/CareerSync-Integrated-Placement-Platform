@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import {
     CheckCircle2, AlertTriangle, RefreshCw, Radio, Trash2, Search,
     ExternalLink, Download, BookOpen, Award, Briefcase, Clock, BarChart2
@@ -94,11 +95,7 @@ export const FacultyPublicationsModule = () => {
     }, []);
 
     useEffect(() => { loadPubs(); }, [loadPubs]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadPubs(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadPubs]);
+    usePolling(() => loadPubs(true), 5000, live, [loadPubs]);
 
     const handleCreate = async (e) => {
         e.preventDefault();
@@ -242,11 +239,7 @@ export const FacultySkillAssessmentModule = () => {
     }, []);
 
     useEffect(() => { loadSkills(); }, [loadSkills]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadSkills(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadSkills]);
+    usePolling(() => loadSkills(true), 5000, live, [loadSkills]);
 
     const handleEndorse = async (s) => {
         const draft = draftMap[s._id] || {};
@@ -379,11 +372,7 @@ export const FacultyPlacementReadinessModule = () => {
     }, []);
 
     useEffect(() => { loadReadiness(); }, [loadReadiness]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadReadiness(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadReadiness]);
+    usePolling(() => loadReadiness(true), 5000, live, [loadReadiness]);
 
     const filtered = rows.filter((r) => {
         if (!search.trim()) return true;
@@ -496,11 +485,7 @@ export const FacultyLeaveWorkloadModule = () => {
     }, []);
 
     useEffect(() => { loadData(); }, [loadData]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadData(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadData]);
+    usePolling(() => loadData(true), 5000, live, [loadData]);
 
     const handleAddWorkload = async (e) => {
         e.preventDefault();
@@ -647,11 +632,7 @@ export const FacultyAcademicReportsModule = () => {
     }, []);
 
     useEffect(() => { loadReport(); }, [loadReport]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadReport(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadReport]);
+    usePolling(() => loadReport(true), 5000, live, [loadReport]);
 
     const exportCsv = () => {
         if (!report?.departmentSummary) return;

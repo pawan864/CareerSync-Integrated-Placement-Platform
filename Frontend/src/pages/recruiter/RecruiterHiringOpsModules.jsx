@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import {
     CheckCircle2, AlertTriangle, RefreshCw, Radio, Search, Users, Briefcase,
     Calendar, ClipboardList, Award, MailOpen, UserCheck, Trash2, Plus, Filter
@@ -92,11 +93,8 @@ const useApplicantsWorkspace = () => {
     }, []);
 
     useEffect(() => { load(); }, [load]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => load(true), 5000);
-        return () => clearInterval(id);
-    }, [live, load]);
+    const pollTick = useCallback(() => load(true), [load]);
+    usePolling(pollTick, 5000, live, [pollTick]);
 
     const updateApplicant = async (id, payload) => {
         try {
@@ -388,6 +386,8 @@ export const AssessmentCenterModule = () => {
                 setTests(res.data.data || []);
                 setLastSync(res.data.serverTime || new Date().toISOString());
             }
+        } catch (err) {
+            if (!silent) showFeedback('error', err.response?.data?.error || 'Failed to load assessments.');
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -395,11 +395,8 @@ export const AssessmentCenterModule = () => {
     }, []);
 
     useEffect(() => { load(); }, [load]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => load(true), 5000);
-        return () => clearInterval(id);
-    }, [live, load]);
+    const pollTick = useCallback(() => load(true), [load]);
+    usePolling(pollTick, 5000, live, [pollTick]);
 
     const handleCreate = async (e) => {
         e.preventDefault();
@@ -518,6 +515,8 @@ export const InterviewEvaluationModule = () => {
                 setCandidates(res.data.candidates || []);
                 setLastSync(res.data.serverTime || new Date().toISOString());
             }
+        } catch (err) {
+            if (!silent) showFeedback('error', err.response?.data?.error || 'Failed to load evaluations.');
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -525,11 +524,8 @@ export const InterviewEvaluationModule = () => {
     }, []);
 
     useEffect(() => { load(); }, [load]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => load(true), 5000);
-        return () => clearInterval(id);
-    }, [live, load]);
+    const pollTick = useCallback(() => load(true), [load]);
+    usePolling(pollTick, 5000, live, [pollTick]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AuthContext, TPO_ACTIVE_TAB_STORAGE_KEY } from '../context/AuthContext';
 import api from '../services/api';
+import usePolling from '../hooks/usePolling';
 import {
     Users, Briefcase, CheckCircle2, TrendingUp, BarChart3, ShieldAlert,
     RefreshCw, Building2, Calendar, Award, AlertTriangle, XCircle,
@@ -87,10 +88,11 @@ const InstitutionDashboard = () => {
         }
     }, [tpoReadStorageKey]);
 
-    const fetchTpoNotifs = useCallback(async () => {
+    const fetchTpoNotifs = useCallback(async (signal) => {
         if (!tpoReaderKey) return;
         try {
             const res = await api.get('/notifications', {
+                signal,
                 params: {
                     audience: 'tpo',
                     email: user?.email || '',
@@ -102,16 +104,13 @@ const InstitutionDashboard = () => {
                 setTpoNotifs(res.data.data);
             }
         } catch (err) {
-            console.error('Failed to fetch TPO notifications:', err);
+            if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
+                console.error('Failed to fetch TPO notifications:', err);
+            }
         }
     }, [tpoReaderKey, user?.email, user?.institutionCode, user?.college]);
 
-    useEffect(() => {
-        fetchTpoNotifs();
-        if (!isLiveSync) return;
-        const interval = setInterval(fetchTpoNotifs, 5000);
-        return () => clearInterval(interval);
-    }, [fetchTpoNotifs, isLiveSync]);
+    usePolling(fetchTpoNotifs, 5000, isLiveSync && Boolean(tpoReaderKey), [fetchTpoNotifs, isLiveSync]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -588,6 +587,19 @@ const InstitutionDashboard = () => {
     const [selectedStudentProfile, setSelectedStudentProfile] = useState(null);
     const [selectedDriveDetails, setSelectedDriveDetails] = useState(null);
     const [jdPreviewModal, setJdPreviewModal] = useState(null);
+    const jdPreviewBlobRef = useRef('');
+
+    useEffect(() => {
+        jdPreviewBlobRef.current = jdPreviewModal?.blobUrl || '';
+    }, [jdPreviewModal?.blobUrl]);
+
+    useEffect(() => {
+        return () => {
+            if (jdPreviewBlobRef.current && jdPreviewBlobRef.current.startsWith('blob:')) {
+                URL.revokeObjectURL(jdPreviewBlobRef.current);
+            }
+        };
+    }, []);
     const [editingDriveId, setEditingDriveId] = useState(null);
     const [confirmRemoveDrive, setConfirmRemoveDrive] = useState(null);
     const [driveVisibleStudentsModal, setDriveVisibleStudentsModal] = useState(null);
@@ -804,18 +816,32 @@ const InstitutionDashboard = () => {
         }
     }, [showScheduleModal, showCommunicateModal]);
 
+    const SELF_POLLING_TPO_TABS = new Set([
+        'eligibility', 'resumes', 'mock-interviews', 'crm',
+        'placement-stats', 'surveys', 'ppo-conversions', 'task-calendar'
+    ]);
+    const liveSyncInFlightRef = useRef(false);
+
     // Real-Time 5-Second Auto-Sync Polling + Window Focus / Visibility Sync across all 17 sidebar pages
     useEffect(() => {
         if (!isLiveSync) return;
 
         const runLiveSync = async () => {
             if (typeof document !== 'undefined' && document.hidden) return;
-            await fetchTabSpecificData(activeTab, true);
-            if (activeTab !== 'overview') {
-                try {
-                    const ovRes = await api.get('/tpo/overview');
-                    if (ovRes.data?.success) setOverviewData(ovRes.data.data);
-                } catch (_) {}
+            if (liveSyncInFlightRef.current) return;
+            liveSyncInFlightRef.current = true;
+            try {
+                if (!SELF_POLLING_TPO_TABS.has(activeTab)) {
+                    await fetchTabSpecificData(activeTab, true);
+                }
+                if (activeTab !== 'overview') {
+                    try {
+                        const ovRes = await api.get('/tpo/overview');
+                        if (ovRes.data?.success) setOverviewData(ovRes.data.data);
+                    } catch (_) {}
+                }
+            } finally {
+                liveSyncInFlightRef.current = false;
             }
         };
 
@@ -2132,7 +2158,7 @@ const InstitutionDashboard = () => {
         : (studentsData.students || []);
 
     const filteredDepartments = (readiness.departmentIndices || []).filter(d => {
-        return departmentFilter === 'all' || d.department.toLowerCase().includes(departmentFilter.toLowerCase());
+        return departmentFilter === 'all' || String(d?.department || '').toLowerCase().includes(departmentFilter.toLowerCase());
     });
 
     return (
@@ -4429,7 +4455,7 @@ const InstitutionDashboard = () => {
                                                         Company: <strong className="text-gray-800 font-semibold">{opp.company}</strong> • Package: <strong className="text-emerald-600 font-bold">{opp.stipend}</strong> • Min CGPA: <strong className="text-gray-700">{opp.minCgpa}</strong>
                                                     </p>
                                                     <div className="flex flex-wrap gap-1.5 pt-1">
-                                                        {opp.skills.map((sk, sIdx) => (
+                                                        {(Array.isArray(opp.skills) ? opp.skills : []).map((sk, sIdx) => (
                                                             <span key={sIdx} className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded">
                                                                 {sk}
                                                             </span>

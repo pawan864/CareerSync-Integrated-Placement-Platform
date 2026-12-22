@@ -5,9 +5,12 @@ const StudentProfile = require('../models/StudentProfile');
 const Opportunity = require('../models/Opportunity');
 const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
+const AdminActivityLog = require('../models/AdminActivityLog');
 const ModerationReport = require('../models/ModerationReport');
 const AccessControl = require('../models/AccessControl');
 const SiteSettings = require('../models/SiteSettings');
+
+const escapeRegex = (val = '') => String(val).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Get all user verifications with real-time filtering & live MongoDB stats
 exports.getVerifications = async (req, res) => {
@@ -25,7 +28,7 @@ exports.getVerifications = async (req, res) => {
         }
 
         if (search && search.trim()) {
-            const regex = new RegExp(search.trim(), 'i');
+            const regex = new RegExp(escapeRegex(search.trim()), 'i');
             query.$or = [
                 { name: regex },
                 { email: regex },
@@ -389,10 +392,11 @@ exports.getModeratedOpportunities = async (req, res) => {
         const { moderationStatus = 'all', status = 'all', type = 'all', search = '' } = req.query;
 
         const query = {};
+        const andClauses = [];
 
         if (moderationStatus && moderationStatus !== 'all') {
             if (moderationStatus === 'approved') {
-                query.$or = [{ moderationStatus: 'approved' }, { moderationStatus: { $exists: false } }, { moderationStatus: null }];
+                andClauses.push({ $or: [{ moderationStatus: 'approved' }, { moderationStatus: { $exists: false } }, { moderationStatus: null }] });
             } else {
                 query.moderationStatus = moderationStatus;
             }
@@ -407,13 +411,19 @@ exports.getModeratedOpportunities = async (req, res) => {
         }
 
         if (search && search.trim()) {
-            const regex = new RegExp(search.trim(), 'i');
-            query.$or = [
-                { title: regex },
-                { description: regex },
-                { location: regex },
-                { stipendOrSalary: regex }
-            ];
+            const regex = new RegExp(escapeRegex(search.trim()), 'i');
+            andClauses.push({
+                $or: [
+                    { title: regex },
+                    { description: regex },
+                    { location: regex },
+                    { stipendOrSalary: regex }
+                ]
+            });
+        }
+
+        if (andClauses.length > 0) {
+            query.$and = andClauses;
         }
 
         const opportunities = await Opportunity.find(query)
@@ -513,7 +523,7 @@ exports.getModerationReports = async (req, res) => {
         }
 
         if (search && search.trim()) {
-            const regex = new RegExp(search.trim(), 'i');
+            const regex = new RegExp(escapeRegex(search.trim()), 'i');
             query.$or = [
                 { title: regex },
                 { description: regex },
@@ -524,7 +534,7 @@ exports.getModerationReports = async (req, res) => {
             ];
         }
 
-        const reports = await ModerationReport.find(query).sort({ createdAt: -1 });
+        const reports = await ModerationReport.find(query).sort({ createdAt: -1 }).lean();
 
         res.status(200).json({
             success: true,
@@ -725,8 +735,8 @@ exports.getCollectionDocuments = async (req, res) => {
     try {
         const { name } = req.params;
         const { page = 1, limit = 20, search = '' } = req.query;
-        const pageNum = Math.max(1, parseInt(page, 10));
-        const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10)));
+        const pageNum = Math.max(1, parseInt(page, 10) || 1);
+        const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
         const skip = (pageNum - 1) * limitNum;
 
         const db = mongoose.connection.db;
@@ -741,7 +751,7 @@ exports.getCollectionDocuments = async (req, res) => {
         const query = {};
 
         if (search && search.trim()) {
-            const regex = new RegExp(search.trim(), 'i');
+            const regex = new RegExp(escapeRegex(search.trim()), 'i');
             query.$or = [
                 { name: regex },
                 { email: regex },
@@ -785,10 +795,12 @@ exports.exportCollectionData = async (req, res) => {
             const rawCollections = await db.listCollections().toArray();
             const fullSnapshot = {};
 
-            for (const col of rawCollections) {
-                const projection = col.name === 'users' ? { password: 0 } : {};
-                fullSnapshot[col.name] = await db.collection(col.name).find({}, { projection }).limit(500).toArray();
-            }
+            await Promise.all(
+                rawCollections.map(async (col) => {
+                    const projection = col.name === 'users' ? { password: 0 } : {};
+                    fullSnapshot[col.name] = await db.collection(col.name).find({}, { projection }).limit(500).toArray();
+                })
+            );
 
             return res.status(200).json({
                 success: true,
@@ -1140,16 +1152,16 @@ const getDefaultRoleConfigs = () => {
 exports.getAccessControlList = async (req, res) => {
     try {
         const defaults = getDefaultRoleConfigs();
-        
-        // Ensure each default role exists in MongoDB
-        for (const defaultRole of defaults) {
-            const exists = await AccessControl.findOne({ role: defaultRole.role });
-            if (!exists) {
-                await AccessControl.create(defaultRole);
+        let roleConfigs = await AccessControl.find().lean();
+
+        if (roleConfigs.length < defaults.length) {
+            const existingRoles = new Set(roleConfigs.map((r) => r.role));
+            const missing = defaults.filter((d) => !existingRoles.has(d.role));
+            if (missing.length > 0) {
+                await AccessControl.insertMany(missing, { ordered: false }).catch(() => {});
+                roleConfigs = await AccessControl.find().lean();
             }
         }
-
-        const roleConfigs = await AccessControl.find().lean();
         
         // Sort in logical portal order: student, faculty, recruiter, tpo, admin
         const roleOrder = ['student', 'faculty', 'recruiter', 'tpo', 'admin'];
@@ -1430,12 +1442,18 @@ exports.resetRoleDefaults = async (req, res) => {
             );
         }
 
-        await AuditLog.create({
-            action: 'RESET_ALL_ROLE_DEFAULTS',
-            performedBy: req.user?.email || 'admin@careersync.com',
-            details: 'Factory reset applied to entire platform Access Control & Navigation matrix across all 5 roles.',
-            timestamp: new Date()
-        });
+        try {
+            await AdminActivityLog.create({
+                actorName: req.user?.name || 'Administrator',
+                actorEmail: req.user?.email || 'admin@careersync.com',
+                actorRole: 'admin',
+                module: 'Access Control',
+                action: 'RESET_ALL_ROLE_DEFAULTS',
+                details: 'Factory reset applied to entire platform Access Control & Navigation matrix across all 5 roles.'
+            });
+        } catch (auditErr) {
+            // Do not fail factory reset if activity logging fails
+        }
 
         const allUpdated = await AccessControl.find().lean();
         res.status(200).json({
@@ -1648,10 +1666,13 @@ exports.updateStudentVisibilityPolicy = async (req, res) => {
         await targetUser.save();
 
         try {
-            await AuditLog.create({
-                user: targetUser.email,
-                role: targetUser.role,
+            await AdminActivityLog.create({
+                actorName: req.user?.name || 'Administrator',
+                actorEmail: req.user?.email || 'admin@careersync.com',
+                actorRole: 'admin',
+                module: 'Student Visibility',
                 action: `STUDENT_VISIBILITY_${mode.toUpperCase()}`,
+                target: targetUser.email,
                 details: `Admin set student visibility for ${targetUser.name} (${targetUser.role}) to "${mode}" (selected=${cleanStudentIds.length}, max=${parsedMax ?? 'unlimited'})`
             });
         } catch (auditErr) {
@@ -1704,6 +1725,7 @@ const formatSiteStatusPayload = (settings) => ({
 // GET /api/admin/site-status - Public check whether the entire website or specific portals are closed by Admin
 exports.getSiteStatus = async (req, res) => {
     try {
+        res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
         if (cachedSiteStatus && (Date.now() - cachedSiteStatusAt) < SITE_STATUS_CACHE_TTL_MS) {
             return res.status(200).json({ success: true, data: cachedSiteStatus });
         }
@@ -1777,9 +1799,11 @@ exports.updateSiteStatus = async (req, res) => {
             .map(([name]) => name.toUpperCase());
 
         try {
-            await AuditLog.create({
-                user: settings.updatedBy,
-                role: 'admin',
+            await AdminActivityLog.create({
+                actorName: settings.updatedBy,
+                actorEmail: req.user?.email || 'admin@careersync.com',
+                actorRole: 'admin',
+                module: 'Site Settings',
                 action: settings.isSiteClosed ? 'WEBSITE_CLOSED' : 'WEBSITE_STATUS_UPDATED',
                 details: `Global closed: ${settings.isSiteClosed}; Closed portals: ${closedPortalNames.length > 0 ? closedPortalNames.join(', ') : 'None'}.${settings.closureReason ? ` Reason: ${settings.closureReason}` : ''}`
             });
@@ -1802,7 +1826,39 @@ exports.updateSiteStatus = async (req, res) => {
     }
 };
 
-const invalidatedEmergencyTokens = new Set();
+// Bounded Map storing token -> expiresAtMs to prevent unbounded memory growth
+const MAX_INVALIDATED_EMERGENCY_TOKENS = 500;
+const invalidatedEmergencyTokens = new Map();
+
+const pruneEmergencyTokens = (now = Date.now()) => {
+    for (const [tok, expMs] of invalidatedEmergencyTokens.entries()) {
+        if (expMs <= now) {
+            invalidatedEmergencyTokens.delete(tok);
+        }
+    }
+    while (invalidatedEmergencyTokens.size > MAX_INVALIDATED_EMERGENCY_TOKENS) {
+        const oldestKey = invalidatedEmergencyTokens.keys().next().value;
+        if (!oldestKey) break;
+        invalidatedEmergencyTokens.delete(oldestKey);
+    }
+};
+
+const isEmergencyTokenInvalidated = (token) => {
+    const expMs = invalidatedEmergencyTokens.get(token);
+    if (!expMs) return false;
+    if (expMs <= Date.now()) {
+        invalidatedEmergencyTokens.delete(token);
+        return false;
+    }
+    return true;
+};
+
+const invalidateEmergencyToken = (token, decoded) => {
+    if (!token || !decoded) return;
+    const expMs = decoded.exp ? decoded.exp * 1000 : Date.now() + 10 * 60 * 1000;
+    invalidatedEmergencyTokens.set(token, expMs);
+    pruneEmergencyTokens();
+};
 
 const signEmergencyVerificationToken = (userId) => jwt.sign(
     {
@@ -1898,7 +1954,7 @@ exports.resendEmergencyAdminOtp = async (req, res) => {
             });
         }
 
-        invalidatedEmergencyTokens.add(oldToken);
+        invalidateEmergencyToken(oldToken, decoded);
         const verificationToken = signEmergencyVerificationToken(decoded.id);
 
         res.status(200).json({
@@ -1925,20 +1981,11 @@ exports.verifyEmergencyAdminOtp = async (req, res) => {
             });
         }
 
-        if (invalidatedEmergencyTokens.has(verificationToken)) {
+        if (isEmergencyTokenInvalidated(verificationToken)) {
             return res.status(401).json({
                 success: false,
                 otpInvalidated: true,
                 error: 'Resend new OTP'
-            });
-        }
-
-        if (!/^\d{5}$/.test(submittedOtp)) {
-            invalidatedEmergencyTokens.add(verificationToken);
-            return res.status(400).json({
-                success: false,
-                otpInvalidated: true,
-                error: 'Incorrect 5-digit OTP.'
             });
         }
 
@@ -1959,6 +2006,15 @@ exports.verifyEmergencyAdminOtp = async (req, res) => {
             });
         }
 
+        if (!/^\d{5}$/.test(submittedOtp)) {
+            invalidateEmergencyToken(verificationToken, decoded);
+            return res.status(400).json({
+                success: false,
+                otpInvalidated: true,
+                error: 'Incorrect 5-digit OTP.'
+            });
+        }
+
         const adminUser = await User.findById(decoded.id);
         if (!adminUser || adminUser.role !== 'admin') {
             return res.status(401).json({
@@ -1971,7 +2027,7 @@ exports.verifyEmergencyAdminOtp = async (req, res) => {
         const activeStaticOtp = String(settings?.emergencyOtp || '12345').trim();
 
         if (submittedOtp !== activeStaticOtp) {
-            invalidatedEmergencyTokens.add(verificationToken);
+            invalidateEmergencyToken(verificationToken, decoded);
             return res.status(401).json({
                 success: false,
                 otpInvalidated: true,
@@ -1979,14 +2035,16 @@ exports.verifyEmergencyAdminOtp = async (req, res) => {
             });
         }
 
-        invalidatedEmergencyTokens.add(verificationToken);
+        invalidateEmergencyToken(verificationToken, decoded);
         adminUser.lastLogin = new Date();
         await adminUser.save();
 
         try {
-            await AuditLog.create({
-                user: adminUser.email,
-                role: 'admin',
+            await AdminActivityLog.create({
+                actorName: adminUser.name || 'Administrator',
+                actorEmail: adminUser.email,
+                actorRole: 'admin',
+                module: 'Emergency Auth',
                 action: 'ADMIN_EMERGENCY_LOGIN',
                 details: 'Admin authenticated via Service Unavailable contact form (static 5-digit OTP).'
             });
@@ -2056,9 +2114,11 @@ exports.updateEmergencyOtp = async (req, res) => {
         ).lean();
 
         try {
-            await AuditLog.create({
-                user: req.user?.email || 'Administrator',
-                role: 'admin',
+            await AdminActivityLog.create({
+                actorName: req.user?.name || 'Administrator',
+                actorEmail: req.user?.email || 'Administrator',
+                actorRole: 'admin',
+                module: 'Site Settings',
                 action: 'ADMIN_STATIC_OTP_UPDATED',
                 details: 'Admin updated the 5-digit static security OTP for the Unavailable screen.'
             });

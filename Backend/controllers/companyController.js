@@ -12,16 +12,18 @@ const Opportunity = require('../models/Opportunity');
 // @access  Private
 exports.getCompanies = async (req, res, next) => {
     try {
-        const companies = await CompanyProfile.find().populate('user', 'name email');
-        
-        const results = await Promise.all(companies.map(async (company) => {
-            const compObj = company.toObject();
-            const openRolesCount = await Opportunity.countDocuments({
-                company: company._id,
-                status: 'Open'
-            });
-            compObj.openRolesCount = openRolesCount;
-            return compObj;
+        const [companies, openCounts] = await Promise.all([
+            CompanyProfile.find().populate('user', 'name email').lean(),
+            Opportunity.aggregate([
+                { $match: { status: 'Open' } },
+                { $group: { _id: '$company', count: { $sum: 1 } } }
+            ])
+        ]);
+
+        const countMap = new Map(openCounts.map((c) => [String(c._id), c.count]));
+        const results = companies.map((comp) => ({
+            ...comp,
+            openRolesCount: countMap.get(String(comp._id)) || 0
         }));
 
         res.status(200).json({ success: true, count: results.length, data: results });

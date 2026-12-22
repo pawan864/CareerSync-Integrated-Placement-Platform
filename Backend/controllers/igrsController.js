@@ -166,7 +166,8 @@ exports.getAdminTickets = async (req, res, next) => {
         }
 
         if (search && search.trim() !== '') {
-            const regex = new RegExp(search.trim(), 'i');
+            const safeSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regex = new RegExp(safeSearch, 'i');
             const searchNum = parseInt(search.trim().replace(/^#|^igrs-?/i, ''), 10);
 
             const searchConditions = [
@@ -265,7 +266,7 @@ exports.forwardTicket = async (req, res, next) => {
                 sender: 'IGRS Grievance Cell',
                 senderRole: 'Administration',
                 priority: 'high',
-                recipientEmail: ticket.email ? ticket.email.toLowerCase().trim() : '',
+                recipientEmail: (ticket.userEmail || ticket.email || '').toLowerCase().trim(),
                 visibleTo: ['student'],
                 targetTab: 'support',
                 actionText: 'View Details',
@@ -331,7 +332,7 @@ exports.updateTicketStatus = async (req, res, next) => {
                 sender: 'IGRS Grievance Cell',
                 senderRole: 'Administration',
                 priority: status === 'Resolved' || status === 'Closed' ? 'high' : 'normal',
-                recipientEmail: ticket.email ? ticket.email.toLowerCase().trim() : '',
+                recipientEmail: (ticket.userEmail || ticket.email || '').toLowerCase().trim(),
                 visibleTo: ['student'],
                 targetTab: 'support',
                 actionText: 'View Details',

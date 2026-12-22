@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import {
     CheckCircle2, AlertTriangle, RefreshCw, Radio, ShieldCheck, Briefcase,
     Award, Clock, Play, Check, BookOpen, Calendar, BrainCircuit, Plus, UserCheck, Headphones
@@ -92,11 +93,7 @@ export const StudentEligibilityModule = () => {
     }, []);
 
     useEffect(() => { loadEligibility(); }, [loadEligibility]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadEligibility(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadEligibility]);
+    usePolling(() => loadEligibility(true), 5000, live, [loadEligibility]);
 
     const handleApply = async (driveId) => {
         setApplyingId(driveId);
@@ -247,11 +244,7 @@ export const StudentAssessmentsModule = () => {
     }, []);
 
     useEffect(() => { loadAssessments(); }, [loadAssessments]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadAssessments(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadAssessments]);
+    usePolling(() => loadAssessments(true), 5000, live, [loadAssessments]);
 
     const startQuiz = (quiz) => {
         setActiveQuiz(quiz);
@@ -440,11 +433,7 @@ export const StudentMockInterviewsModule = () => {
     }, []);
 
     useEffect(() => { loadMocks(); }, [loadMocks]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadMocks(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadMocks]);
+    usePolling(() => loadMocks(true), 5000, live, [loadMocks]);
 
     const handleRequestMock = async (e) => {
         e.preventDefault();
@@ -562,11 +551,7 @@ export const StudentAttendanceTrainingModule = () => {
     }, []);
 
     useEffect(() => { loadData(); }, [loadData]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadData(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadData]);
+    usePolling(() => loadData(true), 5000, live, [loadData]);
 
     const handleEnroll = async (bootcampId) => {
         try {
@@ -684,11 +669,7 @@ export const StudentSkillGapModule = () => {
     }, []);
 
     useEffect(() => { loadGap(); }, [loadGap]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadGap(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadGap]);
+    usePolling(() => loadGap(true), 5000, live, [loadGap]);
 
     const handleAddSkill = async (skillName) => {
         if (!String(skillName || '').trim()) return;

@@ -14,14 +14,22 @@ const CompanyProfile = require('../models/CompanyProfile');
 // @access  Private (Faculty, TPO, Admin)
 exports.getAnalytics = async (req, res, next) => {
     try {
-        // Basic Stats
-        const totalStudents = await StudentProfile.countDocuments();
-        const totalCompanies = await CompanyProfile.countDocuments();
-        const totalOpportunities = await Opportunity.countDocuments();
-        const totalApplications = await Application.countDocuments();
+        // Basic Stats + Aggregations in parallel
+        const [totalStudents, totalCompanies, totalOpportunities, totalApplications, statusAgg, skillAgg] = await Promise.all([
+            StudentProfile.countDocuments(),
+            CompanyProfile.countDocuments(),
+            Opportunity.countDocuments(),
+            Application.countDocuments(),
+            Application.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+            Opportunity.aggregate([
+                { $unwind: '$requiredSkills' },
+                { $match: { 'requiredSkills.name': { $type: 'string', $ne: '' } } },
+                { $group: { _id: { $toLower: '$requiredSkills.name' }, count: { $sum: 1 } } },
+                { $sort: { count: -1 } },
+                { $limit: 5 }
+            ])
+        ]);
 
-        // Application Status Breakdown
-        const applications = await Application.find();
         const appStatus = {
             Applied: 0,
             Shortlisted: 0,
@@ -29,27 +37,13 @@ exports.getAnalytics = async (req, res, next) => {
             Selected: 0,
             'Not Selected': 0
         };
-        applications.forEach(app => {
-            if(appStatus[app.status] !== undefined) {
-                appStatus[app.status]++;
+        statusAgg.forEach((row) => {
+            if (row?._id && appStatus[row._id] !== undefined) {
+                appStatus[row._id] = row.count;
             }
         });
 
-        // Skill Demands (Top Required Skills from Opportunities)
-        const opportunities = await Opportunity.find();
-        const skillDemandCount = {};
-        opportunities.forEach(opp => {
-            opp.requiredSkills.forEach(skill => {
-                const name = skill.name.toLowerCase();
-                skillDemandCount[name] = (skillDemandCount[name] || 0) + 1;
-            });
-        });
-        
-        // Sort top skills
-        const topRequiredSkills = Object.entries(skillDemandCount)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 5)
-            .map(item => ({ name: item[0], count: item[1] }));
+        const topRequiredSkills = skillAgg.map((item) => ({ name: item._id, count: item.count }));
 
         res.status(200).json({
             success: true,

@@ -8,31 +8,10 @@
  * - Unified typography and interactive states
  */
 import React, { useState, useContext, useEffect, useRef } from 'react';
-
-// Preload the heavy background image so it doesn't flash on initial render
-const preloadImage = new Image();
-preloadImage.src = "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=60&w=1280&auto=format&fit=crop";
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Turnstile } from '@marsidev/react-turnstile';
 import { AuthContext } from '../context/AuthContext';
 import { useGoogleLogin } from '@react-oauth/google';
-
-// Preload slider images for instant rendering
-const preloadUrls = [
-    "https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=60&w=600&h=800&auto=format&fit=crop", 
-    "https://images.unsplash.com/photo-1573164574572-cb89e39749b4?q=60&w=600&h=800&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1556761175-4b46a572b786?q=60&w=600&h=800&auto=format&fit=crop", 
-    "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=60&w=600&h=800&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?q=60&w=400&auto=format&fit=crop", 
-    "https://images.unsplash.com/photo-1523240795612-9a054b0db644?q=60&w=400&auto=format&fit=crop", 
-    "https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?q=60&w=400&auto=format&fit=crop", 
-    "https://images.unsplash.com/photo-1543269865-cbf427effbad?q=60&w=400&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1577896851231-70ef18881754?q=60&w=400&auto=format&fit=crop", 
-    "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?q=60&w=400&auto=format&fit=crop", 
-    "https://images.unsplash.com/photo-1544717305-2782549b5136?q=60&w=400&auto=format&fit=crop", 
-    "https://images.unsplash.com/photo-1552664730-d307ca884978?q=60&w=400&auto=format&fit=crop"
-];
-preloadUrls.forEach(url => { const img = new Image(); img.src = url; });
 import api from '../services/api';
 import { 
     ArrowLeft, Loader2, Home, MessageSquare, Send, CheckCircle2, ArrowRight, Mail, Eye, EyeOff, X, 
@@ -47,8 +26,8 @@ const Login = () => {
     const [globalTheme] = useState(localStorage.getItem('globalTheme') || 'blue');
 
     const themeStyles = {
-        blue: { bg: "from-white via-blue-200 to-blue-600", logoBg: "from-green-500/20 to-blue-600/20", logoBorder: "border-blue-200", logoText: "text-blue-800", cardBg: "bg-white", accentText: "text-blue-900", linkText: "text-blue-800", primaryBtn: "bg-blue-600 hover:bg-blue-700", iconColor: "text-blue-600", iconBg: "${themeStyles[globalTheme].iconBg}", labelColor: "text-blue-900", ringColor: "focus-within:ring-blue-600 focus:ring-blue-600" },
-        indigo: { bg: "from-white via-indigo-200 to-indigo-600", logoBg: "from-purple-500/20 to-indigo-600/20", logoBorder: "border-indigo-200", logoText: "text-indigo-800", cardBg: "bg-white", accentText: "text-blue-900", linkText: "text-blue-800", primaryBtn: "bg-blue-600 hover:bg-blue-700", iconColor: "text-blue-600", iconBg: "${themeStyles[globalTheme].iconBg}", labelColor: "text-blue-900", ringColor: "focus-within:ring-blue-600 focus:ring-blue-600" },
+        blue: { bg: "from-white via-blue-200 to-blue-600", logoBg: "from-green-500/20 to-blue-600/20", logoBorder: "border-blue-200", logoText: "text-blue-800", cardBg: "bg-white", accentText: "text-blue-900", linkText: "text-blue-800", primaryBtn: "bg-blue-600 hover:bg-blue-700", iconColor: "text-blue-600", iconBg: "bg-blue-50", labelColor: "text-blue-900", ringColor: "focus-within:ring-blue-600 focus:ring-blue-600" },
+        indigo: { bg: "from-white via-indigo-200 to-indigo-600", logoBg: "from-purple-500/20 to-indigo-600/20", logoBorder: "border-indigo-200", logoText: "text-indigo-800", cardBg: "bg-white", accentText: "text-blue-900", linkText: "text-blue-800", primaryBtn: "bg-blue-600 hover:bg-blue-700", iconColor: "text-blue-600", iconBg: "bg-indigo-50", labelColor: "text-blue-900", ringColor: "focus-within:ring-blue-600 focus:ring-blue-600" },
         orange: { bg: "from-white via-orange-100 to-orange-200", logoBg: "from-amber-500/20 to-orange-600/20", logoBorder: "border-orange-200", logoText: "text-amber-900", cardBg: "bg-[#fdfbf5]", accentText: "text-amber-900", linkText: "text-amber-900", primaryBtn: "bg-amber-800 hover:bg-amber-900", iconColor: "text-amber-800", iconBg: "bg-orange-50", labelColor: "text-amber-900", ringColor: "focus-within:ring-orange-600 focus:ring-orange-600" }
     };
 
@@ -350,20 +329,19 @@ const Login = () => {
 
 
     useEffect(() => {
-        let timer;
-        if (otpSent && timeLeft > 0) {
-            timer = setInterval(() => {
-                setTimeLeft(prev => {
-                    if (prev <= 1) {
-                        resetTurnstile();
-                        return 0;
-                    }
-                    return prev - 1;
-                });
-            }, 1000);
-        }
+        if (!otpSent) return undefined;
+        const timer = setInterval(() => {
+            setTimeLeft(prev => {
+                if (prev <= 1) {
+                    clearInterval(timer);
+                    resetTurnstile();
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
         return () => clearInterval(timer);
-    }, [otpSent, timeLeft]);
+    }, [otpSent]);
 
     const slides = [
         "https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=60&w=600&h=800&auto=format&fit=crop", 
@@ -520,9 +498,6 @@ const Login = () => {
             } else {
                 const otpString = otp.join('');
                 setIsVerifying(true);
-                
-                // Artificially delay for 4 seconds FIRST, regardless of success or failure
-                await new Promise(resolve => setTimeout(resolve, 4000));
                 
                 const res = await api.post('/auth/verify-otp', { userId, otp: otpString });
                 
@@ -787,7 +762,7 @@ const Login = () => {
                                             <div className={`w-12 h-12 ${themeStyles[globalTheme].iconBg} rounded-full flex items-center justify-center mb-3 ${themeStyles[globalTheme].iconColor}`}>
                                                 <GraduationCap className="w-6 h-6" />
                                             </div>
-                                            <h2 className="text-gray-900 md:text-gray-900 md:text-white text-xl font-bold mb-1">Student Login</h2>
+                                            <h2 className="text-gray-900 md:text-white text-xl font-bold mb-1">Student Login</h2>
                                             <p className="text-gray-500 md:text-gray-400 text-xs">Enter your account details</p>
                                         </div>
 
@@ -1027,7 +1002,7 @@ const Login = () => {
                                                 </div>
                                             )}
                                         {successMsg && (
-                                            <div className={`\${themeStyles[globalTheme].iconBg} border border-blue-200 text-blue-600 px-3 py-1.5 rounded-md text-[11px] text-center font-medium mt-2`}>
+                                            <div className={`${themeStyles[globalTheme].iconBg} border border-blue-200 text-blue-600 px-3 py-1.5 rounded-md text-[11px] text-center font-medium mt-2`}>
                                                 {successMsg}
                                             </div>
                                         )}
@@ -1305,7 +1280,7 @@ const Login = () => {
                                             </div>
                                         )}
                                         {successMsg && (
-                                            <div className={`\${themeStyles[globalTheme].iconBg} border border-blue-200 text-blue-600 px-3 py-1.5 rounded-md text-[11px] text-center font-medium mt-2`}>
+                                            <div className={`${themeStyles[globalTheme].iconBg} border border-blue-200 text-blue-600 px-3 py-1.5 rounded-md text-[11px] text-center font-medium mt-2`}>
                                                 {successMsg}
                                             </div>
                                         )}
@@ -1464,8 +1439,8 @@ const Login = () => {
                                             </button>
                                         </div>
 
-                                        <Link to="/register" state={{ role: "recruiter" }} className="mt-4 bg-[#f0f4f8] hover:${themeStyles[globalTheme].iconBg} hover:shadow-md hover:-translate-y-0.5 hover:border-blue-300 transition-all duration-300 rounded-xl p-3 flex items-center border border-blue-100 block group">
-                                            <div className={`w-8 h-8 rounded-full ${themeStyles[globalTheme].iconBg} flex flex-shrink-0 items-center justify-center ${themeStyles[globalTheme].iconColor} group-hover:${themeStyles[globalTheme].primaryBtn} group-hover:text-white transition-colors mr-3`}>
+                                        <Link to="/register" state={{ role: "recruiter" }} className="mt-4 bg-[#f0f4f8] hover:bg-blue-50 hover:shadow-md hover:-translate-y-0.5 hover:border-blue-300 transition-all duration-300 rounded-xl p-3 flex items-center border border-blue-100 block group">
+                                            <div className={`w-8 h-8 rounded-full ${themeStyles[globalTheme].iconBg} flex flex-shrink-0 items-center justify-center ${themeStyles[globalTheme].iconColor} group-hover:bg-blue-600 group-hover:text-white transition-colors mr-3`}>
                                                 <UserPlus className="w-4 h-4" />
                                             </div>
                                             <div>
@@ -1563,7 +1538,7 @@ const Login = () => {
                                             </div>
                                         )}
                                         {successMsg && (
-                                            <div className={`\${themeStyles[globalTheme].iconBg} border border-blue-200 text-blue-600 px-3 py-1.5 rounded-md text-[11px] text-center font-medium mt-2`}>
+                                            <div className={`${themeStyles[globalTheme].iconBg} border border-blue-200 text-blue-600 px-3 py-1.5 rounded-md text-[11px] text-center font-medium mt-2`}>
                                                 {successMsg}
                                             </div>
                                         )}

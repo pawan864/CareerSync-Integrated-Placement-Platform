@@ -69,4 +69,6 @@ const FlashOfferSchema = new mongoose.Schema({
     }
 });
 
+FlashOfferSchema.index({ isActive: 1, targetAudience: 1, priority: -1, createdAt: -1 });
+
 module.exports = mongoose.model('FlashOffer', FlashOfferSchema);

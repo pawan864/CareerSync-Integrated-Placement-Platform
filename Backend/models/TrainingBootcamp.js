@@ -59,4 +59,7 @@ const TrainingBootcampSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+TrainingBootcampSchema.index({ createdAt: -1 });
+TrainingBootcampSchema.index({ institutionCode: 1, startDate: 1 });
+
 module.exports = mongoose.model('TrainingBootcamp', TrainingBootcampSchema);

@@ -93,14 +93,19 @@ const defaultSeedNotices = [
     }
 ];
 
+let notificationsSeeded = false;
+
 // @desc    Get all notifications (Public for active, admin query for all)
 // @route   GET /api/notifications
 // @access  Public / Admin
 exports.getNotifications = async (req, res) => {
     try {
-        const count = await Notification.countDocuments();
-        if (count === 0) {
-            await Notification.insertMany(defaultSeedNotices);
+        if (!notificationsSeeded) {
+            const existing = await Notification.exists({});
+            if (!existing) {
+                await Notification.insertMany(defaultSeedNotices);
+            }
+            notificationsSeeded = true;
         }
 
         const filter = req.query.all === 'true' ? {} : { isActive: true };
@@ -222,11 +227,13 @@ exports.getNotifications = async (req, res) => {
 
         const notifications = await Notification.find(filter)
             .populate('createdBy', 'name email tpoId studentId facultyId corporateEmail role')
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .limit(req.query.all === 'true' ? 200 : 100)
+            .lean();
 
         // Ensure visibleTo array is populated with defaults for older records and attach sender info
         const sanitized = notifications.map(doc => {
-            const obj = doc.toObject();
+            const obj = { ...doc };
             if (!obj.visibleTo || !Array.isArray(obj.visibleTo) || obj.visibleTo.length === 0) {
                 obj.visibleTo = [...VALID_AUDIENCES];
             }

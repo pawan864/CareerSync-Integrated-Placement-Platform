@@ -643,7 +643,7 @@ exports.getStudentInterviewSchedule = async (req, res) => {
                 .lean(),
             TpoMockInterview.find().sort({ scheduledDate: 1 }).lean(),
             TpoTaskEvent.find({ itemType: { $in: ['Drive', 'Pre-Placement Talk', 'Assessment'] } }).sort({ eventDate: 1 }).lean(),
-            Event.find().sort({ date: 1 }).limit(30).lean()
+            Event.find().select('title type format eventDate location college institutionCode').sort({ eventDate: 1, createdAt: -1 }).limit(30).lean()
         ]);
 
         const driveSlots = myApps
@@ -686,17 +686,20 @@ exports.getStudentInterviewSchedule = async (req, res) => {
                 panel: t.assignedTo || 'TPO Cell',
                 status: t.status
             })),
-            ...allEvents.filter((e) => matchesStudentCampus(e, userDoc, profile)).map((e) => ({
-                _id: `ev_${e._id}`,
-                kind: e.type || 'Campus Event',
-                title: e.title,
-                round: e.mode || 'Event',
-                date: e.date ? new Date(e.date).toISOString().slice(0, 10) : 'TBA',
-                time: e.time || '',
-                venue: e.venue || 'Campus',
-                panel: 'Placement Cell',
-                status: 'Scheduled'
-            }))
+            ...allEvents.filter((e) => matchesStudentCampus(e, userDoc, profile)).map((e) => {
+                const rawDate = e.eventDate || e.date;
+                return {
+                    _id: `ev_${e._id}`,
+                    kind: e.type || 'Campus Event',
+                    title: e.title,
+                    round: e.format || e.mode || 'Event',
+                    date: rawDate ? String(rawDate).slice(0, 10) : 'TBA',
+                    time: e.time || '',
+                    venue: e.location || e.venue || 'Campus',
+                    panel: 'Placement Cell',
+                    status: 'Scheduled'
+                };
+            })
         ];
 
         res.status(200).json({

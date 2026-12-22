@@ -1,6 +1,7 @@
-import React, { useState, useContext, useEffect, useRef } from 'react';
+import React, { useState, useContext, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 
 import { 
     GraduationCap, LogOut, User, BookOpen, Briefcase, FileText, BrainCircuit, MessageSquare, Calendar, Home, ChevronRight,
@@ -124,12 +125,12 @@ const StudentDashboard = () => {
         return false;
     };
 
-    const fetchNotifications = async () => {
+    const fetchNotifications = useCallback(async (signal) => {
         try {
             const params = new URLSearchParams({ audience: 'student' });
             if (user?.email) params.set('email', user.email);
             if (user?.college) params.set('college', user.college);
-            const res = await api.get(`/notifications?${params.toString()}`);
+            const res = await api.get(`/notifications?${params.toString()}`, { signal });
             if (res.data?.success && Array.isArray(res.data.data)) {
                 setNotifications(res.data.data);
                 if (studentReaderKey) {
@@ -150,15 +151,13 @@ const StudentDashboard = () => {
                 }
             }
         } catch (err) {
-            console.error('Failed to fetch student notifications:', err);
+            if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
+                console.error('Failed to fetch student notifications:', err);
+            }
         }
-    };
+    }, [user?.email, user?.college, studentReaderKey, studentReadStorageKey]);
 
-    useEffect(() => {
-        fetchNotifications();
-        const interval = setInterval(fetchNotifications, 4000);
-        return () => clearInterval(interval);
-    }, [user?.email, user?.college, studentReaderKey]);
+    usePolling(fetchNotifications, 4000, true, [user?.email, user?.college, studentReaderKey]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {

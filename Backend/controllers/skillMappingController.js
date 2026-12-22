@@ -40,7 +40,8 @@ exports.getSkillGap = async (req, res, next) => {
         let upgradeNeededSkills = []; // Have the skill but lower level than required
 
         requiredSkills.forEach(reqSkill => {
-            const studentSkill = studentSkills.find(s => s.name.toLowerCase() === reqSkill.name.toLowerCase());
+            const targetName = String(reqSkill?.name || '').toLowerCase();
+            const studentSkill = targetName ? studentSkills.find(s => String(s?.name || '').toLowerCase() === targetName) : null;
 
             if (!studentSkill) {
                 missingSkills.push(reqSkill);

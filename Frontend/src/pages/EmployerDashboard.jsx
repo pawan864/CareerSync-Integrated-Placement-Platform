@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useContext, useRef } from 'react';
+import React, { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../context/AuthContext';
 import api from '../services/api';
+import usePolling from '../hooks/usePolling';
 import {
     Users, Briefcase, CheckCircle2, TrendingUp, BarChart3, ShieldAlert,
     RefreshCw, Building2, Calendar, Award, AlertTriangle, XCircle,
@@ -217,11 +218,11 @@ const EmployerDashboard = () => {
         return false;
     };
 
-    const fetchRecruiterNotifs = async () => {
+    const fetchRecruiterNotifs = useCallback(async (signal) => {
         try {
             const params = new URLSearchParams({ audience: 'recruiter' });
             if (user?.email) params.set('email', user.email);
-            const res = await api.get(`/notifications?${params.toString()}`);
+            const res = await api.get(`/notifications?${params.toString()}`, { signal });
             if (res.data?.success && Array.isArray(res.data.data)) {
                 setRecruiterNotifs(res.data.data);
                 if (recruiterReaderKey) {
@@ -242,19 +243,13 @@ const EmployerDashboard = () => {
                 }
             }
         } catch (err) {
-            console.error('Failed to fetch recruiter notifications:', err);
-        }
-    };
-
-    useEffect(() => {
-        fetchRecruiterNotifs();
-        const interval = setInterval(() => {
-            if (typeof document === 'undefined' || !document.hidden) {
-                fetchRecruiterNotifs();
+            if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
+                console.error('Failed to fetch recruiter notifications:', err);
             }
-        }, 5000);
-        return () => clearInterval(interval);
-    }, [user?.email, recruiterReaderKey]);
+        }
+    }, [user?.email, recruiterReaderKey, recruiterReadStorageKey]);
+
+    usePolling(fetchRecruiterNotifs, 5000, true, [user?.email, recruiterReaderKey]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -486,16 +481,28 @@ const EmployerDashboard = () => {
         } catch (e) {}
     };
 
+    const coreRecruiterTabs = ['overview', 'profile', 'skills', 'opportunities', 'talent', 'collaboration', 'notices'];
+    const isCoreRecruiterTab = coreRecruiterTabs.includes(activeTab);
+
     useEffect(() => {
         loadAllRecruiterData();
         fetchMaintenance();
-        const interval = setInterval(() => {
-            if (typeof document === 'undefined' || !document.hidden) {
-                loadAllRecruiterData();
+    }, []);
+
+    useEffect(() => {
+        if (!isCoreRecruiterTab) return undefined;
+        let inFlight = false;
+        const interval = setInterval(async () => {
+            if (inFlight || (typeof document !== 'undefined' && document.hidden)) return;
+            inFlight = true;
+            try {
+                await loadAllRecruiterData(true);
+            } finally {
+                inFlight = false;
             }
         }, 10000);
         return () => clearInterval(interval);
-    }, []);
+    }, [isCoreRecruiterTab]);
 
     // Action Handlers
     const handleCreateOpportunity = async (e) => {
@@ -726,10 +733,10 @@ const EmployerDashboard = () => {
     });
 
     const filteredTalent = talentPool.filter(c => {
-        if (talentBranchFilter !== 'all' && !c.department.toLowerCase().includes(talentBranchFilter.toLowerCase())) return false;
+        if (talentBranchFilter !== 'all' && !String(c.department || '').toLowerCase().includes(talentBranchFilter.toLowerCase())) return false;
         if (talentMinCgpa && c.cgpa < parseFloat(talentMinCgpa)) return false;
         if (talentSkillFilter !== 'all') {
-            const hasSkill = c.skills?.some(s => s.name.toLowerCase().includes(talentSkillFilter.toLowerCase()));
+            const hasSkill = c.skills?.some(s => String(s?.name || '').toLowerCase().includes(talentSkillFilter.toLowerCase()));
             if (!hasSkill) return false;
         }
         return true;
@@ -1757,7 +1764,7 @@ const EmployerDashboard = () => {
                                             <div className="space-y-1.5">
                                                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Verified Skills</span>
                                                 <div className="flex flex-wrap gap-1">
-                                                    {cand.skills.map((sk, sIdx) => (
+                                                    {(Array.isArray(cand.skills) ? cand.skills : []).map((sk, sIdx) => (
                                                         <span key={sIdx} className="text-[10px] bg-gray-100 text-gray-700 px-2 py-0.5 rounded font-semibold">
                                                             {sk.name} ({sk.level})
                                                         </span>

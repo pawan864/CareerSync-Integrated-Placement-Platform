@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import {
     Shield, Key, Users, CheckCircle2, AlertTriangle, RefreshCw, Plus, Save,
     Building2, MapPin, Mail, Phone, Edit3, Trash2, Power, Activity, Search,
@@ -104,11 +105,7 @@ export const RolePermissionModule = () => {
         loadRoles();
     }, [loadRoles]);
 
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadRoles(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadRoles]);
+    usePolling(() => loadRoles(true), 5000, live, [loadRoles]);
 
     const currentRole = roles.find((r) => r.role === selectedRole) || roles[0];
 
@@ -400,11 +397,7 @@ export const DepartmentInstitutionModule = () => {
         loadInstitutions();
     }, [loadInstitutions]);
 
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadInstitutions(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadInstitutions]);
+    usePolling(() => loadInstitutions(true), 5000, live, [loadInstitutions]);
 
     const handleCreateInstitution = async (e) => {
         e.preventDefault();
@@ -744,11 +737,7 @@ export const UserActivityModule = () => {
         loadActivity();
     }, [loadActivity]);
 
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadActivity(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadActivity]);
+    usePolling(() => loadActivity(true), 5000, live, [loadActivity]);
 
     const handleToggleUser = async (u) => {
         try {
@@ -937,11 +926,7 @@ export const WorkflowApprovalModule = () => {
         loadWorkflows();
     }, [loadWorkflows]);
 
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadWorkflows(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadWorkflows]);
+    usePolling(() => loadWorkflows(true), 5000, live, [loadWorkflows]);
 
     const handleDecision = async (item, decision) => {
         try {

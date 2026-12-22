@@ -74,4 +74,9 @@ const ApplicationSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+ApplicationSchema.index({ student: 1, opportunity: 1 });
+ApplicationSchema.index({ opportunity: 1, status: 1 });
+ApplicationSchema.index({ student: 1, createdAt: -1 });
+ApplicationSchema.index({ status: 1, updatedAt: -1 });
+
 module.exports = mongoose.model('Application', ApplicationSchema);

@@ -43,5 +43,6 @@ const AdminActivityLogSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 AdminActivityLogSchema.index({ createdAt: -1 });
+AdminActivityLogSchema.index({ module: 1, createdAt: -1 });
 
 module.exports = mongoose.model('AdminActivityLog', AdminActivityLogSchema);

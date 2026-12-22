@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useRef } from 'react';
+import React, { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import usePolling from '../hooks/usePolling';
 import {
     FacultyAttendanceModule,
     FacultyLessonPlanningModule,
@@ -103,12 +104,12 @@ const FacultyDashboard = () => {
         return false;
     };
 
-    const fetchFacultyNotifs = async () => {
+    const fetchFacultyNotifs = useCallback(async (signal) => {
         try {
             const params = new URLSearchParams({ audience: 'faculty' });
             if (user?.email) params.set('email', user.email);
             if (user?._id || user?.id) params.set('includeSentBy', String(user._id || user.id));
-            const res = await api.get(`/notifications?${params.toString()}`);
+            const res = await api.get(`/notifications?${params.toString()}`, { signal });
             if (res.data?.success && Array.isArray(res.data.data)) {
                 setFacultyNotifs(res.data.data);
                 if (facultyReaderKey) {
@@ -129,19 +130,13 @@ const FacultyDashboard = () => {
                 }
             }
         } catch (err) {
-            console.error('Failed to fetch faculty notifications:', err);
-        }
-    };
-
-    useEffect(() => {
-        fetchFacultyNotifs();
-        const interval = setInterval(() => {
-            if (typeof document === 'undefined' || !document.hidden) {
-                fetchFacultyNotifs();
+            if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
+                console.error('Failed to fetch faculty notifications:', err);
             }
-        }, 5000);
-        return () => clearInterval(interval);
-    }, [user?.email, user?._id, user?.id, facultyReaderKey]);
+        }
+    }, [user?.email, user?._id, user?.id, facultyReaderKey, facultyReadStorageKey]);
+
+    usePolling(fetchFacultyNotifs, 5000, true, [user?.email, user?._id, user?.id, facultyReaderKey]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {

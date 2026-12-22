@@ -1195,7 +1195,7 @@ exports.getStudentDirectory = async (req, res, next) => {
         const appsByStudentProfile = {};
         applications.forEach(a => {
             if (a.student) {
-                const pid = a.student.toString();
+                const pid = a.student?._id?.toString() || a.student.toString();
                 if (!appsByStudentProfile[pid]) appsByStudentProfile[pid] = [];
                 appsByStudentProfile[pid].push(a);
             }
@@ -2509,9 +2509,19 @@ exports.bulkMarkInterviewAttendance = async (req, res, next) => {
         }
         if (driveUpdates.length > 0) {
             const tenant = await resolveTpoTenant(req);
+            // Group updates per driveId so multiple updates to the same Event run sequentially without save races
+            const updatesByDrive = new Map();
             driveUpdates.forEach(({ driveId, studentId }) => {
-                tasks.push(upsertDriveRegistrationFields(driveId, studentId, { attendance }, tenant));
+                if (!updatesByDrive.has(driveId)) updatesByDrive.set(driveId, []);
+                updatesByDrive.get(driveId).push(studentId);
             });
+            for (const [driveId, studentIds] of updatesByDrive.entries()) {
+                tasks.push((async () => {
+                    for (const studentId of studentIds) {
+                        await upsertDriveRegistrationFields(driveId, studentId, { attendance }, tenant);
+                    }
+                })());
+            }
         }
 
         await Promise.all(tasks);

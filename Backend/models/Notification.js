@@ -119,4 +119,12 @@ const NotificationSchema = new mongoose.Schema({
     }
 });
 
+NotificationSchema.index({ isActive: 1, createdAt: -1 });
+NotificationSchema.index({ visibleTo: 1, isActive: 1, createdAt: -1 });
+NotificationSchema.index({ createdBy: 1, createdAt: -1 });
+NotificationSchema.index({ recipientEmail: 1 });
+NotificationSchema.index({ recipientEmails: 1 });
+NotificationSchema.index({ targetStudentEmails: 1 });
+NotificationSchema.index({ institutionCode: 1 });
+
 module.exports = mongoose.model('Notification', NotificationSchema);

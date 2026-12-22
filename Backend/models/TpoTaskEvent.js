@@ -60,4 +60,7 @@ const TpoTaskEventSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+TpoTaskEventSchema.index({ createdAt: -1 });
+TpoTaskEventSchema.index({ institutionCode: 1, eventDate: 1 });
+
 module.exports = mongoose.model('TpoTaskEvent', TpoTaskEventSchema);

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import {
     CheckCircle2, AlertTriangle, RefreshCw, Search, Plus, Trash2, Radio,
     Download, BarChart3, Star, MessageSquare, Briefcase, Calendar, Clock, CheckSquare
@@ -85,11 +86,7 @@ export const TpoPlacementStatsModule = () => {
     }, []);
 
     useEffect(() => { loadStats(); }, [loadStats]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadStats(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadStats]);
+    usePolling(() => loadStats(true), 5000, live, [loadStats]);
 
     const exportCsv = () => {
         if (!stats?.branchBreakdown) return;
@@ -269,11 +266,7 @@ export const TpoFeedbackSurveyModule = () => {
     }, []);
 
     useEffect(() => { loadSurveys(); }, [loadSurveys]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadSurveys(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadSurveys]);
+    usePolling(() => loadSurveys(true), 5000, live, [loadSurveys]);
 
     const handleCreate = async (e) => {
         e.preventDefault();
@@ -485,11 +478,7 @@ export const TpoPpoConversionModule = () => {
     }, []);
 
     useEffect(() => { loadPpo(); }, [loadPpo]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadPpo(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadPpo]);
+    usePolling(() => loadPpo(true), 5000, live, [loadPpo]);
 
     const handleSaveConversion = async (row, overrideStatus) => {
         const draft = draftMap[row._id] || {};
@@ -646,11 +635,7 @@ export const TpoTaskCalendarModule = () => {
     }, []);
 
     useEffect(() => { loadCalendar(); }, [loadCalendar]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadCalendar(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadCalendar]);
+    usePolling(() => loadCalendar(true), 5000, live, [loadCalendar]);
 
     const handleCreate = async (e) => {
         e.preventDefault();

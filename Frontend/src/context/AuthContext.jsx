@@ -160,33 +160,45 @@ export const AuthProvider = ({ children }) => {
         return () => window.removeEventListener('pageshow', handlePageShow);
     }, [logout]);
 
+    const userRoleRef = useRef(user?.role);
+    userRoleRef.current = user?.role;
+    const isAuthenticated = Boolean(user);
+
+    // Sync state immediately if API interceptor detects an expired 401 session
+    useEffect(() => {
+        const handleExpired = () => {
+            isLoggedOutRef.current = true;
+            setUser(null);
+        };
+        window.addEventListener('careersync_session_expired', handleExpired);
+        return () => window.removeEventListener('careersync_session_expired', handleExpired);
+    }, []);
+
     // Inactivity Timer (2 minutes)
     useEffect(() => {
+        if (!isAuthenticated) return undefined;
+
         let timeoutId;
         let throttleTimeout;
 
-        const handleTimeout = () => {
-            if (user) {
-                const userRole = user?.role;
-                logout();
-                const portalMap = {
-                    admin: 'Admin',
-                    student: 'Student',
-                    tpo: 'TPO',
-                    recruiter: 'Recruiter',
-                    industry: 'Recruiter',
-                    faculty: 'Faculty'
-                };
-                const targetPortal = portalMap[userRole?.toLowerCase()] || 'Student';
-                window.location.href = `/login?portal=${targetPortal}`;
-            }
+        const handleTimeout = async () => {
+            const userRole = userRoleRef.current;
+            await logout();
+            const portalMap = {
+                admin: 'Admin',
+                student: 'Student',
+                tpo: 'TPO',
+                recruiter: 'Recruiter',
+                industry: 'Recruiter',
+                faculty: 'Faculty'
+            };
+            const targetPortal = portalMap[userRole?.toLowerCase()] || 'Student';
+            window.location.href = `/login?portal=${targetPortal}`;
         };
 
         const resetTimer = () => {
             clearTimeout(timeoutId);
-            if (user) {
-                timeoutId = setTimeout(handleTimeout, 2 * 60 * 1000); // 2 minutes
-            }
+            timeoutId = setTimeout(handleTimeout, 2 * 60 * 1000); // 2 minutes
         };
 
         const throttledResetTimer = () => {
@@ -198,18 +210,17 @@ export const AuthProvider = ({ children }) => {
             }
         };
 
-        if (user) {
-            resetTimer();
-            const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart', 'click'];
-            events.forEach(e => window.addEventListener(e, throttledResetTimer));
+        resetTimer();
+        const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart', 'click'];
+        const listenerOpts = { passive: true };
+        events.forEach(e => window.addEventListener(e, throttledResetTimer, listenerOpts));
 
-            return () => {
-                clearTimeout(timeoutId);
-                clearTimeout(throttleTimeout);
-                events.forEach(e => window.removeEventListener(e, throttledResetTimer));
-            };
-        }
-    }, [user]);
+        return () => {
+            clearTimeout(timeoutId);
+            clearTimeout(throttleTimeout);
+            events.forEach(e => window.removeEventListener(e, throttledResetTimer, listenerOpts));
+        };
+    }, [isAuthenticated, logout]);
 
 
     const login = async (credentials) => {

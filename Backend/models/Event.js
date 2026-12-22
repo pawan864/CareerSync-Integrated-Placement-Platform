@@ -213,4 +213,9 @@ const EventSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+EventSchema.index({ createdAt: -1 });
+EventSchema.index({ eventDate: 1 });
+EventSchema.index({ institutionCode: 1, createdAt: -1 });
+EventSchema.index({ status: 1 });
+
 module.exports = mongoose.model('Event', EventSchema);

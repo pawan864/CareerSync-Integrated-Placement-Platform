@@ -919,7 +919,7 @@ exports.getCalendarItems = async (req, res) => {
 
         const [allTasks, allEvents, { opportunities }] = await Promise.all([
             TpoTaskEvent.find().sort({ eventDate: 1, createdAt: -1 }).lean(),
-            Event.find().sort({ date: 1 }).limit(50).lean(),
+            Event.find().select('title type format eventDate location college institutionCode').sort({ eventDate: 1, createdAt: -1 }).limit(50).lean(),
             getScopedCollegeEntities(req, tenant)
         ]);
 
@@ -941,17 +941,20 @@ exports.getCalendarItems = async (req, res) => {
 
         const campusEvents = allEvents
             .filter((ev) => belongsToTenant(ev, tenant))
-            .map((ev) => ({
-                _id: `ev_${ev._id}`,
-                readonly: true,
-                title: ev.title,
-                itemType: ev.type || 'Pre-Placement Talk',
-                eventDate: ev.date ? new Date(ev.date).toISOString().slice(0, 10) : '',
-                eventTime: ev.time || '11:00 AM',
-                venue: ev.venue || ev.mode || 'Auditorium',
-                priority: 'Medium',
-                status: 'Pending'
-            }));
+            .map((ev) => {
+                const rawDate = ev.eventDate || ev.date;
+                return {
+                    _id: `ev_${ev._id}`,
+                    readonly: true,
+                    title: ev.title,
+                    itemType: ev.type || 'Pre-Placement Talk',
+                    eventDate: rawDate ? String(rawDate).slice(0, 10) : '',
+                    eventTime: ev.time || '11:00 AM',
+                    venue: ev.location || ev.venue || ev.format || ev.mode || 'Auditorium',
+                    priority: 'Medium',
+                    status: 'Pending'
+                };
+            });
 
         res.status(200).json({
             success: true,

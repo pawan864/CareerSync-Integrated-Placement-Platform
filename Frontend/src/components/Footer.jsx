@@ -11,12 +11,16 @@ const Footer = () => {
                 <img
                     src="/footer-portal-bg-mobile.jpg"
                     alt=""
+                    loading="lazy"
+                    decoding="async"
                     className="block md:hidden w-full h-full object-cover object-bottom opacity-100 brightness-125 contrast-115"
                 />
                 {/* Tablet / Desktop Widescreen Background */}
                 <img
                     src="/footer-portal-bg.jpg?v=3"
                     alt=""
+                    loading="lazy"
+                    decoding="async"
                     className="hidden md:block w-full h-full object-cover object-bottom opacity-100 brightness-125 contrast-115"
                 />
             </div>

@@ -6,6 +6,7 @@
  * Handles database connections, middleware configuration, and route registration.
  */
 const express = require('express');
+const compression = require('compression');
 const dotenv = require('dotenv');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
@@ -22,6 +23,9 @@ dotenv.config();
 connectDB();
 
 const app = express();
+
+// Compress HTTP responses (gzip/deflate)
+app.use(compression());
 
 // Body parser
 app.use(express.json({ limit: '10mb' }));

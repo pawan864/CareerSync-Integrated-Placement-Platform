@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import {
     HardDrive, Download, RotateCcw, Trash2, Plus, Database, Server, Cpu, Activity,
     CheckCircle2, AlertTriangle, RefreshCw, Search, Upload, FileSpreadsheet, FileJson,
@@ -107,11 +108,7 @@ export const DataBackupRecoveryModule = () => {
         loadBackups();
     }, [loadBackups]);
 
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadBackups(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadBackups]);
+    usePolling(() => loadBackups(true), 5000, live, [loadBackups]);
 
     const toggleCollection = (key) => {
         setSelectedCols((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
@@ -426,11 +423,7 @@ export const MasterDataModule = () => {
         loadMasterData();
     }, [loadMasterData]);
 
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadMasterData(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadMasterData]);
+    usePolling(() => loadMasterData(true), 5000, live, [loadMasterData]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -653,11 +646,7 @@ export const SystemHealthModule = () => {
         sampleHealth();
     }, [sampleHealth]);
 
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => sampleHealth(true), 3000);
-        return () => clearInterval(id);
-    }, [live, sampleHealth]);
+    usePolling(() => sampleHealth(true), 3000, live, [sampleHealth]);
 
     const formatUptime = (sec = 0) => {
         const hrs = Math.floor(sec / 3600);
@@ -871,11 +860,7 @@ export const DataImportExportModule = () => {
         loadSummary();
     }, [loadSummary]);
 
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadSummary(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadSummary]);
+    usePolling(() => loadSummary(true), 5000, live, [loadSummary]);
 
     const handleExport = async (colKey, format) => {
         try {

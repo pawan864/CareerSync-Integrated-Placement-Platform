@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
+import usePolling from '../../hooks/usePolling';
 import {
     CheckCircle2, AlertTriangle, RefreshCw, Search, Plus, Trash2, Edit3,
     Radio, Filter, CheckSquare, FileText, Download, Award, Briefcase,
@@ -108,11 +109,7 @@ export const TpoEligibilityShortlistModule = () => {
     }, []);
 
     useEffect(() => { loadData(); }, [loadData]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadData(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadData]);
+    usePolling(() => loadData(true), 5000, live, [loadData]);
 
     const branches = Array.from(new Set(students.map((s) => s.branch).filter(Boolean)));
 
@@ -403,11 +400,7 @@ export const TpoResumeRepositoryModule = () => {
     }, []);
 
     useEffect(() => { loadResumes(); }, [loadResumes]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadResumes(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadResumes]);
+    usePolling(() => loadResumes(true), 5000, live, [loadResumes]);
 
     const filtered = resumes.filter((r) => {
         if (branchFilter !== 'ALL' && r.branch !== branchFilter) return false;
@@ -733,11 +726,7 @@ export const TpoMockInterviewModule = () => {
     }, []);
 
     useEffect(() => { loadMocks(); }, [loadMocks]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadMocks(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadMocks]);
+    usePolling(() => loadMocks(true), 5000, live, [loadMocks]);
 
     const handleCreate = async (e) => {
         e.preventDefault();
@@ -939,11 +928,7 @@ export const TpoCompanyCrmModule = () => {
     }, []);
 
     useEffect(() => { loadCrm(); }, [loadCrm]);
-    useEffect(() => {
-        if (!live) return;
-        const id = setInterval(() => loadCrm(true), 5000);
-        return () => clearInterval(id);
-    }, [live, loadCrm]);
+    usePolling(() => loadCrm(true), 5000, live, [loadCrm]);
 
     const handleCreate = async (e) => {
         e.preventDefault();

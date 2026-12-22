@@ -84,4 +84,7 @@ const ModerationReportSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
+ModerationReportSchema.index({ status: 1, createdAt: -1 });
+ModerationReportSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model('ModerationReport', ModerationReportSchema);

@@ -552,8 +552,13 @@ exports.getRecruitmentCalendar = async (req, res) => {
 
 exports.getCommunications = async (req, res) => {
     try {
+        const userId = req.user?._id;
         const messages = await Notification.find({
-            $or: [{ senderEmail: req.user?.email }, { audience: { $in: ['recruiter', 'all'] } }]
+            isActive: true,
+            $or: [
+                ...(userId ? [{ createdBy: userId }] : []),
+                { visibleTo: { $in: ['recruiter', 'all'] } }
+            ]
         }).sort({ createdAt: -1 }).limit(40).lean();
         res.status(200).json({ success: true, data: messages, serverTime: new Date().toISOString() });
     } catch {
@@ -563,17 +568,22 @@ exports.getCommunications = async (req, res) => {
 
 exports.sendCommunication = async (req, res) => {
     try {
-        const { title, description, audience = 'tpo', priority = 'medium' } = req.body || {};
+        const { title, description, audience = 'tpo', priority = 'normal' } = req.body || {};
         if (!title || !description) return res.status(400).json({ success: false, error: 'Subject and message body are required.' });
+        const rawPri = String(priority || 'normal').toLowerCase();
+        const normalizedPriority = rawPri === 'medium' ? 'normal' : (['high', 'normal', 'low'].includes(rawPri) ? rawPri : 'normal');
+        const visibleTo = audience === 'all' ? ['tpo', 'student', 'faculty', 'recruiter'] : [String(audience).toLowerCase()];
         const created = await Notification.create({
             title: String(title).trim(),
             description: String(description).trim(),
-            audience,
-            priority,
-            category: 'drive',
+            visibleTo,
+            priority: normalizedPriority,
+            category: 'drives',
             regardingLabel: 'Recruiter Communication',
-            senderName: req.user?.name || req.user?.companyName || 'Corporate Recruiter',
-            senderEmail: req.user?.email || ''
+            targetAudienceLabel: String(audience).toUpperCase(),
+            sender: req.user?.name || req.user?.companyName || 'Corporate Recruiter',
+            senderRole: 'Recruiter Dispatch',
+            createdBy: req.user?._id
         });
         await logRecruiterAudit(req, 'Communication Center', 'SENT_MESSAGE', audience, title);
         res.status(201).json({ success: true, message: 'Message dispatched successfully.', data: created });

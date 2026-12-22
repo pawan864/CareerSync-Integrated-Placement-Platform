@@ -20,10 +20,10 @@ exports.getActiveFlashOffers = async (req, res) => {
 
         // Determine user identifier to exclude offers where user already took action
         let userIdentifier = userId;
-        if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+        if (req.headers.authorization && req.headers.authorization.startsWith('Bearer') && process.env.JWT_SECRET) {
             try {
                 const token = req.headers.authorization.split(' ')[1];
-                const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+                const decoded = jwt.verify(token, process.env.JWT_SECRET);
                 if (decoded?.id) userIdentifier = decoded.id.toString();
             } catch (_) {}
         }
@@ -34,7 +34,12 @@ exports.getActiveFlashOffers = async (req, res) => {
 
         const offers = await FlashOffer.find(filter)
             .sort({ priority: -1, createdAt: -1 })
-            .limit(5);
+            .limit(5)
+            .lean();
+
+        if (!userIdentifier) {
+            res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+        }
 
         res.status(200).json({
             success: true,
@@ -230,10 +235,10 @@ exports.markActionTaken = async (req, res) => {
         }
 
         let userIdentifier = req.user?._id?.toString() || req.user?.email || userId;
-        if (!userIdentifier && req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+        if (!userIdentifier && req.headers.authorization && req.headers.authorization.startsWith('Bearer') && process.env.JWT_SECRET) {
             try {
                 const token = req.headers.authorization.split(' ')[1];
-                const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+                const decoded = jwt.verify(token, process.env.JWT_SECRET);
                 if (decoded?.id) userIdentifier = decoded.id.toString();
             } catch (_) {}
         }
