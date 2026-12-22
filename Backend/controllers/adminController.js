@@ -1681,6 +1681,9 @@ exports.updateStudentVisibilityPolicy = async (req, res) => {
 
 const DEFAULT_CLOSURE_SUBTITLE = 'This website is currently closed by the administrator. Please try again later.';
 const DEFAULT_CLOSED_PORTALS = { student: false, faculty: false, tpo: false, recruiter: false };
+const SITE_STATUS_CACHE_TTL_MS = 30000;
+let cachedSiteStatus = null;
+let cachedSiteStatusAt = 0;
 
 const normalizeClosedPortals = (raw = {}) => ({
     student: Boolean(raw?.student),
@@ -1689,9 +1692,22 @@ const normalizeClosedPortals = (raw = {}) => ({
     recruiter: Boolean(raw?.recruiter)
 });
 
+const formatSiteStatusPayload = (settings) => ({
+    isSiteClosed: Boolean(settings?.isSiteClosed),
+    closedPortals: normalizeClosedPortals(settings?.closedPortals),
+    closureSubtitle: settings?.closureSubtitle !== undefined ? settings.closureSubtitle : DEFAULT_CLOSURE_SUBTITLE,
+    closureReason: settings?.closureReason || '',
+    updatedBy: settings?.updatedBy || '',
+    updatedAt: settings?.updatedAt || null
+});
+
 // GET /api/admin/site-status - Public check whether the entire website or specific portals are closed by Admin
 exports.getSiteStatus = async (req, res) => {
     try {
+        if (cachedSiteStatus && (Date.now() - cachedSiteStatusAt) < SITE_STATUS_CACHE_TTL_MS) {
+            return res.status(200).json({ success: true, data: cachedSiteStatus });
+        }
+
         let settings = await SiteSettings.findOne({ key: 'global' }).lean();
         if (!settings) {
             settings = {
@@ -1704,16 +1720,13 @@ exports.getSiteStatus = async (req, res) => {
                 updatedAt: null
             };
         }
+
+        cachedSiteStatus = formatSiteStatusPayload(settings);
+        cachedSiteStatusAt = Date.now();
+
         res.status(200).json({
             success: true,
-            data: {
-                isSiteClosed: Boolean(settings.isSiteClosed),
-                closedPortals: normalizeClosedPortals(settings.closedPortals),
-                closureSubtitle: settings.closureSubtitle !== undefined ? settings.closureSubtitle : DEFAULT_CLOSURE_SUBTITLE,
-                closureReason: settings.closureReason || '',
-                updatedBy: settings.updatedBy || '',
-                updatedAt: settings.updatedAt || null
-            }
+            data: cachedSiteStatus
         });
     } catch (error) {
         console.error('Error fetching site status:', error);
@@ -1754,7 +1767,11 @@ exports.updateSiteStatus = async (req, res) => {
 
         await settings.save();
 
-        const normalizedPortals = normalizeClosedPortals(settings.closedPortals);
+        const formattedPayload = formatSiteStatusPayload(settings);
+        cachedSiteStatus = formattedPayload;
+        cachedSiteStatusAt = Date.now();
+
+        const normalizedPortals = formattedPayload.closedPortals;
         const closedPortalNames = Object.entries(normalizedPortals)
             .filter(([, isClosed]) => isClosed)
             .map(([name]) => name.toUpperCase());
@@ -1777,14 +1794,7 @@ exports.updateSiteStatus = async (req, res) => {
                 : closedPortalNames.length > 0
                 ? `Website updated (${closedPortalNames.join(', ')} closed).`
                 : 'Website and all portals are now live and accessible.',
-            data: {
-                isSiteClosed: Boolean(settings.isSiteClosed),
-                closedPortals: normalizedPortals,
-                closureSubtitle: settings.closureSubtitle !== undefined ? settings.closureSubtitle : DEFAULT_CLOSURE_SUBTITLE,
-                closureReason: settings.closureReason || '',
-                updatedBy: settings.updatedBy,
-                updatedAt: settings.updatedAt
-            }
+            data: formattedPayload
         });
     } catch (error) {
         console.error('Error updating site status:', error);

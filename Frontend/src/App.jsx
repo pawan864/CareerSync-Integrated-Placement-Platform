@@ -4,28 +4,13 @@
  * @module Frontend/App
  * @description Main application routing and context provider wrapper.
  */
-import React, { useContext, useEffect, useRef, useState, useCallback } from 'react';
+import React, { Suspense, lazy, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, useNavigationType, useNavigate } from 'react-router-dom';
 import api from './services/api';
 import { Lock, Eye, EyeOff, AlertTriangle, AlertCircle, ArrowLeft } from 'lucide-react';
 import Navbar from './components/Navbar';
 import NotificationTicker from './components/NotificationTicker';
 import Home from './pages/Home';
-import Login from './pages/Login';
-import AdminLogin from './pages/AdminLogin';
-import AdminDashboard from './pages/admin/AdminDashboard';
-import Register from './pages/Register';
-import Support from './pages/Support';
-import Profile from './pages/Profile';
-import SkillGap from './pages/SkillGap';
-import JobBoard from './pages/JobBoard';
-import EmployerDashboard from './pages/EmployerDashboard';
-import FacultyDashboard from './pages/FacultyDashboard';
-import StudentDashboard from './pages/student/StudentDashboard';
-
-import InstitutionDashboard from './pages/InstitutionDashboard';
-import ForgotPassword from './pages/ForgotPassword';
-import GithubCallback from './pages/GithubCallback';
 import {
   AuthProvider,
   AuthContext,
@@ -34,6 +19,28 @@ import {
 } from './context/AuthContext';
 import Footer from './components/Footer';
 import FlashOfferBanner from './components/FlashOfferBanner';
+
+// Lazy-load secondary routes and heavy role dashboards so initial visits load only Home + shell
+const Login = lazy(() => import('./pages/Login'));
+const AdminLogin = lazy(() => import('./pages/AdminLogin'));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const Register = lazy(() => import('./pages/Register'));
+const Support = lazy(() => import('./pages/Support'));
+const Profile = lazy(() => import('./pages/Profile'));
+const SkillGap = lazy(() => import('./pages/SkillGap'));
+const JobBoard = lazy(() => import('./pages/JobBoard'));
+const EmployerDashboard = lazy(() => import('./pages/EmployerDashboard'));
+const FacultyDashboard = lazy(() => import('./pages/FacultyDashboard'));
+const StudentDashboard = lazy(() => import('./pages/student/StudentDashboard'));
+const InstitutionDashboard = lazy(() => import('./pages/InstitutionDashboard'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const GithubCallback = lazy(() => import('./pages/GithubCallback'));
+
+const RouteFallback = () => (
+  <div className="flex-grow flex items-center justify-center min-h-[50vh]">
+    <div className="w-7 h-7 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+  </div>
+);
 
 const SITE_STATUS_CACHE_KEY = 'careersync_site_status_cache';
 const DEFAULT_CLOSURE_SUBTITLE = 'This website is currently closed by the administrator. Please try again later.';
@@ -92,7 +99,6 @@ const AppContent = () => {
   const prevPathnameRef = useRef(location.pathname);
   const lastAccessibleUrlRef = useRef('/');
   const [siteStatus, setSiteStatus] = useState(() => readCachedSiteStatus() || { isSiteClosed: false, closedPortals: { ...DEFAULT_CLOSED_PORTALS }, closureSubtitle: DEFAULT_CLOSURE_SUBTITLE, closureReason: '' });
-  const [siteStatusReady, setSiteStatusReady] = useState(() => Boolean(readCachedSiteStatus()));
   const [showAdminContactLogin, setShowAdminContactLogin] = useState(false);
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
@@ -280,7 +286,7 @@ const AppContent = () => {
 
   const fetchSiteStatus = useCallback(async () => {
     try {
-      const res = await api.get('/admin/site-status');
+      const res = await api.get('/admin/site-status', { timeout: 8000 });
       if (res.data?.success && res.data?.data) {
         const nextStatus = {
           isSiteClosed: Boolean(res.data.data.isSiteClosed),
@@ -292,9 +298,7 @@ const AppContent = () => {
         writeCachedSiteStatus(nextStatus);
       }
     } catch {
-      // Fail open if network check fails momentarily
-    } finally {
-      setSiteStatusReady(true);
+      // Fail open so first-time visitors never stall on cold backend / network check
     }
   }, []);
 
@@ -310,7 +314,6 @@ const AppContent = () => {
         };
         setSiteStatus(nextStatus);
         writeCachedSiteStatus(nextStatus);
-        setSiteStatusReady(true);
       } else {
         fetchSiteStatus();
       }
@@ -329,7 +332,7 @@ const AppContent = () => {
       if (typeof document === 'undefined' || !document.hidden) {
         fetchSiteStatus();
       }
-    }, 5000);
+    }, 10000);
 
     return () => {
       window.removeEventListener('careersync_site_status_updated', handleSiteUpdate);
@@ -337,7 +340,7 @@ const AppContent = () => {
       window.removeEventListener('focus', handleFocus);
       clearInterval(interval);
     };
-  }, [fetchSiteStatus, location.pathname]);
+  }, [fetchSiteStatus]);
 
   useEffect(() => {
     const currentPath = location.pathname;
@@ -388,18 +391,16 @@ const AppContent = () => {
   const isPortalBlocked = Boolean(matchedPortalKey && siteStatus.closedPortals?.[matchedPortalKey]);
 
   useEffect(() => {
-    if (siteStatusReady && !siteStatus.isSiteClosed && !isPortalBlocked && !isAdminRoute) {
+    if (!siteStatus.isSiteClosed && !isPortalBlocked && !isAdminRoute) {
       lastAccessibleUrlRef.current = `${location.pathname}${location.search || ''}` || '/';
     }
-  }, [siteStatusReady, siteStatus.isSiteClosed, isPortalBlocked, isAdminRoute, location.pathname, location.search]);
+  }, [siteStatus.isSiteClosed, isPortalBlocked, isAdminRoute, location.pathname, location.search]);
 
-  if (!siteStatusReady && !isAdminRoute) {
-    return (
-      <div className="min-h-[100dvh] w-full bg-slate-950 flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (matchedPortalKey) {
+      fetchSiteStatus();
+    }
+  }, [matchedPortalKey, fetchSiteStatus]);
 
   if ((siteStatus.isSiteClosed || isPortalBlocked) && !isAdminRoute) {
     const trimmedReason = String(siteStatus.closureReason || '').trim();
@@ -580,31 +581,33 @@ const AppContent = () => {
       {showNav && <NotificationTicker />}
       <FlashOfferBanner />
       <main className="flex-grow flex flex-col">
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/careersync" element={<Home />} />
-          <Route path="/home" element={<Home />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/github/callback" element={<GithubCallback />} />
-          <Route path="/admin-login" element={<AdminLogin />} />
-          <Route path="/admin-dashboard" element={<AdminDashboard />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/support" element={<Support defaultType="helpdesk" />} />
-          <Route path="/contact" element={<Support defaultType="helpdesk" />} />
-          <Route path="/partnerships" element={<Support defaultType="partnerships" />} />
-          <Route path="/sales" element={<Support defaultType="sales" />} />
-          <Route path="/faq" element={<Support defaultType="faq" />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="/skill-gap" element={<SkillGap />} />
-          <Route path="/jobs" element={<JobBoard />} />
-          <Route path="/employer" element={<EmployerDashboard />} />
-          <Route path="/recruiter-dashboard" element={<EmployerDashboard />} />
-          <Route path="/faculty-dashboard" element={<FacultyDashboard />} />
-          <Route path="/student-dashboard" element={<StudentDashboard />} />
-          <Route path="/tpo-dashboard" element={<InstitutionDashboard />} />
-          <Route path="/institution" element={<InstitutionDashboard />} />
-        </Routes>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/careersync" element={<Home />} />
+            <Route path="/home" element={<Home />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/github/callback" element={<GithubCallback />} />
+            <Route path="/admin-login" element={<AdminLogin />} />
+            <Route path="/admin-dashboard" element={<AdminDashboard />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/support" element={<Support defaultType="helpdesk" />} />
+            <Route path="/contact" element={<Support defaultType="helpdesk" />} />
+            <Route path="/partnerships" element={<Support defaultType="partnerships" />} />
+            <Route path="/sales" element={<Support defaultType="sales" />} />
+            <Route path="/faq" element={<Support defaultType="faq" />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/skill-gap" element={<SkillGap />} />
+            <Route path="/jobs" element={<JobBoard />} />
+            <Route path="/employer" element={<EmployerDashboard />} />
+            <Route path="/recruiter-dashboard" element={<EmployerDashboard />} />
+            <Route path="/faculty-dashboard" element={<FacultyDashboard />} />
+            <Route path="/student-dashboard" element={<StudentDashboard />} />
+            <Route path="/tpo-dashboard" element={<InstitutionDashboard />} />
+            <Route path="/institution" element={<InstitutionDashboard />} />
+          </Routes>
+        </Suspense>
       </main>
       {showNav && <Footer />}
     </div>
