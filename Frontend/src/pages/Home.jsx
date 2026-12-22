@@ -16,7 +16,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, Cookie, X, ChevronDown, Search } from 'lucide-react';
+import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, ArrowUpRight, Cookie, X, ChevronDown, Search } from 'lucide-react';
 import { roleWorkflows } from '../data/roleWorkflows';
 
 
@@ -440,125 +440,47 @@ const Home = () => {
             <motion.div initial={{ opacity: 0, y: 75 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "30px" }} transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }} id="tour-features" className="bg-gray-50 py-16">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     
-                    {/* Timeline Line */}
-                    <div className="hidden md:flex justify-between items-center relative mb-12 px-10">
-                        <div className={`absolute left-0 right-0 h-1 transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].bgDark : 'bg-blue-900'} top-1/2 transform -translate-y-1/2 z-0`}></div>
-                        
-                        <div className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg">01</div>
-                        <div className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg">02</div>
-                        <div className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg">03</div>
-                        <div className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg">04</div>
-                    </div>
+                    {[
+                        [
+                            { num: '01', title: 'AI-Driven Skill Mapping', desc: 'Students can analyze their resumes instantly to identify skill gaps and receive personalized learning paths to become industry-ready.', Icon: FileText },
+                            { num: '02', title: 'TPOal Verification', desc: 'TPOs can securely verify student profiles and academic records, creating a trusted and highly credible talent pool for recruiters.', Icon: CheckCircle },
+                            { num: '03', title: 'Smart Job Matching', desc: 'Recruiters use our advanced NLP algorithms to automatically match their job requirements with the most qualified campus talent.', Icon: BarChart },
+                            { num: '04', title: 'Placement Analytics', desc: 'Comprehensive real-time dashboards allow TPOs to track hiring pipelines, placement rates, and ongoing recruitment drives.', Icon: UserPlus }
+                        ],
+                        [
+                            { num: '05', title: 'Resume Building', desc: 'Automatically generate ATS-friendly professional resumes based on your verified skills, projects, and academic records.', Icon: FileText },
+                            { num: '06', title: 'Mock Interviews', desc: 'Practice your technical and behavioral skills with our AI interviewer to gain confidence before real industry interviews.', Icon: Users },
+                            { num: '07', title: 'One-Click Apply', desc: 'Apply to top-tier verified internships and full-time positions with a single click, directly from your personalized dashboard.', Icon: Briefcase },
+                            { num: '08', title: 'Alumni Mentorship', desc: 'Connect with successfully placed alumni from your TPO for 1-on-1 career guidance and industry referrals.', Icon: BookOpen }
+                        ]
+                    ].map((row, rowIdx) => (
+                        <React.Fragment key={rowIdx}>
+                            {/* Timeline Line */}
+                            <div className={`hidden md:flex justify-between items-center relative mb-12 px-10 ${rowIdx > 0 ? 'mt-16' : ''}`}>
+                                <div className={`absolute left-0 right-0 h-1 transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].bgDark : 'bg-blue-900'} top-1/2 transform -translate-y-1/2 z-0`}></div>
+                                {row.map((item) => (
+                                    <div key={item.num} className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg">
+                                        {item.num}
+                                    </div>
+                                ))}
+                            </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                        {/* Card 1 */}
-                        <div tabIndex="0" className="feature-card group relative p-8 focus:outline-none rounded-[2rem] bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer">
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-8 -mt-8 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-                            <div className="relative z-10 w-14 h-14 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-100 flex items-center justify-center mb-6 transition-all duration-500 group-hover:scale-110 group-focus:scale-110 group-hover:rotate-3 group-focus:rotate-3 group-hover:from-blue-50 group-focus:from-blue-50 group-hover:to-indigo-50 group-focus:to-indigo-50 group-hover:border-blue-100 group-focus:border-blue-100 group-hover:shadow-[0_0_20px_rgba(59,130,246,0.15)] group-focus:shadow-[0_0_20px_rgba(59,130,246,0.15)] text-gray-600 group-hover:text-blue-600 group-focus:text-blue-600">
-                                <FileText className="h-6 w-6" />
+                            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                                {row.map(({ num, title, desc, Icon }) => (
+                                    <div key={num} tabIndex="0" className="feature-card group relative p-8 focus:outline-none rounded-[2rem] bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer">
+                                        <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-8 -mt-8 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
+                                        <div className="relative z-10 w-14 h-14 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-100 flex items-center justify-center mb-6 transition-all duration-500 group-hover:scale-110 group-focus:scale-110 group-hover:rotate-3 group-focus:rotate-3 group-hover:from-blue-50 group-focus:from-blue-50 group-hover:to-indigo-50 group-focus:to-indigo-50 group-hover:border-blue-100 group-focus:border-blue-100 group-hover:shadow-[0_0_20px_rgba(59,130,246,0.15)] group-focus:shadow-[0_0_20px_rgba(59,130,246,0.15)] text-gray-600 group-hover:text-blue-600 group-focus:text-blue-600">
+                                            <Icon className="h-6 w-6" />
+                                        </div>
+                                        <h3 className="text-sm font-bold tracking-widest text-black mb-4">{title}</h3>
+                                        <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide">
+                                            {desc}
+                                        </p>
+                                    </div>
+                                ))}
                             </div>
-                            <h3 className="text-sm font-bold tracking-widest text-black mb-4">AI-Driven Skill Mapping</h3>
-                            <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide">
-                                Students can analyze their resumes instantly to identify skill gaps and receive personalized learning paths to become industry-ready.
-                            </p>
-                        </div>
-                        
-                        {/* Card 2 */}
-                        <div tabIndex="0" className="feature-card group relative p-8 focus:outline-none rounded-[2rem] bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer">
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-8 -mt-8 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-                            <div className="relative z-10 w-14 h-14 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-100 flex items-center justify-center mb-6 transition-all duration-500 group-hover:scale-110 group-focus:scale-110 group-hover:rotate-3 group-focus:rotate-3 group-hover:from-blue-50 group-focus:from-blue-50 group-hover:to-indigo-50 group-focus:to-indigo-50 group-hover:border-blue-100 group-focus:border-blue-100 group-hover:shadow-[0_0_20px_rgba(59,130,246,0.15)] group-focus:shadow-[0_0_20px_rgba(59,130,246,0.15)] text-gray-600 group-hover:text-blue-600 group-focus:text-blue-600">
-                                <CheckCircle className="h-6 w-6" />
-                            </div>
-                            <h3 className="text-sm font-bold tracking-widest text-black mb-4">TPOal Verification</h3>
-                            <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide">
-                                TPOs can securely verify student profiles and academic records, creating a trusted and highly credible talent pool for recruiters.
-                            </p>
-                        </div>
-
-                        {/* Card 3 */}
-                        <div tabIndex="0" className="feature-card group relative p-8 focus:outline-none rounded-[2rem] bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer">
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-8 -mt-8 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-                            <div className="relative z-10 w-14 h-14 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-100 flex items-center justify-center mb-6 transition-all duration-500 group-hover:scale-110 group-focus:scale-110 group-hover:rotate-3 group-focus:rotate-3 group-hover:from-blue-50 group-focus:from-blue-50 group-hover:to-indigo-50 group-focus:to-indigo-50 group-hover:border-blue-100 group-focus:border-blue-100 group-hover:shadow-[0_0_20px_rgba(59,130,246,0.15)] group-focus:shadow-[0_0_20px_rgba(59,130,246,0.15)] text-gray-600 group-hover:text-blue-600 group-focus:text-blue-600">
-                                <BarChart className="h-6 w-6" />
-                            </div>
-                            <h3 className="text-sm font-bold tracking-widest text-black mb-4">Smart Job Matching</h3>
-                            <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide">
-                                Recruiters use our advanced NLP algorithms to automatically match their job requirements with the most qualified campus talent.
-                            </p>
-                        </div>
-
-                        {/* Card 4 */}
-                        <div tabIndex="0" className="feature-card group relative p-8 focus:outline-none rounded-[2rem] bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer">
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-8 -mt-8 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-                            <div className="relative z-10 w-14 h-14 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-100 flex items-center justify-center mb-6 transition-all duration-500 group-hover:scale-110 group-focus:scale-110 group-hover:rotate-3 group-focus:rotate-3 group-hover:from-blue-50 group-focus:from-blue-50 group-hover:to-indigo-50 group-focus:to-indigo-50 group-hover:border-blue-100 group-focus:border-blue-100 group-hover:shadow-[0_0_20px_rgba(59,130,246,0.15)] group-focus:shadow-[0_0_20px_rgba(59,130,246,0.15)] text-gray-600 group-hover:text-blue-600 group-focus:text-blue-600">
-                                <UserPlus className="h-6 w-6" />
-                            </div>
-                            <h3 className="text-sm font-bold tracking-widest text-black mb-4">Placement Analytics</h3>
-                            <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide">
-                                Comprehensive real-time dashboards allow TPOs to track hiring pipelines, placement rates, and ongoing recruitment drives.
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* Second Timeline Line */}
-                    <div className="hidden md:flex justify-between items-center relative mb-12 mt-16 px-10">
-                        <div className={`absolute left-0 right-0 h-1 transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].bgDark : 'bg-blue-900'} top-1/2 transform -translate-y-1/2 z-0`}></div>
-                        
-                        <div className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg">05</div>
-                        <div className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg">06</div>
-                        <div className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg">07</div>
-                        <div className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg">08</div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                        {/* Card 5 */}
-                        <div tabIndex="0" className="feature-card group relative p-8 focus:outline-none rounded-[2rem] bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer">
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-8 -mt-8 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-                            <div className="relative z-10 w-14 h-14 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-100 flex items-center justify-center mb-6 transition-all duration-500 group-hover:scale-110 group-focus:scale-110 group-hover:rotate-3 group-focus:rotate-3 group-hover:from-blue-50 group-focus:from-blue-50 group-hover:to-indigo-50 group-focus:to-indigo-50 group-hover:border-blue-100 group-focus:border-blue-100 group-hover:shadow-[0_0_20px_rgba(59,130,246,0.15)] group-focus:shadow-[0_0_20px_rgba(59,130,246,0.15)] text-gray-600 group-hover:text-blue-600 group-focus:text-blue-600">
-                                <FileText className="h-6 w-6" />
-                            </div>
-                            <h3 className="text-sm font-bold tracking-widest text-black mb-4">Resume Building</h3>
-                            <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide">
-                                Automatically generate ATS-friendly professional resumes based on your verified skills, projects, and academic records.
-                            </p>
-                        </div>
-                        
-                        {/* Card 6 */}
-                        <div tabIndex="0" className="feature-card group relative p-8 focus:outline-none rounded-[2rem] bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer">
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-8 -mt-8 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-                            <div className="relative z-10 w-14 h-14 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-100 flex items-center justify-center mb-6 transition-all duration-500 group-hover:scale-110 group-focus:scale-110 group-hover:rotate-3 group-focus:rotate-3 group-hover:from-blue-50 group-focus:from-blue-50 group-hover:to-indigo-50 group-focus:to-indigo-50 group-hover:border-blue-100 group-focus:border-blue-100 group-hover:shadow-[0_0_20px_rgba(59,130,246,0.15)] group-focus:shadow-[0_0_20px_rgba(59,130,246,0.15)] text-gray-600 group-hover:text-blue-600 group-focus:text-blue-600">
-                                <Users className="h-6 w-6" />
-                            </div>
-                            <h3 className="text-sm font-bold tracking-widest text-black mb-4">Mock Interviews</h3>
-                            <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide">
-                                Practice your technical and behavioral skills with our AI interviewer to gain confidence before real industry interviews.
-                            </p>
-                        </div>
-
-                        {/* Card 7 */}
-                        <div tabIndex="0" className="feature-card group relative p-8 focus:outline-none rounded-[2rem] bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer">
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-8 -mt-8 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-                            <div className="relative z-10 w-14 h-14 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-100 flex items-center justify-center mb-6 transition-all duration-500 group-hover:scale-110 group-focus:scale-110 group-hover:rotate-3 group-focus:rotate-3 group-hover:from-blue-50 group-focus:from-blue-50 group-hover:to-indigo-50 group-focus:to-indigo-50 group-hover:border-blue-100 group-focus:border-blue-100 group-hover:shadow-[0_0_20px_rgba(59,130,246,0.15)] group-focus:shadow-[0_0_20px_rgba(59,130,246,0.15)] text-gray-600 group-hover:text-blue-600 group-focus:text-blue-600">
-                                <Briefcase className="h-6 w-6" />
-                            </div>
-                            <h3 className="text-sm font-bold tracking-widest text-black mb-4">One-Click Apply</h3>
-                            <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide">
-                                Apply to top-tier verified internships and full-time positions with a single click, directly from your personalized dashboard.
-                            </p>
-                        </div>
-
-                        {/* Card 8 */}
-                        <div tabIndex="0" className="feature-card group relative p-8 focus:outline-none rounded-[2rem] bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer">
-                                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-8 -mt-8 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-                            <div className="relative z-10 w-14 h-14 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-100 flex items-center justify-center mb-6 transition-all duration-500 group-hover:scale-110 group-focus:scale-110 group-hover:rotate-3 group-focus:rotate-3 group-hover:from-blue-50 group-focus:from-blue-50 group-hover:to-indigo-50 group-focus:to-indigo-50 group-hover:border-blue-100 group-focus:border-blue-100 group-hover:shadow-[0_0_20px_rgba(59,130,246,0.15)] group-focus:shadow-[0_0_20px_rgba(59,130,246,0.15)] text-gray-600 group-hover:text-blue-600 group-focus:text-blue-600">
-                                <BookOpen className="h-6 w-6" />
-                            </div>
-                            <h3 className="text-sm font-bold tracking-widest text-black mb-4">Alumni Mentorship</h3>
-                            <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide">
-                                Connect with successfully placed alumni from your TPO for 1-on-1 career guidance and industry referrals.
-                            </p>
-                        </div>
-                    </div>
+                        </React.Fragment>
+                    ))}
                 </div>
             </motion.div>
 
@@ -634,7 +556,77 @@ const Home = () => {
                 </div>
             </motion.div>
 
-            
+            {/* Vision to Placement Workflow Strip (Clean Light Editorial Section) */}
+            <motion.section
+                initial={{ opacity: 0, y: 50 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "30px" }}
+                transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                className="bg-white py-16 md:py-20 border-b border-gray-200"
+            >
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+                        {/* Left Editorial Callout */}
+                        <div className="lg:col-span-5 space-y-6">
+                            <div className="flex items-center gap-3">
+                                <span className={`h-px w-6 ${pageStyles[pageTheme].bgDark}`} />
+                                <p className={`text-[11px] font-bold tracking-[0.2em] uppercase transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].syncText : 'text-blue-700'}`}>
+                                    Have a career goal in mind?
+                                </p>
+                            </div>
+                            <h2 className="font-serif text-3xl sm:text-4xl lg:text-[42px] leading-[1.15] font-normal text-blue-950 tracking-tight">
+                                Let&apos;s bring your vision to life.
+                            </h2>
+                            <div className="pt-1">
+                                <Link
+                                    to="/support"
+                                    className={`inline-flex items-center gap-2.5 px-6 py-3 border text-xs sm:text-sm font-semibold transition-all duration-300 ${isPaused ? `${pageStyles[pageTheme].syncText} border-current hover:opacity-80` : 'text-blue-900 border-blue-900/30 hover:border-blue-700 hover:text-blue-700'}`}
+                                >
+                                    <span>Start a Conversation</span>
+                                    <ArrowUpRight className="w-4 h-4" />
+                                </Link>
+                            </div>
+                        </div>
+
+                        {/* Right 3-Step Horizontal Text Row */}
+                        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-8">
+                            {[
+                                {
+                                    num: '01',
+                                    title: 'Profile & Mapping',
+                                    desc: 'Share your academic record, projects, and let AI map your core career strengths.'
+                                },
+                                {
+                                    num: '02',
+                                    title: 'Drive & Shortlisting',
+                                    desc: 'Live eligibility matching, direct TPO circulars, and seamless recruiter interviews.'
+                                },
+                                {
+                                    num: '03',
+                                    title: 'Selection & Offer',
+                                    desc: 'Verified skill evaluations, digital offer acceptance, and onboarding tracking.'
+                                }
+                            ].map((step) => (
+                                <div key={step.num} className="space-y-3">
+                                    <div className="flex items-center gap-3">
+                                        <span className={`font-serif text-2xl leading-none font-normal transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].syncText : 'text-blue-700'}`}>
+                                            {step.num}
+                                        </span>
+                                        <span className="h-px flex-1 bg-blue-200" />
+                                    </div>
+                                    <h3 className="text-sm font-bold text-slate-900 tracking-wide">
+                                        {step.title}
+                                    </h3>
+                                    <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">
+                                        {step.desc}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </motion.section>
+
             {/* Success Stories / Testimonials */}
             <motion.div initial={{ opacity: 0, y: 75 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "30px" }} transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }} id="tour-testimonials" className="bg-gray-50 py-20 border-t border-gray-100">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
