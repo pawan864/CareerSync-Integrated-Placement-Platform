@@ -16,7 +16,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, ArrowUpRight, Cookie, X, ChevronDown, Search } from 'lucide-react';
+import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, ArrowUpRight, Cookie, X, ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { roleWorkflows } from '../data/roleWorkflows';
 
 
@@ -435,6 +435,148 @@ const Home = () => {
                 </div>
             </div>
 
+            {/* Integrated Platform Showcase (Below 500+ Top Companies & 50+ Universities) */}
+            <motion.section
+                initial={{ opacity: 0, y: 50 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "30px" }}
+                transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+                className="bg-white py-16 lg:py-24 border-b border-gray-200 overflow-x-clip"
+            >
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+                        {/* Left Editorial Story */}
+                        <div className="lg:col-span-6 space-y-6 pr-0 lg:pr-8">
+                            <p className="text-xs font-semibold tracking-wider text-amber-700">
+                                Building Smarter Careers Tomorrow
+                            </p>
+                            <h2 className="font-serif text-3xl sm:text-4xl lg:text-[42px] leading-[1.15] font-normal text-slate-900 tracking-tight">
+                                Amongst India&apos;s Leading Integrated Campus Placement Platforms
+                            </h2>
+                            <div className="space-y-4 text-sm text-slate-600 leading-relaxed max-w-xl">
+                                <p>
+                                    Engineered for students, Training &amp; Placement Officers (TPOs), faculty mentors, and enterprise recruiters, CareerSync unifies the complete campus hiring lifecycle — from verified academic records and AI skill mapping to live drives and final offer clearance.
+                                </p>
+                                <p>
+                                    Whether coordinating university-wide mega drives, multi-round technical assessments, smart candidate shortlisting, or onboarding workflows, teams collaborate with real-time eligibility controls, structured scorecards, and transparent placement analytics.
+                                </p>
+                            </div>
+                            <div className="pt-2">
+                                <Link
+                                    to="/register"
+                                    className="group relative overflow-hidden inline-flex items-center gap-3 px-6 py-3 border border-slate-300 hover:border-blue-900 text-xs font-bold tracking-[0.16em] uppercase text-slate-900 hover:text-white transition-all duration-300"
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className="absolute inset-0 -translate-x-full group-hover:translate-x-0 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-700"
+                                    />
+                                    <span className="relative z-10">Know More</span>
+                                    <ChevronRight className="relative z-10 w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                                </Link>
+                            </div>
+                        </div>
+
+                        {/* Right 3-Interlocking Circles Callout Diagram */}
+                        <div className="lg:col-span-6">
+                            {/* Desktop / Tablet Interlocking Venn Geometry */}
+                            <div className="hidden sm:block relative w-[520px] h-[390px] mx-auto scale-[0.88] md:scale-100 origin-center">
+                                {/* Top Circle: AI Skill Mapping (#c59b5f Gold Ring) */}
+                                <div className="absolute left-[176px] top-[20px] w-[168px] h-[168px] rounded-full border-[11px] border-[#c59b5f] overflow-hidden shadow-lg bg-white z-20 transition-transform duration-500 hover:scale-105">
+                                    <img
+                                        src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=70&w=600&auto=format&fit=crop"
+                                        alt="AI Skill Mapping Studio"
+                                        className="w-full h-full object-cover"
+                                    />
+                                </div>
+                                {/* Top Circle Right Callout */}
+                                <div className="absolute left-[337px] top-[98px] flex items-start z-30">
+                                    <div className="flex items-center mt-1 shrink-0">
+                                        <span className="w-3 h-3 rounded-full border-2 border-[#c59b5f] bg-white shadow-xs" />
+                                        <span className="w-9 h-[1.5px] bg-[#c59b5f]" />
+                                    </div>
+                                    <div className="ml-2.5 max-w-[145px]">
+                                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900">AI Skill Mapping</p>
+                                        <p className="text-[11px] text-slate-600 leading-snug mt-0.5">Interactive skill gap &amp; smart talent engine</p>
+                                    </div>
+                                </div>
+
+                                {/* Bottom-Left Circle: TPO & Drive Sync (#365395 Royal Blue Ring) */}
+                                <div className="absolute left-[112px] top-[164px] w-[168px] h-[168px] rounded-full border-[11px] border-[#365395] overflow-hidden shadow-lg bg-white z-10 transition-transform duration-500 hover:scale-105">
+                                    <img
+                                        src="https://images.unsplash.com/photo-1562774053-701939374585?q=70&w=600&auto=format&fit=crop"
+                                        alt="Campus Placement Drives"
+                                        className="w-full h-full object-cover"
+                                    />
+                                </div>
+                                {/* Bottom-Left Callout */}
+                                <div className="absolute left-[-12px] top-[292px] flex items-start z-30">
+                                    <div className="mr-2.5 text-right w-[132px]">
+                                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900">Drive Planning</p>
+                                        <p className="text-[11px] text-slate-600 leading-snug mt-0.5">Smart eligibility, rounds &amp; TPO verification</p>
+                                    </div>
+                                    <div className="flex items-center mt-1 shrink-0">
+                                        <span className="w-8 h-[1.5px] bg-[#365395]" />
+                                        <span className="w-3 h-3 rounded-full border-2 border-[#365395] bg-white shadow-xs" />
+                                    </div>
+                                </div>
+
+                                {/* Bottom-Right Circle: Hiring & Offers (#2c7b6f Teal Ring) */}
+                                <div className="absolute left-[244px] top-[164px] w-[168px] h-[168px] rounded-full border-[11px] border-[#2c7b6f] overflow-hidden shadow-lg bg-white z-30 transition-transform duration-500 hover:scale-105">
+                                    <img
+                                        src="https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=70&w=600&auto=format&fit=crop"
+                                        alt="Campus Offers and Onboarding"
+                                        className="w-full h-full object-cover"
+                                    />
+                                </div>
+                                {/* Bottom-Right Callout */}
+                                <div className="absolute left-[378px] top-[292px] flex items-start z-40">
+                                    <div className="flex items-center mt-1 shrink-0">
+                                        <span className="w-3 h-3 rounded-full border-2 border-[#2c7b6f] bg-white shadow-xs" />
+                                        <span className="w-8 h-[1.5px] bg-[#2c7b6f]" />
+                                    </div>
+                                    <div className="ml-2.5 max-w-[140px]">
+                                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900">Hiring &amp; Offers</p>
+                                        <p className="text-[11px] text-slate-600 leading-snug mt-0.5">Live interviews, offers &amp; onboarding QA</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Mobile Compact Stack */}
+                            <div className="sm:hidden grid grid-cols-1 gap-4">
+                                {[
+                                    {
+                                        title: 'AI Skill Mapping',
+                                        desc: 'Interactive skill gap & smart talent engine',
+                                        border: 'border-[#c59b5f]',
+                                        img: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=70&w=600&auto=format&fit=crop'
+                                    },
+                                    {
+                                        title: 'Drive Planning',
+                                        desc: 'Smart eligibility, rounds & TPO verification',
+                                        border: 'border-[#365395]',
+                                        img: 'https://images.unsplash.com/photo-1562774053-701939374585?q=70&w=600&auto=format&fit=crop'
+                                    },
+                                    {
+                                        title: 'Hiring & Offers',
+                                        desc: 'Live interviews, offers & onboarding QA',
+                                        border: 'border-[#2c7b6f]',
+                                        img: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=70&w=600&auto=format&fit=crop'
+                                    }
+                                ].map((item) => (
+                                    <div key={item.title} className="flex items-center gap-4 p-3 rounded-2xl border border-gray-200 bg-gray-50/70">
+                                        <img src={item.img} alt={item.title} className={`w-16 h-16 rounded-full object-cover border-[5px] ${item.border} shrink-0`} />
+                                        <div>
+                                            <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">{item.title}</p>
+                                            <p className="text-xs text-slate-600 mt-0.5">{item.desc}</p>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </motion.section>
+
             {/* Features Workflow Section */}
 
             <motion.div initial={{ opacity: 0, y: 75 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "30px" }} transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }} id="tour-features" className="bg-gray-50 py-16">
@@ -580,10 +722,18 @@ const Home = () => {
                             <div className="pt-1">
                                 <Link
                                     to="/support"
-                                    className={`inline-flex items-center gap-2.5 px-6 py-3 border text-xs sm:text-sm font-semibold transition-all duration-300 ${isPaused ? `${pageStyles[pageTheme].syncText} border-current hover:opacity-80` : 'text-blue-900 border-blue-900/30 hover:border-blue-700 hover:text-blue-700'}`}
+                                    className={`group relative overflow-hidden inline-flex items-center gap-2.5 px-6 py-3 border text-xs sm:text-sm font-semibold transition-all duration-500 hover:shadow-[0_10px_25px_-8px_rgba(30,58,138,0.45)] ${isPaused ? `${pageStyles[pageTheme].syncText} border-current hover:text-white` : 'text-blue-900 border-blue-900/35 hover:border-blue-800 hover:text-white'}`}
                                 >
-                                    <span>Start a Conversation</span>
-                                    <ArrowUpRight className="w-4 h-4" />
+                                    <span
+                                        aria-hidden="true"
+                                        className={`absolute inset-0 -translate-x-full group-hover:translate-x-0 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isPaused ? (pageTheme === 'orange' ? 'bg-gradient-to-r from-orange-800 to-amber-700' : pageTheme === 'indigo' ? 'bg-gradient-to-r from-indigo-900 to-indigo-700' : 'bg-gradient-to-r from-blue-900 to-blue-700') : 'bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-700'}`}
+                                    />
+                                    <span
+                                        aria-hidden="true"
+                                        className="absolute inset-0 -translate-x-[160%] group-hover:translate-x-[220%] transition-transform duration-700 ease-out bg-gradient-to-r from-transparent via-white/25 to-transparent -skew-x-12 pointer-events-none"
+                                    />
+                                    <span className="relative z-10">Start a Conversation</span>
+                                    <ArrowUpRight className="relative z-10 w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                                 </Link>
                             </div>
                         </div>
