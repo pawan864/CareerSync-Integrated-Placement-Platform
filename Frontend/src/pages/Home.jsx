@@ -13,12 +13,47 @@
  * - Dynamic rendering based on role/portal selection
  * - Unified typography and interactive states
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useInView } from 'framer-motion';
 import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, ArrowUpRight, Cookie, X, ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { roleWorkflows } from '../data/roleWorkflows';
 
+
+/**
+ * Smooth viewport-triggered count-up number display for statistics tiles.
+ */
+const AnimatedStatNumber = ({ end, suffix = '', duration = 1600 }) => {
+    const [count, setCount] = useState(0);
+    const ref = useRef(null);
+    const isInView = useInView(ref, { once: true, margin: '-20px' });
+
+    useEffect(() => {
+        if (!isInView) return;
+        let frameId;
+        let startTime = null;
+
+        const step = (timestamp) => {
+            if (!startTime) startTime = timestamp;
+            const elapsed = timestamp - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            setCount(Math.round(eased * end));
+            if (progress < 1) {
+                frameId = requestAnimationFrame(step);
+            }
+        };
+
+        frameId = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(frameId);
+    }, [isInView, end, duration]);
+
+    return (
+        <span ref={ref} className="tabular-nums">
+            {count}{suffix}
+        </span>
+    );
+};
 
 const heroSlides = [
     {
@@ -415,22 +450,26 @@ const Home = () => {
             <div className="bg-white py-12 border-b border-gray-100">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center divide-x divide-gray-100">
-                        <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "20px" }} transition={{ duration: 0.75, delay: 0.1, ease: [0.22, 1, 0.36, 1] }} className="px-4">
-                            <h4 className={`text-4xl font-extrabold transition-colors duration-500 mb-2 ${pageStyles[pageTheme].textDark}`}>500+</h4>
-                            <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Top Companies</p>
-                        </motion.div>
-                        <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "20px" }} transition={{ duration: 0.75, delay: 0.2, ease: [0.22, 1, 0.36, 1] }} className="px-4">
-                            <h4 className={`text-4xl font-extrabold transition-colors duration-500 mb-2 ${pageStyles[pageTheme].textDark}`}>50+</h4>
-                            <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Universities</p>
-                        </motion.div>
-                        <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "20px" }} transition={{ duration: 0.75, delay: 0.3, ease: [0.22, 1, 0.36, 1] }} className="px-4">
-                            <h4 className={`text-4xl font-extrabold transition-colors duration-500 mb-2 ${pageStyles[pageTheme].textDark}`}>25k+</h4>
-                            <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Students Placed</p>
-                        </motion.div>
-                        <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "20px" }} transition={{ duration: 0.75, delay: 0.4, ease: [0.22, 1, 0.36, 1] }} className="px-4">
-                            <h4 className={`text-4xl font-extrabold transition-colors duration-500 mb-2 ${pageStyles[pageTheme].textDark}`}>98%</h4>
-                            <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Success Rate</p>
-                        </motion.div>
+                        {[
+                            { end: 500, suffix: '+', label: 'Top Companies', delay: 0.1 },
+                            { end: 50, suffix: '+', label: 'Universities', delay: 0.2 },
+                            { end: 25, suffix: 'k+', label: 'Students Placed', delay: 0.3 },
+                            { end: 98, suffix: '%', label: 'Success Rate', delay: 0.4 }
+                        ].map((stat) => (
+                            <motion.div
+                                key={stat.label}
+                                initial={{ opacity: 0, y: 40 }}
+                                whileInView={{ opacity: 1, y: 0 }}
+                                viewport={{ once: true, margin: "20px" }}
+                                transition={{ duration: 0.75, delay: stat.delay, ease: [0.22, 1, 0.36, 1] }}
+                                className="px-4"
+                            >
+                                <h4 className={`text-3xl sm:text-4xl font-extrabold transition-colors duration-500 mb-2 ${pageStyles[pageTheme].textDark || 'text-slate-900'}`}>
+                                    <AnimatedStatNumber end={stat.end} suffix={stat.suffix} />
+                                </h4>
+                                <p className="text-xs sm:text-sm font-medium text-gray-500 uppercase tracking-wide">{stat.label}</p>
+                            </motion.div>
+                        ))}
                     </div>
                 </div>
             </div>
@@ -450,7 +489,7 @@ const Home = () => {
                             <p className="text-xs font-semibold tracking-wider text-amber-700">
                                 Building Smarter Careers Tomorrow
                             </p>
-                            <h2 className="font-serif text-3xl sm:text-4xl lg:text-[42px] leading-[1.15] font-normal text-slate-900 tracking-tight">
+                            <h2 className="font-serif text-2xl sm:text-3xl lg:text-[34px] leading-[1.2] font-normal text-slate-900 tracking-tight">
                                 Amongst India&apos;s Leading Integrated Campus Placement Platforms
                             </h2>
                             <div className="space-y-4 text-sm text-slate-600 leading-relaxed max-w-xl">
@@ -581,6 +620,14 @@ const Home = () => {
 
             <motion.div initial={{ opacity: 0, y: 75 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "30px" }} transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }} id="tour-features" className="bg-gray-50 py-16">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="text-center max-w-3xl mx-auto mb-12">
+                        <h2 className="text-sm font-bold tracking-widest text-black uppercase">
+                            End-to-End Placement Ecosystem
+                        </h2>
+                        <p className={`mt-3 text-sm font-normal italic leading-relaxed tracking-wide max-w-2xl mx-auto transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].syncText : 'text-blue-900'}`}>
+                            Eight specialized capabilities empowering students, universities, and recruiters from skill mapping to final offer.
+                        </p>
+                    </div>
                     
                     {[
                         [
@@ -708,75 +755,75 @@ const Home = () => {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "30px" }}
                 transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                className="bg-white py-16 md:py-20 border-b border-gray-200"
+                className="bg-white py-12 sm:py-16 md:py-20 border-b border-gray-200"
             >
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-                        {/* Left Editorial Callout */}
-                        <div className="lg:col-span-5 space-y-6">
-                            <div className="flex items-center gap-3">
-                                <span className={`h-px w-6 ${pageStyles[pageTheme].bgDark}`} />
-                                <p className={`text-[11px] font-bold tracking-[0.2em] uppercase transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].syncText : 'text-blue-700'}`}>
-                                    Have a career goal in mind?
+                    {/* Centered Editorial Callout Header */}
+                    <div className="max-w-3xl mx-auto text-center space-y-3.5 sm:space-y-4 mb-10 sm:mb-12">
+                        <div className="flex items-center justify-center gap-2 sm:gap-3">
+                            <span className={`h-px w-4 sm:w-6 shrink-0 ${pageStyles[pageTheme].bgDark}`} />
+                            <p className={`text-[10px] sm:text-[11px] font-bold tracking-[0.12em] sm:tracking-[0.2em] uppercase whitespace-nowrap transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].syncText : 'text-blue-700'}`}>
+                                Have a career goal in mind?
+                            </p>
+                            <span className={`h-px w-4 sm:w-6 shrink-0 ${pageStyles[pageTheme].bgDark}`} />
+                        </div>
+                        <h2 className="font-serif text-2xl sm:text-4xl lg:text-[42px] leading-[1.2] sm:leading-[1.15] font-normal text-blue-950 tracking-tight px-2 sm:px-0">
+                            Let&apos;s bring your vision to life.
+                        </h2>
+                        <div className="pt-1 sm:pt-2">
+                            <Link
+                                to="/support"
+                                className={`group relative overflow-hidden inline-flex items-center justify-center gap-2.5 px-6 py-3 border text-xs sm:text-sm font-semibold transition-all duration-500 active:scale-[0.98] hover:shadow-[0_10px_25px_-8px_rgba(30,58,138,0.45)] ${isPaused ? `${pageStyles[pageTheme].syncText} border-current hover:text-white` : 'text-blue-900 border-blue-900/35 hover:border-blue-800 hover:text-white'}`}
+                            >
+                                <span
+                                    aria-hidden="true"
+                                    className={`absolute inset-0 -translate-x-full group-hover:translate-x-0 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isPaused ? (pageTheme === 'orange' ? 'bg-gradient-to-r from-orange-800 to-amber-700' : pageTheme === 'indigo' ? 'bg-gradient-to-r from-indigo-900 to-indigo-700' : 'bg-gradient-to-r from-blue-900 to-blue-700') : 'bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-700'}`}
+                                />
+                                <span
+                                    aria-hidden="true"
+                                    className="absolute inset-0 -translate-x-[160%] group-hover:translate-x-[220%] transition-transform duration-700 ease-out bg-gradient-to-r from-transparent via-white/25 to-transparent -skew-x-12 pointer-events-none"
+                                />
+                                <span className="relative z-10">Start a Conversation</span>
+                                <ArrowUpRight className="relative z-10 w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                            </Link>
+                        </div>
+                    </div>
+
+                    {/* 3-Step Horizontal Text Row (Symmetrical centered stack on Android, 3-col on desktop) */}
+                    <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8">
+                        {[
+                            {
+                                num: '01',
+                                title: 'Profile & Mapping',
+                                desc: 'Share your academic record, projects, and let AI map your core career strengths.'
+                            },
+                            {
+                                num: '02',
+                                title: 'Drive & Shortlisting',
+                                desc: 'Live eligibility matching, direct TPO circulars, and seamless recruiter interviews.'
+                            },
+                            {
+                                num: '03',
+                                title: 'Selection & Offer',
+                                desc: 'Verified skill evaluations, digital offer acceptance, and onboarding tracking.'
+                            }
+                        ].map((step) => (
+                            <div key={step.num} className="space-y-2.5 sm:space-y-3 text-center sm:text-left pb-5 border-b border-gray-100 last:border-b-0 last:pb-0 sm:border-b-0 sm:pb-0">
+                                <div className="flex items-center justify-center sm:justify-start gap-3">
+                                    <span className="h-px w-8 bg-blue-200 sm:hidden" />
+                                    <span className={`font-serif text-xl sm:text-2xl leading-none font-normal transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].syncText : 'text-blue-700'}`}>
+                                        {step.num}
+                                    </span>
+                                    <span className="h-px w-8 sm:w-auto sm:flex-1 bg-blue-200" />
+                                </div>
+                                <h3 className="text-sm font-bold text-slate-900 tracking-wide">
+                                    {step.title}
+                                </h3>
+                                <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed max-w-xs mx-auto sm:max-w-none sm:mx-0">
+                                    {step.desc}
                                 </p>
                             </div>
-                            <h2 className="font-serif text-3xl sm:text-4xl lg:text-[42px] leading-[1.15] font-normal text-blue-950 tracking-tight">
-                                Let&apos;s bring your vision to life.
-                            </h2>
-                            <div className="pt-1">
-                                <Link
-                                    to="/support"
-                                    className={`group relative overflow-hidden inline-flex items-center gap-2.5 px-6 py-3 border text-xs sm:text-sm font-semibold transition-all duration-500 hover:shadow-[0_10px_25px_-8px_rgba(30,58,138,0.45)] ${isPaused ? `${pageStyles[pageTheme].syncText} border-current hover:text-white` : 'text-blue-900 border-blue-900/35 hover:border-blue-800 hover:text-white'}`}
-                                >
-                                    <span
-                                        aria-hidden="true"
-                                        className={`absolute inset-0 -translate-x-full group-hover:translate-x-0 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isPaused ? (pageTheme === 'orange' ? 'bg-gradient-to-r from-orange-800 to-amber-700' : pageTheme === 'indigo' ? 'bg-gradient-to-r from-indigo-900 to-indigo-700' : 'bg-gradient-to-r from-blue-900 to-blue-700') : 'bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-700'}`}
-                                    />
-                                    <span
-                                        aria-hidden="true"
-                                        className="absolute inset-0 -translate-x-[160%] group-hover:translate-x-[220%] transition-transform duration-700 ease-out bg-gradient-to-r from-transparent via-white/25 to-transparent -skew-x-12 pointer-events-none"
-                                    />
-                                    <span className="relative z-10">Start a Conversation</span>
-                                    <ArrowUpRight className="relative z-10 w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                                </Link>
-                            </div>
-                        </div>
-
-                        {/* Right 3-Step Horizontal Text Row */}
-                        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-8">
-                            {[
-                                {
-                                    num: '01',
-                                    title: 'Profile & Mapping',
-                                    desc: 'Share your academic record, projects, and let AI map your core career strengths.'
-                                },
-                                {
-                                    num: '02',
-                                    title: 'Drive & Shortlisting',
-                                    desc: 'Live eligibility matching, direct TPO circulars, and seamless recruiter interviews.'
-                                },
-                                {
-                                    num: '03',
-                                    title: 'Selection & Offer',
-                                    desc: 'Verified skill evaluations, digital offer acceptance, and onboarding tracking.'
-                                }
-                            ].map((step) => (
-                                <div key={step.num} className="space-y-3">
-                                    <div className="flex items-center gap-3">
-                                        <span className={`font-serif text-2xl leading-none font-normal transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].syncText : 'text-blue-700'}`}>
-                                            {step.num}
-                                        </span>
-                                        <span className="h-px flex-1 bg-blue-200" />
-                                    </div>
-                                    <h3 className="text-sm font-bold text-slate-900 tracking-wide">
-                                        {step.title}
-                                    </h3>
-                                    <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">
-                                        {step.desc}
-                                    </p>
-                                </div>
-                            ))}
-                        </div>
+                        ))}
                     </div>
                 </div>
             </motion.section>

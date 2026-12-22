@@ -7,10 +7,17 @@ const Footer = () => {
         <footer className="bg-[#0a1128] text-white pt-20 pb-12 relative overflow-hidden">
             {/* AI-Generated CareerSync Portal Background (Campus-to-Corporate Network) */}
             <div aria-hidden="true" className="absolute inset-0 pointer-events-none select-none z-0">
+                {/* Mobile / Android Portrait Background */}
+                <img
+                    src="/footer-portal-bg-mobile.jpg"
+                    alt=""
+                    className="block md:hidden w-full h-full object-cover object-bottom opacity-100 brightness-125 contrast-115"
+                />
+                {/* Tablet / Desktop Widescreen Background */}
                 <img
                     src="/footer-portal-bg.jpg?v=3"
                     alt=""
-                    className="w-full h-full object-cover object-bottom opacity-100 brightness-125 contrast-115"
+                    className="hidden md:block w-full h-full object-cover object-bottom opacity-100 brightness-125 contrast-115"
                 />
             </div>
 
