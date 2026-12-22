@@ -609,15 +609,19 @@ const Home = () => {
 
                             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                                 {row.map(({ num, title, desc, Icon }) => (
-                                    <div key={num} tabIndex="0" className="feature-card group relative p-8 focus:outline-none rounded-[2rem] bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer">
-                                        <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-50 to-transparent rounded-bl-full -mr-8 -mt-8 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-                                        <div className="relative z-10 w-14 h-14 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-100 flex items-center justify-center mb-6 transition-all duration-500 group-hover:scale-110 group-focus:scale-110 group-hover:rotate-3 group-focus:rotate-3 group-hover:from-blue-50 group-focus:from-blue-50 group-hover:to-indigo-50 group-focus:to-indigo-50 group-hover:border-blue-100 group-focus:border-blue-100 group-hover:shadow-[0_0_20px_rgba(59,130,246,0.15)] group-focus:shadow-[0_0_20px_rgba(59,130,246,0.15)] text-gray-600 group-hover:text-blue-600 group-focus:text-blue-600">
-                                            <Icon className="h-6 w-6" />
+                                    <div key={num} tabIndex="0" className="feature-card group relative h-[168px] px-6 py-6 focus:outline-none rounded-2xl bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-300 overflow-hidden cursor-pointer flex items-center justify-center">
+                                        {/* Compact resting view matching reference size: centered icon + centered bold title */}
+                                        <div className="flex flex-col items-center justify-center text-center transition-opacity duration-200 group-hover:opacity-0 group-focus:opacity-0">
+                                            <Icon className="h-7 w-7 text-gray-600 mb-3.5 stroke-[1.75]" />
+                                            <h3 className="text-sm font-bold tracking-widest text-black leading-snug max-w-[180px]">{title}</h3>
                                         </div>
-                                        <h3 className="text-sm font-bold tracking-widest text-black mb-4">{title}</h3>
-                                        <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide">
-                                            {desc}
-                                        </p>
+                                        {/* Full description revealed on hover/focus without changing compact card height */}
+                                        <div className="absolute inset-0 px-6 py-5 flex flex-col items-center justify-center text-center opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200">
+                                            <h4 className="text-xs font-bold tracking-widest text-black mb-2">{title}</h4>
+                                            <p className="text-xs text-gray-500 font-normal italic leading-relaxed tracking-wide line-clamp-4">
+                                                {desc}
+                                            </p>
+                                        </div>
                                     </div>
                                 ))}
                             </div>

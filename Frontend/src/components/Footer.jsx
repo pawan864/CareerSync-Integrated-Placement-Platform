@@ -5,7 +5,16 @@ import { GraduationCap, Mail, Phone, MapPin } from 'lucide-react';
 const Footer = () => {
     return (
         <footer className="bg-[#0a1128] text-white pt-20 pb-12 relative overflow-hidden">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            {/* AI-Generated CareerSync Portal Background (Campus-to-Corporate Network) */}
+            <div aria-hidden="true" className="absolute inset-0 pointer-events-none select-none z-0">
+                <img
+                    src="/footer-portal-bg.jpg?v=3"
+                    alt=""
+                    className="w-full h-full object-cover object-bottom opacity-100 brightness-125 contrast-115"
+                />
+            </div>
+
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 [text-shadow:0_1px_10px_rgba(6,11,27,0.9)]">
                 <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-12 gap-8 lg:gap-12 mb-16">
                     
                     {/* Brand & Contact Info */}
