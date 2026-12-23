@@ -285,10 +285,14 @@ exports.logout = async (req, res, next) => {
             });
         }
 
-        res.cookie('token', 'none', {
-            expires: new Date(Date.now() + 10 * 1000),
+        const clearCookieOptions = {
+            expires: new Date(0),
             httpOnly: true,
-        });
+        };
+        if (process.env.NODE_ENV === 'production') {
+            clearCookieOptions.secure = true;
+        }
+        res.cookie('token', 'none', clearCookieOptions);
 
         res.status(200).json({
             success: true,
@@ -305,7 +309,7 @@ const sendTokenResponse = (user, statusCode, res) => {
     const token = user.getSignedJwtToken();
 
     const options = {
-        expires: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
+        expires: new Date(Date.now() + 12 * 60 * 60 * 1000), // 12 hours max (10-min inactivity enforced client-side)
         httpOnly: true,
     };
 

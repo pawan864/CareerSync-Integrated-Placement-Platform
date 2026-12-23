@@ -16,25 +16,29 @@ import {
   AuthContext,
   ACTIVE_PORTAL_STORAGE_KEY,
   isPortalDashboardPath,
+  recordLastActivity,
+  isSessionInactive,
 } from './context/AuthContext';
 import Footer from './components/Footer';
 import FlashOfferBanner from './components/FlashOfferBanner';
 
-// Lazy-load secondary routes and heavy role dashboards so initial visits load only Home + shell
-const Login = lazy(() => import('./pages/Login'));
-const AdminLogin = lazy(() => import('./pages/AdminLogin'));
+// Eagerly bundle lightweight public & auth routes so new users never hit lazy-load spinner delays
+import Login from './pages/Login';
+import AdminLogin from './pages/AdminLogin';
+import Register from './pages/Register';
+import Support from './pages/Support';
+import Profile from './pages/Profile';
+import SkillGap from './pages/SkillGap';
+import JobBoard from './pages/JobBoard';
+import ForgotPassword from './pages/ForgotPassword';
+import GithubCallback from './pages/GithubCallback';
+
+// Keep heavy role dashboards lazy-loaded for fast initial landing page load, then idle-preload for logged-in users
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
-const Register = lazy(() => import('./pages/Register'));
-const Support = lazy(() => import('./pages/Support'));
-const Profile = lazy(() => import('./pages/Profile'));
-const SkillGap = lazy(() => import('./pages/SkillGap'));
-const JobBoard = lazy(() => import('./pages/JobBoard'));
 const EmployerDashboard = lazy(() => import('./pages/EmployerDashboard'));
 const FacultyDashboard = lazy(() => import('./pages/FacultyDashboard'));
 const StudentDashboard = lazy(() => import('./pages/student/StudentDashboard'));
 const InstitutionDashboard = lazy(() => import('./pages/InstitutionDashboard'));
-const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
-const GithubCallback = lazy(() => import('./pages/GithubCallback'));
 
 const RouteFallback = () => (
   <div className="flex-grow flex items-center justify-center min-h-[50vh]">
@@ -250,6 +254,7 @@ const AppContent = () => {
       });
       if (res.data?.success && res.data?.token) {
         localStorage.setItem('token', res.data.token);
+        recordLastActivity();
         if (res.data.user) {
           try {
             localStorage.setItem('careersync_user_cache', JSON.stringify({
@@ -382,7 +387,7 @@ const AppContent = () => {
   const cachedAdminSession = useMemo(() => {
     try {
       const token = localStorage.getItem('token');
-      if (!token) return false;
+      if (!token || isSessionInactive()) return false;
       const raw = localStorage.getItem('careersync_user_cache');
       if (!raw) return false;
       const parsed = JSON.parse(raw);
@@ -395,7 +400,7 @@ const AppContent = () => {
   const isAdminRoute =
     location.pathname === '/admin-login' ||
     (location.pathname.startsWith('/admin-dashboard') &&
-      (user?.role === 'admin' || cachedAdminSession || (authLoading && Boolean(localStorage.getItem('token')))));
+      (user?.role === 'admin' || cachedAdminSession || (authLoading && Boolean(localStorage.getItem('token')) && !isSessionInactive())));
 
   const matchedPortalKey = resolvePortalKeyFromLocation(location);
   const isPortalBlocked = Boolean(matchedPortalKey && siteStatus.closedPortals?.[matchedPortalKey]);
@@ -405,6 +410,24 @@ const AppContent = () => {
       lastAccessibleUrlRef.current = `${location.pathname}${location.search || ''}` || '/';
     }
   }, [siteStatus.isSiteClosed, isPortalBlocked, isAdminRoute, location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!user?.role) return undefined;
+    const role = String(user.role).toLowerCase();
+    const preload = () => {
+      if (role === 'admin') import('./pages/admin/AdminDashboard').catch(() => {});
+      else if (role === 'tpo') import('./pages/InstitutionDashboard').catch(() => {});
+      else if (role === 'recruiter' || role === 'industry') import('./pages/EmployerDashboard').catch(() => {});
+      else if (role === 'faculty') import('./pages/FacultyDashboard').catch(() => {});
+      else import('./pages/student/StudentDashboard').catch(() => {});
+    };
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(preload, { timeout: 1500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(preload, 300);
+    return () => clearTimeout(timer);
+  }, [user?.role]);
 
   useEffect(() => {
     if (matchedPortalKey) {

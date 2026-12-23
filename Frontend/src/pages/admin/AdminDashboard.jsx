@@ -4,7 +4,7 @@ import React, { useState, useEffect, useContext, useMemo, useCallback, useRef } 
 import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-    LayoutDashboard, Users, Building2, Activity, FileText, ShieldCheck, 
+    LayoutDashboard, Users, Building2, Activity, FileText, ShieldCheck, Home, 
     Settings, LogOut, Menu, X, Bell, Search, AlertCircle, Database,
     UserCheck, ShieldAlert, BarChart2, Brain, MessageSquare, TrendingUp, CheckCircle, CheckCircle2, XCircle, Eye, Key, KeyRound, Link2, CreditCard, Plus, Edit3, Trash2, Power, Radio, RefreshCw, Send, Megaphone, Clock, Check, Flame,
     GraduationCap, Briefcase, Globe, BookOpen,
@@ -8900,6 +8900,18 @@ const AdminDashboard = () => {
 
                 {/* Navigation */}
                 <nav className={`flex-1 overflow-y-auto slim-scrollbar py-6 space-y-1.5 ${sidebarCollapsed ? 'px-4 md:px-2' : 'px-4'}`}>
+                    <button
+                        type="button"
+                        onClick={() => { setMobileMenuOpen(false); navigate('/'); }}
+                        title="Homepage"
+                        className={`w-full flex items-center py-2 rounded-lg text-xs font-semibold transition-all duration-300 active:scale-95 cursor-pointer text-gray-200 hover:bg-white/10 hover:text-white border border-gray-800/80 mb-2 ${
+                            sidebarCollapsed ? 'px-3 md:justify-center md:px-2' : 'px-3'
+                        }`}
+                    >
+                        <Home className={`w-5 h-5 shrink-0 text-red-400 ${sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'}`} />
+                        <span className={`truncate ${sidebarCollapsed ? 'md:hidden' : ''}`}>Homepage</span>
+                    </button>
+                    <div className="border-b border-gray-800/60 pb-2 mb-2" />
                     {sidebarItems.map((item) => (
                         <button
                             key={item.name}

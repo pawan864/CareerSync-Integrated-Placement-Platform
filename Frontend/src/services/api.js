@@ -40,6 +40,7 @@ api.interceptors.response.use(
             try {
                 localStorage.removeItem('token');
                 localStorage.removeItem('careersync_user_cache');
+                localStorage.removeItem('careersync_last_activity');
                 window.dispatchEvent(new CustomEvent('careersync_session_expired'));
             } catch {}
         }

@@ -141,7 +141,7 @@ UserSchema.pre('save', async function () {
 // Sign JWT and return
 UserSchema.methods.getSignedJwtToken = function () {
     return jwt.sign({ id: this._id }, process.env.JWT_SECRET, {
-        expiresIn: '30d',
+        expiresIn: '12h',
     });
 };
 

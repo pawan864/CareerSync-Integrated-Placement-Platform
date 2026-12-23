@@ -30,17 +30,13 @@ const GithubCallback = () => {
     
             if (res.success) {
                 setStatus('Successfully authenticated! Redirecting...');
-                
-                setTimeout(() => {
-                    const r = res.user?.role || 'student';
-                    if (r === 'student') navigate('/student-dashboard');
-                    else if (r === 'recruiter') navigate('/employer');
-                    else if (r === 'faculty') navigate('/faculty-dashboard');
-                    else if (r === 'admin') navigate('/admin-dashboard');
-                    else if (r === 'tpo') navigate('/institution');
-                    else navigate('/profile');
-                }, 1000);
-    
+                const r = res.user?.role || 'student';
+                if (r === 'student') navigate('/student-dashboard', { replace: true });
+                else if (r === 'recruiter' || r === 'industry') navigate('/recruiter-dashboard', { replace: true });
+                else if (r === 'faculty') navigate('/faculty-dashboard', { replace: true });
+                else if (r === 'admin') navigate('/admin-dashboard', { replace: true });
+                else if (r === 'tpo') navigate('/tpo-dashboard', { replace: true });
+                else navigate('/profile', { replace: true });
             } else {
                 setStatus('Authentication failed: ' + (res.error || 'Unknown error'));
                 setTimeout(() => navigate('/login', { state: { error: res.error } }), 3000);

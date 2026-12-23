@@ -477,6 +477,20 @@ const StudentDashboard = () => {
 
                 {/* Navigation */}
                 <div className={`flex-1 overflow-y-auto space-y-2 ${sidebarCollapsed ? 'p-4 md:p-2' : 'p-4'}`}>
+                    <button
+                        type="button"
+                        onClick={() => { setMobileMenuOpen(false); navigate('/'); }}
+                        title="Homepage"
+                        className={`w-full flex items-center py-2 text-xs rounded-md transition-all active:scale-95 cursor-pointer text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200/80 mb-2 ${
+                            sidebarCollapsed ? 'px-3 md:justify-center md:px-2' : 'px-3'
+                        }`}
+                    >
+                        <Home className={`w-4 h-4 shrink-0 text-blue-700 ${sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'}`} />
+                        <div className={`text-left flex-1 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
+                            <div className="text-sm font-semibold">Homepage</div>
+                        </div>
+                    </button>
+                    <div className="border-b border-blue-100 pb-1 mb-2" />
                     <div className={`text-xs text-blue-600 font-medium mb-3 px-3 ${sidebarCollapsed ? 'md:hidden' : ''}`}>Main Menu</div>
                     {navItems.map((item) => {
                         const Icon = item.icon;

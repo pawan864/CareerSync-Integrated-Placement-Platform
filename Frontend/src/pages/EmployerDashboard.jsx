@@ -5,7 +5,7 @@ import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../context/AuthContext';
 import api from '../services/api';
 import usePolling from '../hooks/usePolling';
 import {
-    Users, Briefcase, CheckCircle2, TrendingUp, BarChart3, ShieldAlert,
+    Users, Briefcase, CheckCircle2, TrendingUp, BarChart3, ShieldAlert, Home,
     RefreshCw, Building2, Calendar, Award, AlertTriangle, XCircle,
     Send, Download, Search, Check, X, BookOpen, Layers,
     Clock, ChevronRight, PieChart, Sparkles, Plus, GraduationCap,
@@ -832,6 +832,19 @@ const EmployerDashboard = () => {
 
                     {/* Navigation */}
                     <nav className={`flex-1 overflow-y-auto slim-scrollbar py-4 space-y-4 relative z-10 ${sidebarCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
+                        <div className="pb-3 border-b border-indigo-900/60">
+                            <button
+                                type="button"
+                                onClick={() => { setMobileMenuOpen(false); navigate('/'); }}
+                                title="Homepage"
+                                className={`w-full flex items-center py-2 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 text-left cursor-pointer text-white bg-white/10 hover:bg-white/20 border border-indigo-400/20 ${
+                                    sidebarCollapsed ? 'px-3 md:justify-center md:px-2' : 'px-3'
+                                }`}
+                            >
+                                <Home className={`w-4 h-4 shrink-0 text-amber-400 ${sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'}`} />
+                                <span className={`truncate ${sidebarCollapsed ? 'md:hidden' : ''}`}>Homepage</span>
+                            </button>
+                        </div>
                         {sidebarSections.map((section) => (
                             <div key={section.category} className="space-y-1">
                                 <div className={`px-3 pt-1 pb-1 text-[10px] font-bold tracking-widest uppercase text-indigo-400/80 ${sidebarCollapsed ? 'md:hidden' : ''}`}>

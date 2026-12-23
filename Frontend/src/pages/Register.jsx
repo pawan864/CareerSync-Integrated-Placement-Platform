@@ -14,14 +14,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { AuthContext } from '../context/AuthContext';
 import { useGoogleLogin } from '@react-oauth/google';
 
-// Preload slider images for instant rendering
-const preloadUrls = [
-    "https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=60&w=600&h=800&auto=format&fit=crop", 
-    "https://images.unsplash.com/photo-1573164574572-cb89e39749b4?q=60&w=600&h=800&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1556761175-4b46a572b786?q=60&w=600&h=800&auto=format&fit=crop", 
-    "https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=60&w=600&h=800&auto=format&fit=crop"
-];
-preloadUrls.forEach(url => { const img = new Image(); img.src = url; });
 import { GraduationCap, ArrowLeft, User, Building, Briefcase, BookOpen, Sun, Moon, X } from 'lucide-react';
 
 const Register = () => {
@@ -191,9 +183,9 @@ const Register = () => {
 
     return (
                 <motion.div 
-            initial={{ opacity: 0, scale: 0.96, y: 30 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0.92, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
             className="fixed inset-0 w-full h-full overflow-hidden flex font-sans"
         >
             {/* Left Side - Dark Navy */}
@@ -229,6 +221,9 @@ const Register = () => {
                                     key={index}
                                     src={slide}
                                     alt={`Slide ${index + 1}`}
+                                    loading={index === 0 ? 'eager' : 'lazy'}
+                                    decoding="async"
+                                    fetchPriority={index === 0 ? 'high' : 'low'}
                                     className="w-full h-full object-cover flex-shrink-0"
                                 />
                             ))}

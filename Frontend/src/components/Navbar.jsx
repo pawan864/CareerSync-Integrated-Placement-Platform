@@ -1,7 +1,7 @@
 import React, { useContext, useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AuthContext } from '../context/AuthContext';
-import { GraduationCap, Menu, X, ChevronDown, Eye } from 'lucide-react';
+import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../context/AuthContext';
+import { GraduationCap, Menu, X, ChevronDown, Eye, User, LayoutDashboard, Settings, LogOut } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import NavShowcaseModal from './NavShowcaseModal';
 import { navCardsData } from '../data/navCardsData';
@@ -18,6 +18,7 @@ const Navbar = () => {
     const [isSliderPaused, setIsSliderPaused] = useState(false);
     const [activeShowcaseCard, setActiveShowcaseCard] = useState(null);
     const [activeNavDropdown, setActiveNavDropdown] = useState(null);
+    const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
     const [customNavItems, setCustomNavItems] = useState(null);
 
     useEffect(() => {
@@ -39,10 +40,85 @@ const Navbar = () => {
             if (!e.target.closest('.nav-menu-wrapper')) {
                 setActiveNavDropdown(null);
             }
+            if (!e.target.closest('.user-menu-wrapper')) {
+                setIsUserMenuOpen(false);
+            }
+        };
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setActiveNavDropdown(null);
+                setIsUserMenuOpen(false);
+            }
         };
         document.addEventListener('click', handleDocClick);
-        return () => document.removeEventListener('click', handleDocClick);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('click', handleDocClick);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
     }, []);
+
+    const getRoleMenuTargets = (role) => {
+        const normalized = (role || '').toLowerCase();
+        if (normalized === 'admin') {
+            return {
+                dashboard: '/admin-dashboard?tab=Overview',
+                profileSettings: '/admin-dashboard?tab=Profile',
+                tabKey: PORTAL_TAB_STORAGE_KEYS.admin,
+                dashboardTab: 'Overview',
+                profileTab: 'Profile',
+            };
+        }
+        if (normalized === 'tpo') {
+            return {
+                dashboard: '/tpo-dashboard?tab=overview',
+                profileSettings: '/tpo-dashboard?tab=profile',
+                tabKey: PORTAL_TAB_STORAGE_KEYS.tpo,
+                dashboardTab: 'overview',
+                profileTab: 'profile',
+            };
+        }
+        if (normalized === 'faculty') {
+            return {
+                dashboard: '/faculty-dashboard?tab=Overview',
+                profileSettings: '/faculty-dashboard?tab=Profile',
+                tabKey: PORTAL_TAB_STORAGE_KEYS.faculty,
+                dashboardTab: 'Overview',
+                profileTab: 'Profile',
+            };
+        }
+        if (normalized === 'recruiter' || normalized === 'industry') {
+            return {
+                dashboard: '/recruiter-dashboard?tab=overview',
+                profileSettings: '/recruiter-dashboard?tab=profile',
+                tabKey: PORTAL_TAB_STORAGE_KEYS.recruiter,
+                dashboardTab: 'overview',
+                profileTab: 'profile',
+            };
+        }
+        return {
+            dashboard: '/student-dashboard?tab=home',
+            profileSettings: '/student-dashboard?tab=profile',
+            tabKey: PORTAL_TAB_STORAGE_KEYS.student,
+            dashboardTab: 'home',
+            profileTab: 'profile',
+        };
+    };
+
+    const handleRoleMenuNavigate = (targetType) => {
+        const targets = getRoleMenuTargets(user?.role);
+        setIsUserMenuOpen(false);
+        setIsMobileMenuOpen(false);
+        try {
+            if (targets.tabKey) {
+                sessionStorage.setItem(
+                    targets.tabKey,
+                    targetType === 'profile' ? targets.profileTab : targets.dashboardTab
+                );
+            }
+        } catch {}
+        navigate(targetType === 'profile' ? targets.profileSettings : targets.dashboard);
+    };
 
     const isProtectedDashboardLink = (link, title = '') => {
         if (!link && !title) return false;
@@ -908,10 +984,10 @@ const Navbar = () => {
         <>
             <div className="h-16 w-full shrink-0 md:hidden"></div>
             <motion.nav 
-            initial={{ x: '-100%', opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-            className={`fixed w-full top-0 z-50 transition-colors duration-500 ${activeNavClass}`}
+            initial={{ opacity: 0.96, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className={`fixed w-full top-0 z-50 transition-colors duration-300 ${activeNavClass}`}
         >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex justify-between h-16">
@@ -1022,48 +1098,76 @@ const Navbar = () => {
                         </div>                    </div>
                     <div className="flex items-center space-x-2 xl:space-x-4 shrink-0">
                         {user ? (
-                            <>
-                                {user.role === 'student' && (
-                                    <>
-                                        <Link to="/profile" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Profile</Link>
-                                        <Link to="/skill-gap" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Skill Gap</Link>
-                                        <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Opportunities</Link>
-                                    </>
-                                )}
-                                {(user.role === 'industry' || user.role === 'recruiter') && (
-                                    <>
-                                        <Link to="/recruiter-dashboard" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Recruiter Dashboard</Link>
-                                        <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>All Postings</Link>
-                                    </>
-                                )}
-                                {user.role === 'faculty' && (
-                                    <>
-                                        <Link to="/faculty-dashboard" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Faculty Dashboard</Link>
-                                        <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Opportunities</Link>
-                                    </>
-                                )}
-                                {user.role === 'tpo' && (
-                                    <>
-                                        <Link to="/tpo-dashboard" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>TPO Dashboard</Link>
-                                        <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Opportunities</Link>
-                                    </>
-                                )}
-                                {user.role === 'admin' && (
-                                    <>
-                                        <Link to="/admin-dashboard" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Admin Dashboard</Link>
-                                        <Link to="/jobs" className={`text-gray-700 ${dynamicStyles[currentTheme].linkHover} transition-all duration-300 px-3 py-2 rounded-md text-sm font-medium`}>Opportunities</Link>
-                                    </>
-                                )}
-                                <span className="text-gray-500 text-sm hidden md:inline ml-4 border-l pl-4">
-                                    {user.name} ({user.role})
-                                </span>
+                            <div className="relative user-menu-wrapper">
                                 <button
-                                    onClick={handleLogout}
-                                    className="ml-4 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200"
+                                    type="button"
+                                    onClick={() => setIsUserMenuOpen((prev) => !prev)}
+                                    aria-label="Account menu"
+                                    aria-expanded={isUserMenuOpen}
+                                    aria-haspopup="menu"
+                                    title={user.name || 'Account'}
+                                    className={`w-9 h-9 md:w-10 md:h-10 rounded-full flex items-center justify-center border transition-all duration-200 cursor-pointer shadow-xs ${
+                                        isUserMenuOpen
+                                            ? `${dynamicStyles[currentTheme].logoBg} text-white ${dynamicStyles[currentTheme].logoBorder} ring-2 ring-slate-400/40`
+                                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-900 hover:text-white hover:border-slate-900'
+                                    }`}
                                 >
-                                    Logout
+                                    <User className="w-5 h-5" />
                                 </button>
-                            </>
+
+                                <AnimatePresence>
+                                    {isUserMenuOpen && (
+                                        <motion.div
+                                            role="menu"
+                                            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                                            exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                                            transition={{ duration: 0.15 }}
+                                            className="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-2xl border border-slate-200 py-2 z-50 ring-1 ring-black/5"
+                                        >
+                                            <div className="px-4 py-2 border-b border-slate-100 mb-1">
+                                                <p className="text-sm font-semibold text-slate-800 truncate">
+                                                    {user.name || 'User'}
+                                                </p>
+                                                <p className="text-xs text-slate-500 capitalize truncate">
+                                                    {user.role || 'member'}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={() => handleRoleMenuNavigate('dashboard')}
+                                                className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 transition-colors flex items-center gap-2.5 cursor-pointer font-medium"
+                                            >
+                                                <LayoutDashboard className="w-4 h-4 text-blue-600 shrink-0" />
+                                                <span>Dashboard</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={() => handleRoleMenuNavigate('profile')}
+                                                className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 transition-colors flex items-center gap-2.5 cursor-pointer font-medium"
+                                            >
+                                                <Settings className="w-4 h-4 text-slate-500 shrink-0" />
+                                                <span>Profile Settings</span>
+                                            </button>
+                                            <div className="my-1 border-t border-slate-100"></div>
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={async () => {
+                                                    setIsUserMenuOpen(false);
+                                                    await handleLogout();
+                                                }}
+                                                className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2.5 cursor-pointer font-medium"
+                                            >
+                                                <LogOut className="w-4 h-4 text-red-500 shrink-0" />
+                                                <span>Logout</span>
+                                            </button>
+                                        </motion.div>
+                                    )}
+                                </AnimatePresence>
+                            </div>
                         ) : (
                             <>
                                 <Link
@@ -1170,21 +1274,45 @@ const Navbar = () => {
                         {/* Mobile Auth Bottom Bar */}
                         <div className="p-4 bg-slate-50 border-t border-slate-200/80 mb-6">
                             {user ? (
-                                <div className="flex items-center justify-between">
-                                    <div className="text-xs">
-                                        <div className="font-bold text-slate-800">{user.name}</div>
-                                        <div className="text-slate-500 capitalize">{user.role}</div>
+                                <div className="space-y-2">
+                                    <div className="flex items-center gap-2.5 pb-2 border-b border-slate-200/80">
+                                        <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center shrink-0">
+                                            <User className="w-4 h-4" />
+                                        </div>
+                                        <div className="text-xs min-w-0">
+                                            <div className="font-bold text-slate-800 truncate">{user.name}</div>
+                                            <div className="text-slate-500 capitalize truncate">{user.role}</div>
+                                        </div>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={async () => {
-                                            setIsMobileMenuOpen(false);
-                                            await handleLogout();
-                                        }}
-                                        className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-md active:bg-red-100"
-                                    >
-                                        Logout
-                                    </button>
+                                    <div className="grid grid-cols-1 gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRoleMenuNavigate('dashboard')}
+                                            className="w-full py-2 px-3 text-left text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-md flex items-center gap-2 active:bg-slate-100"
+                                        >
+                                            <LayoutDashboard className="w-4 h-4 text-blue-600 shrink-0" />
+                                            <span>Dashboard</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRoleMenuNavigate('profile')}
+                                            className="w-full py-2 px-3 text-left text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-md flex items-center gap-2 active:bg-slate-100"
+                                        >
+                                            <Settings className="w-4 h-4 text-slate-500 shrink-0" />
+                                            <span>Profile Settings</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                setIsMobileMenuOpen(false);
+                                                await handleLogout();
+                                            }}
+                                            className="w-full py-2 px-3 text-left text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-md flex items-center gap-2 active:bg-red-100"
+                                        >
+                                            <LogOut className="w-4 h-4 text-red-500 shrink-0" />
+                                            <span>Logout</span>
+                                        </button>
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="grid grid-cols-2 gap-2">

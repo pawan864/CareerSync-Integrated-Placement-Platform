@@ -144,16 +144,17 @@ const Login = () => {
         resetTurnstile();
     };
 
-    const completeLoginRedirect = (targetPath, useFullReload = true) => {
-        resetLoginFormState();
-        if (useFullReload) {
-            // Let React flush the cleared login card before browser snapshots history/bfcache
-            setTimeout(() => {
-                window.location.href = targetPath;
-            }, 50);
-        } else {
-            navigate(targetPath);
-        }
+    const completeLoginRedirect = (targetPath) => {
+        navigate(targetPath, { replace: true });
+    };
+
+    const preloadPortalDashboard = (targetPortal) => {
+        const key = String(targetPortal || '').toLowerCase();
+        if (key === 'admin') import('./admin/AdminDashboard').catch(() => {});
+        else if (key === 'tpo') import('./InstitutionDashboard').catch(() => {});
+        else if (key === 'recruiter' || key === 'industry') import('./EmployerDashboard').catch(() => {});
+        else if (key === 'faculty') import('./FacultyDashboard').catch(() => {});
+        else import('./student/StudentDashboard').catch(() => {});
     };
 
     useEffect(() => {
@@ -291,7 +292,7 @@ const Login = () => {
         }
     }, [successMsg]);
 
-    const { login, googleAuth } = useContext(AuthContext);
+    const { login, googleAuth, completeAuthSession } = useContext(AuthContext);
 
     
     const handleGithubLogin = (roleStr) => {
@@ -314,7 +315,7 @@ const Login = () => {
                         : r === 'admin' ? '/admin-dashboard'
                         : r === 'tpo' ? '/tpo-dashboard'
                         : '/profile';
-                    completeLoginRedirect(targetPath, false);
+                    completeLoginRedirect(targetPath);
                 } else {
                     setError(res.error || 'Google authentication failed');
                 }
@@ -483,13 +484,14 @@ const Login = () => {
                     setOtp(['', '', '', '', '', '']); // clear old OTP
                     setSuccessMsg(isResendOtp ? 'OTP has been resent successfully to your registered mail id' : 'OTP has been sent successfully to your registered mail id');
                     resetTurnstile();
+                    preloadPortalDashboard(portal);
                     if (res.otp) {
                         setDevOtp(res.otp);
                         setTimeout(() => setDevOtp(''), 15000); // hide after 15s
                     }
                 } else if (res.success) {
                     const targetPath = portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/recruiter-dashboard' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/student-dashboard';
-                    completeLoginRedirect(targetPath, false);
+                    completeLoginRedirect(targetPath);
                 } else {
                     loginFailedRef.current = true;
                     resetTurnstile();
@@ -502,15 +504,16 @@ const Login = () => {
                 const res = await api.post('/auth/verify-otp', { userId, otp: otpString });
                 
                 if (res.data.success) {
-                    localStorage.setItem('token', res.data.token);
-                    setIsVerifying(false);
+                    completeAuthSession(res.data.token, res.data.user);
+                    const userRole = String(res.data.user?.role || portal || '').toLowerCase();
+                    const targetPath = userRole === 'tpo' ? '/tpo-dashboard'
+                        : (userRole === 'recruiter' || userRole === 'industry') ? '/recruiter-dashboard'
+                        : userRole === 'admin' ? '/admin-dashboard'
+                        : userRole === 'faculty' ? '/faculty-dashboard'
+                        : '/student-dashboard';
                     setLoginSuccess(true);
-                    
-                    // Wait 1.5s to show the green success state, then refresh card state before redirecting
-                    const targetPath = portal === 'TPO' ? '/tpo-dashboard' : portal === 'Recruiter' ? '/recruiter-dashboard' : portal === 'Student' ? '/student-dashboard' : portal === 'Admin' ? '/admin-dashboard' : portal === 'Faculty' ? '/faculty-dashboard' : '/student-dashboard';
-                    setTimeout(() => {
-                        completeLoginRedirect(targetPath, true);
-                    }, 1500);
+                    setIsVerifying(false);
+                    completeLoginRedirect(targetPath);
                 } else {
                     setIsVerifying(false);
                 }
@@ -547,8 +550,8 @@ const Login = () => {
 
     const pageTransition = {
         type: "tween",
-        ease: "easeInOut",
-        duration: 0.6
+        ease: "easeOut",
+        duration: 0.2
     };
 
     return (

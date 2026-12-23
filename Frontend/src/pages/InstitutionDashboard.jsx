@@ -5,7 +5,7 @@ import { AuthContext, TPO_ACTIVE_TAB_STORAGE_KEY } from '../context/AuthContext'
 import api from '../services/api';
 import usePolling from '../hooks/usePolling';
 import {
-    Users, Briefcase, CheckCircle2, TrendingUp, BarChart3, ShieldAlert,
+    Users, Briefcase, CheckCircle2, TrendingUp, BarChart3, ShieldAlert, Home,
     RefreshCw, Building2, Calendar, Award, AlertTriangle, XCircle,
     Send, Download, Search, Check, X, BookOpen, Layers,
     Clock, ChevronRight, PieChart, Sparkles, Plus, GraduationCap,
@@ -2246,6 +2246,18 @@ const InstitutionDashboard = () => {
 
                     {/* Navigation */}
                     <nav className={`flex-1 overflow-y-auto slim-scrollbar py-4 space-y-1 relative z-10 ${sidebarCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
+                        <button
+                            type="button"
+                            onClick={() => { setMobileMenuOpen(false); navigate('/'); }}
+                            title="Homepage"
+                            className={`w-full flex items-center py-2.5 rounded-lg text-xs font-semibold transition-all duration-200 active:scale-95 text-left cursor-pointer text-white bg-white/10 hover:bg-white/20 border border-white/15 mb-2 ${
+                                sidebarCollapsed ? 'px-3 md:justify-center md:px-2' : 'px-3'
+                            }`}
+                        >
+                            <Home className={`w-4 h-4 shrink-0 text-amber-300 ${sidebarCollapsed ? 'mr-3 md:mr-0' : 'mr-3'}`} />
+                            <span className={`truncate ${sidebarCollapsed ? 'md:hidden' : ''}`}>Homepage</span>
+                        </button>
+                        <div className="border-b border-blue-800/60 pb-2 mb-2" />
                         {sidebarItems.map(item => (
                             <button
                                 key={item.id}

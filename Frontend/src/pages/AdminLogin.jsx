@@ -45,7 +45,7 @@ const AdminLogin = () => {
         }
     }, [successMsg]);
 
-    const { login } = useContext(AuthContext);
+    const { login, completeAuthSession } = useContext(AuthContext);
     const navigate = useNavigate();
 
     const resetAdminFormState = () => {
@@ -103,13 +103,13 @@ const AdminLogin = () => {
                     setOtp(['', '', '', '', '', '']); // clear old OTP
                     setSuccessMsg('OTP has been sent successfully to your registered mail id');
                     setIsSubmitting(false);
+                    import('./admin/AdminDashboard').catch(() => {});
                     if (res.otp) {
                         setDevOtp(res.otp);
                         setTimeout(() => setDevOtp(''), 15000); // hide after 15s
                     }
                 } else if (res.success) {
-                    resetAdminFormState();
-                    setTimeout(() => navigate('/admin-dashboard'), 800);
+                    navigate('/admin-dashboard', { replace: true });
                 } else {
                     setError('Invalid Admin credentials');
                     setIsSubmitting(false);
@@ -118,11 +118,11 @@ const AdminLogin = () => {
                 const otpString = otp.join('');
                 const res = await api.post('/auth/verify-otp', { userId, otp: otpString });
                 if (res.data.success) {
-                    localStorage.setItem('token', res.data.token);
-                    setTimeout(() => {
-                        resetAdminFormState();
-                        setTimeout(() => { window.location.href = '/admin-dashboard'; }, 50);
-                    }, 800);
+                    completeAuthSession(res.data.token, res.data.user);
+                    navigate('/admin-dashboard', { replace: true });
+                } else {
+                    setError(res.data?.error || 'Invalid OTP');
+                    setIsSubmitting(false);
                 }
             }
         } catch (err) {

@@ -336,7 +336,7 @@ const Home = () => {
     }, [isPaused]);
     return (
         <>
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, ease: "easeOut" }} className="bg-white"
+        <motion.div initial={{ opacity: 0.95 }} animate={{ opacity: 1 }} transition={{ duration: 0.16, ease: "easeOut" }} className="bg-white"
         >
             {/* Hero Section */}
                         {/* Hero Section Slideshow */}
