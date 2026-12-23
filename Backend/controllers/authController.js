@@ -99,11 +99,11 @@ exports.login = async (req, res, next) => {
         if (institutionCode) institutionCode = institutionCode.trim();
 
         // Turnstile Verification
-        if (!turnstileToken && portal !== 'Admin') {
+        if (!turnstileToken) {
             return res.status(400).json({ success: false, error: 'Turnstile token missing. Please complete the security check.' });
         }
 
-        if (turnstileToken && portal !== 'Admin') {
+        if (turnstileToken) {
             const formData = new URLSearchParams();
             formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '0x4AAAAAAFRwCTSCRIo9uqjIKmFn8DGR7LU');
             formData.append('response', turnstileToken);

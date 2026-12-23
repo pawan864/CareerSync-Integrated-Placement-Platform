@@ -405,11 +405,12 @@ const Login = () => {
         }
 
         let activeToken = isLocalhost ? 'local-bypass' : (turnstileTokenRef.current || turnstileToken);
-        if (!isLocalhost && !activeToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
-            // Auto-wait up to 4.0 seconds for Turnstile to finish resolving after an error/reset
+        if (!isLocalhost && !activeToken && (!otpSent || timeLeft === 0)) {
+            // Auto-wait up to 4.0 seconds for Turnstile to finish resolving without restarting an active check
             setIsVerifying(true);
-            if (!isResendOtp) {
+            if (loginFailedRef.current) {
                 resetTurnstile();
+                loginFailedRef.current = false;
             }
             for (let i = 0; i < 40; i++) {
                 await new Promise(res => setTimeout(res, 100));
@@ -421,7 +422,7 @@ const Login = () => {
             setIsVerifying(false);
         }
         
-        if (!isLocalhost && !activeToken && portal !== 'Admin' && (!otpSent || timeLeft === 0)) {
+        if (!isLocalhost && !activeToken && (!otpSent || timeLeft === 0)) {
             setError(isResendOtp ? 'Please complete the security check below to resend OTP.' : 'Please complete the security check below.');
             return;
         }
