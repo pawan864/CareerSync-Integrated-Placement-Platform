@@ -7,29 +7,56 @@ import NavShowcaseModal from './NavShowcaseModal';
 import { navCardsData } from '../data/navCardsData';
 import api from '../services/api';
 
+const NAVBAR_CONFIG_CACHE_KEY = 'careersync_navbar_config_cache';
+
+const readCachedNavbarConfig = () => {
+    try {
+        const raw = localStorage.getItem(NAVBAR_CONFIG_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+    } catch {
+        return null;
+    }
+};
+
 const Navbar = () => {
     const { user, logout } = useContext(AuthContext);
     const navigate = useNavigate();
 
-    const [scrolled, setScrolled] = useState(false);
+    const [scrolled, setScrolled] = useState(() => (typeof window !== 'undefined' ? window.scrollY > 20 : false));
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [mobileExpandedItem, setMobileExpandedItem] = useState(null);
-    const [navTheme, setNavTheme] = useState('indigo');
+    const [navTheme, setNavTheme] = useState(() => {
+        try {
+            return localStorage.getItem('globalTheme') || 'indigo';
+        } catch {
+            return 'indigo';
+        }
+    });
     const [isSliderPaused, setIsSliderPaused] = useState(false);
     const [activeShowcaseCard, setActiveShowcaseCard] = useState(null);
     const [activeNavDropdown, setActiveNavDropdown] = useState(null);
     const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-    const [customNavItems, setCustomNavItems] = useState(null);
+    const [customNavItems, setCustomNavItems] = useState(() => readCachedNavbarConfig());
 
     useEffect(() => {
         const fetchNavConfig = async () => {
             try {
                 const res = await api.get('/navbar-config');
                 if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
-                    setCustomNavItems(res.data.data);
+                    const incoming = res.data.data;
+                    const incomingJson = JSON.stringify(incoming);
+                    setCustomNavItems((prev) => {
+                        if (prev && JSON.stringify(prev) === incomingJson) return prev;
+                        return incoming;
+                    });
+                    try {
+                        localStorage.setItem(NAVBAR_CONFIG_CACHE_KEY, incomingJson);
+                    } catch {}
                 }
             } catch (err) {
-                // Silently fallback to defaultNavItems
+                // Silently fallback to cached/defaultNavItems
             }
         };
         fetchNavConfig();
@@ -983,14 +1010,16 @@ const Navbar = () => {
     return (
         <>
             <div className="h-16 w-full shrink-0 md:hidden"></div>
-            <motion.nav 
-            initial={{ opacity: 0.96, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
+            <nav
             className={`fixed w-full top-0 z-50 transition-colors duration-300 ${activeNavClass}`}
         >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex justify-between h-16">
+                <motion.div
+                    initial={{ x: '-100%', opacity: 0 }}
+                    animate={{ x: 0, opacity: 1 }}
+                    transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+                    className="flex justify-between h-16"
+                >
                     <div className="flex items-center">
                         <Link to="/" className="flex items-center text-teal-600 mr-2 md:mr-4 xl:mr-6 shrink-0">
                             <motion.div 
@@ -1036,7 +1065,7 @@ const Navbar = () => {
                                                     e.preventDefault();
                                                     setActiveNavDropdown(prev => prev === item.name ? null : item.name);
                                                 }}
-                                                className={`font-semibold transition-all duration-200 px-1.5 xl:px-2 py-1 rounded-md text-[11px] xl:text-[13px] leading-tight inline-flex items-center whitespace-nowrap cursor-pointer ${
+                                                className={`font-semibold transition-colors duration-150 px-1.5 xl:px-2 py-1 rounded-md text-[11px] xl:text-[13px] leading-tight inline-flex items-center whitespace-nowrap cursor-pointer ${
                                                     activeNavDropdown === item.name 
                                                     ? 'bg-blue-600 text-white shadow-sm' 
                                                     : 'text-slate-700 hover:text-blue-800 hover:bg-white/70'
@@ -1194,7 +1223,7 @@ const Navbar = () => {
                             {isMobileMenuOpen ? <X className="w-5 h-5 md:w-6 md:h-6" /> : <Menu className="w-5 h-5 md:w-6 md:h-6" />}
                         </button>
                     </div>
-                </div>
+                </motion.div>
             </div>
 
             {/* Mobile Dropdown Menu for Android & Touch Devices */}
@@ -1336,7 +1365,7 @@ const Navbar = () => {
                     </motion.div>
                 )}
             </AnimatePresence>
-        </motion.nav>
+        </nav>
 
         {/* Rectangular Long Card Showcase Modal for Navbar Details */}
         <NavShowcaseModal
