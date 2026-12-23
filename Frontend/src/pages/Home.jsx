@@ -55,6 +55,78 @@ const AnimatedStatNumber = ({ end, suffix = '', duration = 1600 }) => {
     );
 };
 
+/**
+ * Scroll-triggered looping typewriter effect with zero layout shift (reserves exact text height).
+ */
+const TypewriterText = ({
+    text,
+    startDelay = 750,
+    speed = 68,
+    pauseDuration = 1800,
+    loop = true,
+    showCursor = true,
+    cursorClassName = 'bg-slate-900',
+}) => {
+    const ref = useRef(null);
+    const isInView = useInView(ref, { once: true, amount: 0.25 });
+    const [charCount, setCharCount] = useState(0);
+    const [cursorVisible, setCursorVisible] = useState(showCursor);
+
+    useEffect(() => {
+        if (!isInView) return undefined;
+        let typingTimer;
+        let isCancelled = false;
+
+        const runCycle = (delay, count) => {
+            typingTimer = setTimeout(() => {
+                if (isCancelled) return;
+                if (count < text.length) {
+                    setCharCount(count + 1);
+                    runCycle(speed, count + 1);
+                } else if (loop) {
+                    typingTimer = setTimeout(() => {
+                        if (isCancelled) return;
+                        setCharCount(0);
+                        runCycle(400, 0);
+                    }, pauseDuration);
+                } else {
+                    typingTimer = setTimeout(() => {
+                        if (!isCancelled) setCursorVisible(false);
+                    }, 650);
+                }
+            }, delay);
+        };
+
+        setCharCount(0);
+        setCursorVisible(showCursor);
+        runCycle(startDelay, 0);
+
+        return () => {
+            isCancelled = true;
+            clearTimeout(typingTimer);
+        };
+    }, [isInView, text, startDelay, speed, pauseDuration, loop, showCursor]);
+
+    const visibleText = text.slice(0, charCount);
+
+    return (
+        <span ref={ref} className="relative inline-block">
+            <span aria-hidden="true" className="invisible select-none">
+                {text}
+            </span>
+            <span className="absolute inset-0">
+                {visibleText}
+                {showCursor && isInView && cursorVisible && (
+                    <span
+                        aria-hidden="true"
+                        className={`inline-block w-[2px] h-[0.9em] ml-0.5 align-[-0.1em] animate-pulse ${cursorClassName}`}
+                    />
+                )}
+            </span>
+        </span>
+    );
+};
+
 const heroSlides = [
     {
         id: 1,
@@ -170,6 +242,7 @@ const Home = () => {
     const [isChatOpen, setIsChatOpen] = useState(false);
     const [showWorkflowModal, setShowWorkflowModal] = useState(false);
     const [activeWorkflowRole, setActiveWorkflowRole] = useState('student');
+    const [activeTestimonial, setActiveTestimonial] = useState(null);
 
     useEffect(() => {
         if (window.innerWidth >= 768) return;
@@ -467,10 +540,10 @@ const Home = () => {
                         ].map((stat) => (
                             <motion.div
                                 key={stat.label}
-                                initial={{ opacity: 0, y: 40 }}
+                                initial={{ opacity: 0, y: 55 }}
                                 whileInView={{ opacity: 1, y: 0 }}
-                                viewport={{ once: true, margin: "20px" }}
-                                transition={{ duration: 0.75, delay: stat.delay, ease: [0.22, 1, 0.36, 1] }}
+                                viewport={{ once: true, amount: 0.15 }}
+                                transition={{ duration: 0.95, delay: stat.delay, ease: [0.22, 1, 0.36, 1] }}
                                 className="px-4"
                             >
                                 <h4 className={`text-3xl sm:text-4xl font-extrabold transition-colors duration-500 mb-2 ${pageStyles[pageTheme].textDark || 'text-slate-900'}`}>
@@ -484,22 +557,27 @@ const Home = () => {
             </div>
 
             {/* Integrated Platform Showcase (Below 500+ Top Companies & 50+ Universities) */}
-            <motion.section
-                initial={{ opacity: 0, y: 50 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "30px" }}
-                transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-                className="bg-white py-16 lg:py-24 border-b border-gray-200 overflow-x-clip"
-            >
+            <section className="bg-white py-16 lg:py-24 border-b border-gray-200 overflow-x-clip">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
-                        {/* Left Editorial Story */}
-                        <div className="lg:col-span-6 space-y-6 pr-0 lg:pr-8">
+                        {/* Left Editorial Story - slides in from left */}
+                        <motion.div
+                            initial={{ opacity: 0, x: -70 }}
+                            whileInView={{ opacity: 1, x: 0 }}
+                            viewport={{ once: true, amount: 0.15 }}
+                            transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                            className="lg:col-span-6 space-y-6 pr-0 lg:pr-8"
+                        >
                             <p className="text-xs font-semibold tracking-wider text-amber-700">
                                 Building Smarter Careers Tomorrow
                             </p>
                             <h2 className="font-serif text-2xl sm:text-3xl lg:text-[34px] leading-[1.2] font-normal text-slate-900 tracking-tight">
-                                Amongst India&apos;s Leading Integrated Campus Placement Platforms
+                                <TypewriterText
+                                    text="Amongst India's Leading Integrated Campus Placement Platforms"
+                                    startDelay={750}
+                                    speed={68}
+                                    cursorClassName="bg-amber-700"
+                                />
                             </h2>
                             <div className="space-y-4 text-sm text-slate-600 leading-relaxed max-w-xl">
                                 <p>
@@ -522,20 +600,39 @@ const Home = () => {
                                     <ChevronRight className="relative z-10 w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
                                 </Link>
                             </div>
-                        </div>
+                        </motion.div>
 
-                        {/* Right 3-Interlocking Circles Callout Diagram */}
-                        <div className="lg:col-span-6">
+                        {/* Right 3-Interlocking Circles Callout Diagram - slides in from right */}
+                        <motion.div
+                            initial={{ opacity: 0, x: 70, scale: 0.94 }}
+                            whileInView={{ opacity: 1, x: 0, scale: 1 }}
+                            viewport={{ once: true, amount: 0.15 }}
+                            transition={{ duration: 1.0, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+                            className="lg:col-span-6"
+                        >
                             {/* Desktop / Tablet Interlocking Venn Geometry */}
                             <div className="hidden sm:block relative w-[520px] h-[390px] mx-auto scale-[0.88] md:scale-100 origin-center">
                                 {/* Top Circle: AI Skill Mapping (#c59b5f Gold Ring) */}
-                                <div className="absolute left-[176px] top-[20px] w-[168px] h-[168px] rounded-full border-[11px] border-[#c59b5f] overflow-hidden shadow-lg bg-white z-20 transition-transform duration-500 hover:scale-105">
-                                    <img
-                                        src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=70&w=600&auto=format&fit=crop"
-                                        alt="AI Skill Mapping Studio"
-                                        className="w-full h-full object-cover"
+                                <motion.div
+                                    initial={{ rotate: 0 }}
+                                    whileInView={{ rotate: 360 }}
+                                    viewport={{ once: true, amount: 0.15 }}
+                                    transition={{ duration: 1.15, delay: 1.0, ease: [0.22, 1, 0.36, 1] }}
+                                    className="absolute left-[176px] top-[20px] w-[168px] h-[168px] rounded-full p-[3px] shadow-lg bg-white z-20 transition-transform duration-500 hover:scale-105"
+                                >
+                                    <motion.div
+                                        animate={{ rotate: 360 }}
+                                        transition={{ duration: 8, repeat: Infinity, ease: 'linear', delay: 2.15 }}
+                                        className="absolute inset-0 rounded-full border-[11px] border-[#c59b5f] border-t-amber-200 pointer-events-none"
                                     />
-                                </div>
+                                    <div className="relative w-full h-full rounded-full overflow-hidden border-[8px] border-transparent">
+                                        <img
+                                            src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?q=70&w=600&auto=format&fit=crop"
+                                            alt="AI Skill Mapping Studio"
+                                            className="w-full h-full object-cover"
+                                        />
+                                    </div>
+                                </motion.div>
                                 {/* Top Circle Right Callout */}
                                 <div className="absolute left-[337px] top-[98px] flex items-start z-30">
                                     <div className="flex items-center mt-1 shrink-0">
@@ -549,13 +646,26 @@ const Home = () => {
                                 </div>
 
                                 {/* Bottom-Left Circle: TPO & Drive Sync (#365395 Royal Blue Ring) */}
-                                <div className="absolute left-[112px] top-[164px] w-[168px] h-[168px] rounded-full border-[11px] border-[#365395] overflow-hidden shadow-lg bg-white z-10 transition-transform duration-500 hover:scale-105">
-                                    <img
-                                        src="https://images.unsplash.com/photo-1562774053-701939374585?q=70&w=600&auto=format&fit=crop"
-                                        alt="Campus Placement Drives"
-                                        className="w-full h-full object-cover"
+                                <motion.div
+                                    initial={{ rotate: 0 }}
+                                    whileInView={{ rotate: -360 }}
+                                    viewport={{ once: true, amount: 0.15 }}
+                                    transition={{ duration: 1.15, delay: 1.18, ease: [0.22, 1, 0.36, 1] }}
+                                    className="absolute left-[112px] top-[164px] w-[168px] h-[168px] rounded-full p-[3px] shadow-lg bg-white z-10 transition-transform duration-500 hover:scale-105"
+                                >
+                                    <motion.div
+                                        animate={{ rotate: -360 }}
+                                        transition={{ duration: 10, repeat: Infinity, ease: 'linear', delay: 2.33 }}
+                                        className="absolute inset-0 rounded-full border-[11px] border-[#365395] border-t-sky-300 pointer-events-none"
                                     />
-                                </div>
+                                    <div className="relative w-full h-full rounded-full overflow-hidden border-[8px] border-transparent">
+                                        <img
+                                            src="https://images.unsplash.com/photo-1562774053-701939374585?q=70&w=600&auto=format&fit=crop"
+                                            alt="Campus Placement Drives"
+                                            className="w-full h-full object-cover"
+                                        />
+                                    </div>
+                                </motion.div>
                                 {/* Bottom-Left Callout */}
                                 <div className="absolute left-[-12px] top-[292px] flex items-start z-30">
                                     <div className="mr-2.5 text-right w-[132px]">
@@ -569,13 +679,26 @@ const Home = () => {
                                 </div>
 
                                 {/* Bottom-Right Circle: Hiring & Offers (#2c7b6f Teal Ring) */}
-                                <div className="absolute left-[244px] top-[164px] w-[168px] h-[168px] rounded-full border-[11px] border-[#2c7b6f] overflow-hidden shadow-lg bg-white z-30 transition-transform duration-500 hover:scale-105">
-                                    <img
-                                        src="https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=70&w=600&auto=format&fit=crop"
-                                        alt="Campus Offers and Onboarding"
-                                        className="w-full h-full object-cover"
+                                <motion.div
+                                    initial={{ rotate: 0 }}
+                                    whileInView={{ rotate: 360 }}
+                                    viewport={{ once: true, amount: 0.15 }}
+                                    transition={{ duration: 1.15, delay: 1.36, ease: [0.22, 1, 0.36, 1] }}
+                                    className="absolute left-[244px] top-[164px] w-[168px] h-[168px] rounded-full p-[3px] shadow-lg bg-white z-30 transition-transform duration-500 hover:scale-105"
+                                >
+                                    <motion.div
+                                        animate={{ rotate: 360 }}
+                                        transition={{ duration: 9, repeat: Infinity, ease: 'linear', delay: 2.51 }}
+                                        className="absolute inset-0 rounded-full border-[11px] border-[#2c7b6f] border-t-emerald-200 pointer-events-none"
                                     />
-                                </div>
+                                    <div className="relative w-full h-full rounded-full overflow-hidden border-[8px] border-transparent">
+                                        <img
+                                            src="https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=70&w=600&auto=format&fit=crop"
+                                            alt="Campus Offers and Onboarding"
+                                            className="w-full h-full object-cover"
+                                        />
+                                    </div>
+                                </motion.div>
                                 {/* Bottom-Right Callout */}
                                 <div className="absolute left-[378px] top-[292px] flex items-start z-40">
                                     <div className="flex items-center mt-1 shrink-0">
@@ -610,9 +733,17 @@ const Home = () => {
                                         border: 'border-[#2c7b6f]',
                                         img: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=70&w=600&auto=format&fit=crop'
                                     }
-                                ].map((item) => (
+                                ].map((item, idx) => (
                                     <div key={item.title} className="flex items-center gap-4 p-3 rounded-2xl border border-gray-200 bg-gray-50/70">
-                                        <img src={item.img} alt={item.title} className={`w-16 h-16 rounded-full object-cover border-[5px] ${item.border} shrink-0`} />
+                                        <motion.img
+                                            src={item.img}
+                                            alt={item.title}
+                                            initial={{ rotate: 0 }}
+                                            whileInView={{ rotate: idx === 1 ? -360 : 360 }}
+                                            viewport={{ once: true, amount: 0.2 }}
+                                            transition={{ duration: 1.1, delay: 0.9 + idx * 0.15, ease: [0.22, 1, 0.36, 1] }}
+                                            className={`w-16 h-16 rounded-full object-cover border-[5px] ${item.border} shrink-0`}
+                                        />
                                         <div>
                                             <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">{item.title}</p>
                                             <p className="text-xs text-slate-600 mt-0.5">{item.desc}</p>
@@ -620,14 +751,14 @@ const Home = () => {
                                     </div>
                                 ))}
                             </div>
-                        </div>
+                        </motion.div>
                     </div>
                 </div>
-            </motion.section>
+            </section>
 
             {/* Features Workflow Section */}
 
-            <motion.div initial={{ opacity: 0, y: 75 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "30px" }} transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }} id="tour-features" className="bg-gray-50 py-16">
+            <motion.div initial={{ opacity: 0, y: 95 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.1 }} transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }} id="tour-features" className="bg-gray-50 py-16">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="text-center max-w-3xl mx-auto mb-12">
                         <h2 className="text-sm font-bold tracking-widest text-black uppercase">
@@ -656,29 +787,44 @@ const Home = () => {
                             {/* Timeline Line */}
                             <div className={`hidden md:flex justify-between items-center relative mb-12 px-10 ${rowIdx > 0 ? 'mt-16' : ''}`}>
                                 <div className={`absolute left-0 right-0 h-1 transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].bgDark : 'bg-blue-900'} top-1/2 transform -translate-y-1/2 z-0`}></div>
-                                {row.map((item) => (
-                                    <div key={item.num} className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg">
+                                {row.map((item, itemIdx) => (
+                                    <motion.div
+                                        key={item.num}
+                                        initial={{ opacity: 0, scale: 0.5 }}
+                                        whileInView={{ opacity: 1, scale: 1 }}
+                                        viewport={{ once: true, amount: 0.2 }}
+                                        transition={{ duration: 0.5, delay: itemIdx * 0.1, ease: [0.22, 1, 0.36, 1] }}
+                                        className="relative z-10 bg-gray-50 text-black rounded-full h-10 w-10 flex items-center justify-center font-extrabold text-lg"
+                                    >
                                         {item.num}
-                                    </div>
+                                    </motion.div>
                                 ))}
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                                {row.map(({ num, title, desc, Icon }) => (
-                                    <div key={num} tabIndex="0" className="feature-card group relative h-[168px] px-6 py-6 focus:outline-none rounded-2xl bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-300 overflow-hidden cursor-pointer flex items-center justify-center">
-                                        {/* Compact resting view matching reference size: centered icon + centered bold title */}
-                                        <div className="flex flex-col items-center justify-center text-center transition-opacity duration-200 group-hover:opacity-0 group-focus:opacity-0">
-                                            <Icon className="h-7 w-7 text-gray-600 mb-3.5 stroke-[1.75]" />
-                                            <h3 className="text-sm font-bold tracking-widest text-black leading-snug max-w-[180px]">{title}</h3>
-                                        </div>
-                                        {/* Full description revealed on hover/focus without changing compact card height */}
-                                        <div className="absolute inset-0 px-6 py-5 flex flex-col items-center justify-center text-center opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200">
-                                            <h4 className="text-xs font-bold tracking-widest text-black mb-2">{title}</h4>
-                                            <p className="text-xs text-gray-500 font-normal italic leading-relaxed tracking-wide line-clamp-4">
+                                {row.map(({ num, title, desc, Icon }, cardIdx) => (
+                                    <motion.div
+                                        key={num}
+                                        initial={{ opacity: 0, y: 40 }}
+                                        whileInView={{ opacity: 1, y: 0 }}
+                                        viewport={{ once: true, amount: 0.15 }}
+                                        transition={{ duration: 0.65, delay: cardIdx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                                        tabIndex="0"
+                                        className="feature-card group relative h-[168px] px-6 py-6 focus:outline-none rounded-2xl bg-white border-2 border-gray-100/50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)] hover:-translate-y-1.5 focus:-translate-y-1.5 hover:border-slate-900 focus:border-slate-900 hover:shadow-2xl focus:shadow-2xl transition-all duration-300 overflow-hidden cursor-pointer flex items-center justify-center"
+                                    >
+                                        {/* Curtain Back Layer: Full description revealed underneath as front curtain lifts up */}
+                                        <div className="absolute inset-0 px-6 py-5 bg-gradient-to-b from-slate-50 to-white flex flex-col items-center justify-center text-center translate-y-4 opacity-0 group-hover:translate-y-0 group-focus:translate-y-0 group-hover:opacity-100 group-focus:opacity-100 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] z-10">
+                                            <h4 className="text-xs font-bold tracking-widest text-blue-900 mb-2">{title}</h4>
+                                            <p className="text-xs text-gray-600 font-normal italic leading-relaxed tracking-wide line-clamp-4">
                                                 {desc}
                                             </p>
                                         </div>
-                                    </div>
+                                        {/* Front Curtain Layer: Centered icon + title lifts straight UP from bottom to top on hover/focus */}
+                                        <div className="absolute inset-0 px-6 py-6 bg-white flex flex-col items-center justify-center text-center translate-y-0 group-hover:-translate-y-full group-focus:-translate-y-full transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] z-20 will-change-transform border-b-2 border-slate-200/80">
+                                            <Icon className="h-7 w-7 text-gray-600 mb-3.5 stroke-[1.75]" />
+                                            <h3 className="text-sm font-bold tracking-widest text-black leading-snug max-w-[180px]">{title}</h3>
+                                        </div>
+                                    </motion.div>
                                 ))}
                             </div>
                         </React.Fragment>
@@ -687,10 +833,16 @@ const Home = () => {
             </motion.div>
 
             {/* Our Partners Section (Infinite Marquee) */}
-            <motion.div initial={{ opacity: 0, y: 75 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "30px" }} transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }} id="tour-marquee" className="bg-gray-100 py-12 border-b border-gray-200 overflow-hidden relative flex flex-col items-center shadow-inner">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8 text-center z-10">
+            <div id="tour-marquee" className="bg-gray-100 py-12 border-b border-gray-200 overflow-hidden relative flex flex-col items-center shadow-inner">
+                <motion.div
+                    initial={{ opacity: 0, x: 65 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                    className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8 text-center z-10"
+                >
                     <p id="tour-marquee-container" className="text-sm font-bold tracking-widest text-black uppercase">Trusted by industry leaders & top universities</p>
-                </div>
+                </motion.div>
                 
                 {/* Gradient Masks for smooth fade on edges */}
                 <div className="absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-gray-100 to-transparent z-10 pointer-events-none"></div>
@@ -756,19 +908,19 @@ const Home = () => {
                         ))}
                     </div>
                 </div>
-            </motion.div>
+            </div>
 
             {/* Vision to Placement Workflow Strip (Clean Light Editorial Section) */}
-            <motion.section
-                initial={{ opacity: 0, y: 50 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "30px" }}
-                transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                className="bg-white py-12 sm:py-16 md:py-20 border-b border-gray-200"
-            >
+            <section className="bg-white py-12 sm:py-16 md:py-20 border-b border-gray-200 overflow-x-clip">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    {/* Centered Editorial Callout Header */}
-                    <div className="max-w-3xl mx-auto text-center space-y-3.5 sm:space-y-4 mb-10 sm:mb-12">
+                    {/* Centered Editorial Callout Header - slides in from left and settles in place */}
+                    <motion.div
+                        initial={{ opacity: 0, x: -90 }}
+                        whileInView={{ opacity: 1, x: 0 }}
+                        viewport={{ once: true, amount: 0.2 }}
+                        transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                        className="max-w-3xl mx-auto text-center space-y-3.5 sm:space-y-4 mb-10 sm:mb-12"
+                    >
                         <div className="flex items-center justify-center gap-2 sm:gap-3">
                             <span className={`h-px w-4 sm:w-6 shrink-0 ${pageStyles[pageTheme].bgDark}`} />
                             <p className={`text-[10px] sm:text-[11px] font-bold tracking-[0.12em] sm:tracking-[0.2em] uppercase whitespace-nowrap transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].syncText : 'text-blue-700'}`}>
@@ -777,7 +929,12 @@ const Home = () => {
                             <span className={`h-px w-4 sm:w-6 shrink-0 ${pageStyles[pageTheme].bgDark}`} />
                         </div>
                         <h2 className="font-serif text-2xl sm:text-4xl lg:text-[42px] leading-[1.2] sm:leading-[1.15] font-normal text-blue-950 tracking-tight px-2 sm:px-0">
-                            Let&apos;s bring your vision to life.
+                            <TypewriterText
+                                text="Let's bring your vision to life."
+                                startDelay={800}
+                                speed={85}
+                                showCursor={false}
+                            />
                         </h2>
                         <div className="pt-1 sm:pt-2">
                             <Link
@@ -796,7 +953,7 @@ const Home = () => {
                                 <ArrowUpRight className="relative z-10 w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                             </Link>
                         </div>
-                    </div>
+                    </motion.div>
 
                     {/* 3-Step Horizontal Text Row (Symmetrical centered stack on Android, 3-col on desktop) */}
                     <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8">
@@ -816,8 +973,15 @@ const Home = () => {
                                 title: 'Selection & Offer',
                                 desc: 'Verified skill evaluations, digital offer acceptance, and onboarding tracking.'
                             }
-                        ].map((step) => (
-                            <div key={step.num} className="space-y-2.5 sm:space-y-3 text-center sm:text-left pb-5 border-b border-gray-100 last:border-b-0 last:pb-0 sm:border-b-0 sm:pb-0">
+                        ].map((step, stepIdx) => (
+                            <motion.div
+                                key={step.num}
+                                initial={{ opacity: 0, x: -55 }}
+                                whileInView={{ opacity: 1, x: 0 }}
+                                viewport={{ once: true, amount: 0.2 }}
+                                transition={{ duration: 0.75, delay: 0.12 + stepIdx * 0.15, ease: [0.22, 1, 0.36, 1] }}
+                                className="space-y-2.5 sm:space-y-3 text-center sm:text-left pb-5 border-b border-gray-100 last:border-b-0 last:pb-0 sm:border-b-0 sm:pb-0"
+                            >
                                 <div className="flex items-center justify-center sm:justify-start gap-3">
                                     <span className="h-px w-8 bg-blue-200 sm:hidden" />
                                     <span className={`font-serif text-xl sm:text-2xl leading-none font-normal transition-colors duration-500 ${isPaused ? pageStyles[pageTheme].syncText : 'text-blue-700'}`}>
@@ -831,14 +995,14 @@ const Home = () => {
                                 <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed max-w-xs mx-auto sm:max-w-none sm:mx-0">
                                     {step.desc}
                                 </p>
-                            </div>
+                            </motion.div>
                         ))}
                     </div>
                 </div>
-            </motion.section>
+            </section>
 
             {/* Success Stories / Testimonials */}
-            <motion.div initial={{ opacity: 0, y: 75 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "30px" }} transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }} id="tour-testimonials" className="bg-gray-50 py-20 border-t border-gray-100">
+            <motion.div initial={{ opacity: 0, y: 95 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.1 }} transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }} id="tour-testimonials" className="bg-gray-50 py-20 border-t border-gray-100 overflow-x-clip">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="text-center max-w-3xl mx-auto mb-16">
                         <h2 id="tour-testimonials-heading" className="text-sm font-bold tracking-widest text-black uppercase">
@@ -850,100 +1014,145 @@ const Home = () => {
                     </div>
 
                     
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                        {/* Testimonial 1 */}
-                        <motion.div initial="initial" whileHover="hover" whileTap="hover" whileInView={isMobile ? "hover" : undefined} viewport={{ once: false, margin: "-50px", amount: 0.5 }} className="bg-white rounded-xl shadow-sm hover:shadow-xl transition-all duration-300 relative border border-gray-300 hover:border-blue-400 overflow-hidden cursor-pointer group h-64 flex flex-col justify-end">
-                            {/* Default Visible State (Minimal & Professional) */}
-                            <div className={`absolute inset-0 flex flex-col items-center justify-center p-8 transition-opacity duration-300 group-hover:opacity-0 z-10 transition-colors duration-500 ${pageStyles[pageTheme].cardBg}`}>
-                                <div className="w-24 h-24 rounded-full mb-4">
-                                    <img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=facearea&facepad=2&w=150&h=150&q=60" alt="Aryan Sharma" loading="lazy" decoding="async" className="w-full h-full object-cover rounded-full border-2 border-white shadow-sm" />
-                                </div>
-                                <h4 className="text-sm font-bold tracking-widest text-black mb-1">Aryan Sharma</h4>
-                                <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide text-center">Placed at TechCorp</p>
-                            </div>
+                    <div
+                        className="max-w-5xl mx-auto"
+                        onMouseLeave={() => setActiveTestimonial(null)}
+                    >
+                        {(() => {
+                            const stories = [
+                                {
+                                    id: 'aryan',
+                                    name: 'Aryan Sharma',
+                                    role: 'Placed at TechCorp',
+                                    img: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=facearea&facepad=2&w=150&h=150&q=60',
+                                    quote: "Honestly, the platform made applying for jobs so much less stressful. It instantly flagged missing keywords in my resume before I applied, which ended up getting me my first big internship.",
+                                    ring: 'ring-blue-500 border-blue-500'
+                                },
+                                {
+                                    id: 'priya',
+                                    name: 'Priya Reddy',
+                                    role: 'Talent Acquisition, InnovateInc',
+                                    img: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=facearea&facepad=2.2&w=150&h=150&q=60',
+                                    quote: "We used to spend weeks filtering through unverified campus applications. Now, we just set our requirements and the system hands us a pipeline of vetted students ready for interviews.",
+                                    ring: 'ring-amber-500 border-amber-500'
+                                },
+                                {
+                                    id: 'manish',
+                                    name: 'Dr. Manish Kumar',
+                                    role: 'TPO Head, Global Institute',
+                                    img: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=facearea&facepad=2&w=150&h=150&q=60',
+                                    quote: "It completely modernized our placement cell. I can see exactly which companies are viewing our students' profiles and generate placement reports for the dean with one click.",
+                                    ring: 'ring-emerald-500 border-emerald-500'
+                                },
+                                {
+                                    id: 'rohan',
+                                    name: 'Rohan Mehta',
+                                    role: 'Software Engineer, CloudScale',
+                                    img: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=facearea&facepad=2&w=150&h=150&q=60',
+                                    quote: "The AI mock interviews and real-time drive alerts kept me ahead of every round. Going from campus prep to my final offer letter felt completely organized and transparent.",
+                                    ring: 'ring-indigo-500 border-indigo-500'
+                                },
+                                {
+                                    id: 'sneha',
+                                    name: 'Sneha Verma',
+                                    role: 'Data Analyst, FinEdge Labs',
+                                    img: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=facearea&facepad=2&w=150&h=150&q=60',
+                                    quote: "Skill-gap insights showed me the exact SQL and analytics projects I was missing. Within two months of fixing those gaps, I cleared three consecutive recruiter shortlists.",
+                                    ring: 'ring-rose-500 border-rose-500'
+                                }
+                            ];
+                            const selectedStory = stories.find((s) => s.id === activeTestimonial) || null;
 
-                            {/* Hover Reveal State */}
-                            <motion.div 
-                                variants={{
-                                    initial: { clipPath: 'circle(0% at 100% 0%)' },
-                                    hover: { clipPath: 'circle(150% at 100% 0%)' }
-                                }}
-                                transition={{ type: "tween", ease: "easeInOut", duration: 0.5 }}
-                                className="absolute inset-0 z-20 p-8 flex flex-col justify-center transition-colors duration-500 bg-white shadow-inner"
-                            >
-                                <p className="text-gray-700 italic mb-6 leading-relaxed relative z-10 text-sm font-medium">
-                                    "Honestly, the platform made applying for jobs so much less stressful. It instantly flagged missing keywords in my resume before I applied, which ended up getting me my first big internship."
-                                </p>
-                                <div className="text-sm font-bold tracking-widest text-black">
-                                    Aryan Sharma
-                                </div>
-                            </motion.div>
-                        </motion.div>
+                            return (
+                                <>
+                                    {/* Circular profile avatars only (no rectangular card wrapper) */}
+                                    <div className="flex flex-wrap items-start justify-center gap-8 sm:gap-10 md:gap-14">
+                                        {stories.map((story, idx) => {
+                                            const isActive = activeTestimonial === story.id;
+                                            return (
+                                                <motion.button
+                                                    key={story.id}
+                                                    type="button"
+                                                    initial={{ opacity: 0, y: 30, scale: 0.9 }}
+                                                    whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                                                    viewport={{ once: true, amount: 0.2 }}
+                                                    transition={{ duration: 0.65, delay: idx * 0.12, ease: [0.22, 1, 0.36, 1] }}
+                                                    onMouseEnter={() => setActiveTestimonial(story.id)}
+                                                    onFocus={() => setActiveTestimonial(story.id)}
+                                                    onClick={() => setActiveTestimonial((prev) => (prev === story.id ? null : story.id))}
+                                                    className="group flex flex-col items-center text-center cursor-pointer focus:outline-none"
+                                                >
+                                                    <div
+                                                        className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 transition-all duration-300 ${
+                                                            isActive
+                                                                ? `scale-110 ring-4 ring-offset-2 ring-offset-gray-50 shadow-xl ${story.ring}`
+                                                                : 'border-2 border-white shadow-md hover:scale-105 hover:shadow-lg'
+                                                        }`}
+                                                    >
+                                                        <img
+                                                            src={story.img}
+                                                            alt={story.name}
+                                                            loading="lazy"
+                                                            decoding="async"
+                                                            className="w-full h-full object-cover rounded-full"
+                                                        />
+                                                    </div>
+                                                    <h4 className={`mt-4 text-sm font-bold tracking-widest transition-colors duration-200 ${isActive ? 'text-blue-900' : 'text-black'}`}>
+                                                        {story.name}
+                                                    </h4>
+                                                    <p className="mt-0.5 text-xs text-gray-500 font-normal italic max-w-[160px]">
+                                                        {story.role}
+                                                    </p>
+                                                </motion.button>
+                                            );
+                                        })}
+                                    </div>
 
-                        {/* Testimonial 2 */}
-                        <motion.div initial="initial" whileHover="hover" whileTap="hover" whileInView={isMobile ? "hover" : undefined} viewport={{ once: false, margin: "-50px", amount: 0.5 }} className="bg-white rounded-xl shadow-sm hover:shadow-xl transition-all duration-300 relative border border-gray-300 hover:border-blue-400 overflow-hidden cursor-pointer group h-64 flex flex-col justify-end">
-                            {/* Default Visible State */}
-                            <div className={`absolute inset-0 flex flex-col items-center justify-center p-8 transition-opacity duration-300 group-hover:opacity-0 z-10 transition-colors duration-500 ${pageStyles[pageTheme].cardBg}`}>
-                                <div className="w-24 h-24 rounded-full mb-4">
-                                    <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=facearea&facepad=2.2&w=150&h=150&q=60" alt="Priya Reddy" loading="lazy" decoding="async" className="w-full h-full object-cover rounded-full border-2 border-white shadow-sm" />
-                                </div>
-                                <h4 className="text-sm font-bold tracking-widest text-black mb-1">Priya Reddy</h4>
-                                <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide text-center">Talent Acquisition, InnovateInc</p>
-                            </div>
-
-                            {/* Hover Reveal State */}
-                            <motion.div 
-                                variants={{
-                                    initial: { clipPath: 'circle(0% at 100% 0%)' },
-                                    hover: { clipPath: 'circle(150% at 100% 0%)' }
-                                }}
-                                transition={{ type: "tween", ease: "easeInOut", duration: 0.5 }}
-                                className="absolute inset-0 z-20 p-8 flex flex-col justify-center transition-colors duration-500 bg-white shadow-inner"
-                            >
-                                <p className="text-gray-700 italic mb-6 leading-relaxed relative z-10 text-sm font-medium">
-                                    "We used to spend weeks filtering through unverified campus applications. Now, we just set our requirements and the system hands us a pipeline of vetted students ready for interviews."
-                                </p>
-                                <div className="text-sm font-bold tracking-widest text-black">
-                                    Priya Reddy
-                                </div>
-                            </motion.div>
-                        </motion.div>
-
-                        {/* Testimonial 3 */}
-                        <motion.div initial="initial" whileHover="hover" whileTap="hover" whileInView={isMobile ? "hover" : undefined} viewport={{ once: false, margin: "-50px", amount: 0.5 }} className="bg-white rounded-xl shadow-sm hover:shadow-xl transition-all duration-300 relative border border-gray-300 hover:border-blue-400 overflow-hidden cursor-pointer group h-64 flex flex-col justify-end">
-                            {/* Default Visible State */}
-                            <div className={`absolute inset-0 flex flex-col items-center justify-center p-8 transition-opacity duration-300 group-hover:opacity-0 z-10 transition-colors duration-500 ${pageStyles[pageTheme].cardBg}`}>
-                                <div className="w-24 h-24 rounded-full mb-4">
-                                    <img src="https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=facearea&facepad=2&w=150&h=150&q=60" alt="Dr. Manish Kumar" loading="lazy" decoding="async" className="w-full h-full object-cover rounded-full border-2 border-white shadow-sm" />
-                                </div>
-                                <h4 className="text-sm font-bold tracking-widest text-black mb-1">Dr. Manish Kumar</h4>
-                                <p className="text-sm text-gray-500 font-normal italic leading-relaxed tracking-wide text-center">TPO Head, Global Institute</p>
-                            </div>
-
-                            {/* Hover Reveal State */}
-                            <motion.div 
-                                variants={{
-                                    initial: { clipPath: 'circle(0% at 100% 0%)' },
-                                    hover: { clipPath: 'circle(150% at 100% 0%)' }
-                                }}
-                                transition={{ type: "tween", ease: "easeInOut", duration: 0.5 }}
-                                className="absolute inset-0 z-20 p-8 flex flex-col justify-center transition-colors duration-500 bg-white shadow-inner"
-                            >
-                                <p className="text-gray-700 italic mb-6 leading-relaxed relative z-10 text-sm font-medium">
-                                    "It completely modernized our placement cell. I can see exactly which companies are viewing our students' profiles and generate placement reports for the dean with one click."
-                                </p>
-                                <div className="text-sm font-bold tracking-widest text-black">
-                                    Dr. Manish Kumar
-                                </div>
-                            </motion.div>
-                        </motion.div>
+                                    {/* Horizontal Quote Card Revealed on Hover / Tap */}
+                                    <div className="min-h-[120px] mt-8 sm:mt-10 flex items-start justify-center">
+                                        <AnimatePresence mode="wait">
+                                            {selectedStory && (
+                                                <motion.div
+                                                    key={selectedStory.id}
+                                                    initial={{ opacity: 0, x: -28, scale: 0.98 }}
+                                                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                                                    exit={{ opacity: 0, x: 28, scale: 0.98 }}
+                                                    transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                                                    className="w-full max-w-3xl bg-white rounded-2xl border border-gray-200 shadow-lg px-6 py-5 sm:px-8 sm:py-6 flex flex-col sm:flex-row items-center gap-5 sm:gap-6 text-center sm:text-left"
+                                                >
+                                                    <img
+                                                        src={selectedStory.img}
+                                                        alt={selectedStory.name}
+                                                        className={`w-16 h-16 rounded-full object-cover border-2 shrink-0 shadow-sm ${selectedStory.ring}`}
+                                                    />
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="text-gray-700 italic leading-relaxed text-sm font-medium">
+                                                            &ldquo;{selectedStory.quote}&rdquo;
+                                                        </p>
+                                                        <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 justify-center sm:justify-start">
+                                                            <span className="text-xs font-bold tracking-widest text-black uppercase">
+                                                                {selectedStory.name}
+                                                            </span>
+                                                            <span className="hidden sm:inline text-gray-300">|</span>
+                                                            <span className="text-xs text-gray-500 italic">
+                                                                {selectedStory.role}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                </motion.div>
+                                            )}
+                                        </AnimatePresence>
+                                    </div>
+                                </>
+                            );
+                        })()}
                     </div>
                     {/* Unified Placement Ecosystem Card with Premium Hover Effects */}
                     <motion.div 
-                        initial={{ opacity: 0, y: 75 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        viewport={{ once: true, margin: "30px" }}
-                        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                        initial={{ opacity: 0, x: 85 }}
+                        whileInView={{ opacity: 1, x: 0 }}
+                        viewport={{ once: true, amount: 0.12 }}
+                        transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
                         className="mt-12 md:mt-16 relative overflow-hidden rounded-none bg-[#07183d] border border-blue-900/50 hover:border-blue-400/60 shadow-[0_25px_60px_-15px_rgba(2,10,35,0.75)] hover:shadow-[0_30px_80px_-10px_rgba(2,10,35,0.95),0_0_50px_rgba(59,130,246,0.25)] transition-all duration-500 hover:-translate-y-1.5 group/card"
                     >
                         {/* Shimmering Top Accent Line on Card Hover */}
@@ -1020,10 +1229,10 @@ const Home = () => {
 
             {/* FAQ Section */}
             <motion.section 
-                initial={{ opacity: 0, y: 75 }}
+                initial={{ opacity: 0, y: 95 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "30px" }}
-                transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                viewport={{ once: true, amount: 0.1 }}
+                transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
                 className="py-24 bg-slate-50 relative overflow-hidden"
             >
                 <div className="max-w-4xl mx-auto px-4 md:px-8 relative z-10">
@@ -1075,7 +1284,7 @@ const Home = () => {
             </motion.section>
 
             {/* CTA Banner Styled like Hero */}
-            <motion.div initial={{ opacity: 0, y: 75 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "30px" }} transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }} className={`group/cta mt-8 sm:mt-16 mx-4 sm:mx-8 lg:mx-16 rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl mb-12 sm:mb-20 relative transition-all duration-700 hover:scale-[1.02] hover:shadow-2xl focus:shadow-2xl h-[280px] sm:h-[360px] md:h-[450px]`}>
+            <motion.div initial={{ opacity: 0, scale: 0.92, y: 40 }} whileInView={{ opacity: 1, scale: 1, y: 0 }} viewport={{ once: true, amount: 0.15 }} transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }} className={`group/cta mt-8 sm:mt-16 mx-4 sm:mx-8 lg:mx-16 rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl mb-12 sm:mb-20 relative transition-all duration-700 hover:scale-[1.02] hover:shadow-2xl focus:shadow-2xl h-[280px] sm:h-[360px] md:h-[450px]`}>
                 
                 {/* 1. Full screen background image */}
                 <div 

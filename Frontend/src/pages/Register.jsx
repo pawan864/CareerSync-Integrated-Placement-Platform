@@ -183,9 +183,9 @@ const Register = () => {
 
     return (
                 <motion.div 
-            initial={{ opacity: 0.92, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
+            initial={{ opacity: 0.2, y: 18, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
             className="fixed inset-0 w-full h-full overflow-hidden flex font-sans"
         >
             {/* Left Side - Dark Navy */}

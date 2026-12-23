@@ -1,5 +1,5 @@
 import React, { useContext, useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../context/AuthContext';
 import { GraduationCap, Menu, X, ChevronDown, Eye, User, LayoutDashboard, Settings, LogOut } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -23,6 +23,7 @@ const readCachedNavbarConfig = () => {
 const Navbar = () => {
     const { user, logout } = useContext(AuthContext);
     const navigate = useNavigate();
+    const location = useLocation();
 
     const [scrolled, setScrolled] = useState(() => (typeof window !== 'undefined' ? window.scrollY > 20 : false));
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -256,18 +257,11 @@ const Navbar = () => {
     }, []);
 
     const handleLogout = async () => {
-        const userRole = user?.role;
+        const currentPath = location.pathname;
+        if (currentPath.startsWith('/profile') || currentPath.startsWith('/skill-gap')) {
+            navigate('/', { replace: true });
+        }
         await logout();
-        const portalMap = {
-            admin: 'Admin',
-            student: 'Student',
-            tpo: 'TPO',
-            recruiter: 'Recruiter',
-            industry: 'Recruiter',
-            faculty: 'Faculty'
-        };
-        const targetPortal = portalMap[userRole?.toLowerCase()] || 'Student';
-        navigate(`/login?portal=${targetPortal}`, { state: { portal: targetPortal } });
     };
 
     const dynamicStyles = {
