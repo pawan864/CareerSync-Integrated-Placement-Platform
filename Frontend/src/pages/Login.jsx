@@ -525,7 +525,9 @@ const Login = () => {
                         : '/student-dashboard';
                     setLoginSuccess(true);
                     setIsVerifying(false);
-                    completeLoginRedirect(targetPath);
+                    setTimeout(() => {
+                        completeLoginRedirect(targetPath);
+                    }, 600);
                 } else {
                     setIsVerifying(false);
                 }
