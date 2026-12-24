@@ -16,7 +16,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence, useInView } from 'framer-motion';
-import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, ArrowUpRight, Cookie, X, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, ArrowUpRight, Cookie, X, ChevronDown, ChevronLeft, ChevronRight, Search, Mail } from 'lucide-react';
 import { roleWorkflows } from '../data/roleWorkflows';
 import api from '../services/api';
 
@@ -1832,6 +1832,64 @@ const Home = () => {
                     </div>
                 </div>
             </motion.section>
+
+            {/* Career With Us Section */}
+            <section className="bg-[#f6f7f9] border-t border-slate-200/80 py-16 lg:py-20 overflow-x-clip">
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <motion.h2
+                        initial={{ opacity: 0, y: 20 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        viewport={{ once: true, amount: 0.2 }}
+                        transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                        className="text-center text-xl sm:text-2xl font-bold tracking-[0.06em] text-slate-800 uppercase mb-10 sm:mb-12"
+                    >
+                        Career With Us
+                    </motion.h2>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+                        <motion.div
+                            initial={{ opacity: 0, x: -35 }}
+                            whileInView={{ opacity: 1, x: 0 }}
+                            viewport={{ once: true, amount: 0.15 }}
+                            transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                            className="lg:col-span-6 flex items-center justify-center"
+                        >
+                            <img
+                                src="/career-with-us.png"
+                                alt="Join the CareerSync Team"
+                                loading="lazy"
+                                decoding="async"
+                                className="w-full max-w-lg h-auto object-contain select-none"
+                            />
+                        </motion.div>
+
+                        <motion.div
+                            initial={{ opacity: 0, x: 35 }}
+                            whileInView={{ opacity: 1, x: 0 }}
+                            viewport={{ once: true, amount: 0.15 }}
+                            transition={{ duration: 0.75, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+                            className="lg:col-span-6 space-y-8 text-left"
+                        >
+                            <p className="text-[15px] sm:text-base text-slate-600 leading-relaxed">
+                                We are committed to quality and integrity, and strongly believe the success of our students depends greatly on the competence and attitude of our experts. If you feel that you have the right mindset and also passion and dedication, do contact us. We always welcome fresh talent.
+                            </p>
+
+                            <div className="space-y-2">
+                                <p className="text-[15px] text-slate-700 leading-relaxed">
+                                    To become a part of CareerSync Team, please send your resume to
+                                </p>
+                                <a
+                                    href="mailto:talent@careersync.com"
+                                    className="inline-flex items-center gap-2 text-sm sm:text-[15px] font-semibold text-indigo-700 hover:text-indigo-900 hover:underline transition-colors"
+                                >
+                                    <Mail className="w-4 h-4 shrink-0" />
+                                    <span>talent@careersync.com</span>
+                                </a>
+                            </div>
+                        </motion.div>
+                    </div>
+                </div>
+            </section>
 
             {/* CTA Banner Styled like Hero */}
             <motion.div initial={{ opacity: 0, scale: 0.92, y: 40 }} whileInView={{ opacity: 1, scale: 1, y: 0 }} viewport={{ once: true, amount: 0.15 }} transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }} className={`group/cta mt-8 sm:mt-16 mx-4 sm:mx-8 lg:mx-16 rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl mb-12 sm:mb-20 relative transition-all duration-700 hover:scale-[1.02] hover:shadow-2xl focus:shadow-2xl h-[280px] sm:h-[360px] md:h-[450px]`}>
