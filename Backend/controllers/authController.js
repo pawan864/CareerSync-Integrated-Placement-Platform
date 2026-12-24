@@ -215,10 +215,40 @@ exports.login = async (req, res, next) => {
 // @access  Public
 exports.verifyOtp = async (req, res, next) => {
     try {
-        const { userId, otp } = req.body;
+        const { userId, otp, turnstileToken } = req.body;
         
         if (!userId || !otp) {
             return res.status(400).json({ success: false, error: 'Please provide user ID and OTP' });
+        }
+
+        // Turnstile Verification
+        if (!turnstileToken) {
+            return res.status(400).json({
+                success: false,
+                error: 'Please complete the security check below before verifying your OTP.'
+            });
+        }
+
+        const formData = new URLSearchParams();
+        formData.append('secret', process.env.TURNSTILE_SECRET_KEY || '0x4AAAAAAFRwCTSCRIo9uqjIKmFn8DGR7LU');
+        formData.append('response', turnstileToken);
+
+        const turnstileResponse = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+            method: 'POST',
+            body: formData
+        });
+
+        const turnstileOutcome = await turnstileResponse.json();
+
+        if (!turnstileOutcome.success) {
+            console.error('Turnstile verification failed in verifyOtp:', turnstileOutcome);
+            const isExpiredOrDuplicate = turnstileOutcome['error-codes']?.includes('timeout-or-duplicate');
+            return res.status(400).json({
+                success: false,
+                error: isExpiredOrDuplicate
+                    ? 'Security check expired. Please complete the security check again before verifying your OTP.'
+                    : 'Security check failed. Please try again.'
+            });
         }
 
         const crypto = require('crypto');

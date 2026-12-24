@@ -397,6 +397,12 @@ const Login = () => {
         setError('');
         
         const isResendOtp = otpSent && timeLeft === 0;
+        const isVerifyStep = otpSent && timeLeft > 0;
+
+        if (isVerifyStep && otp.join('').trim().length < 6) {
+            setError('Please enter the complete 6-digit OTP to continue.');
+            return;
+        }
 
         // If resending OTP, we need a fresh Turnstile token.
         // If we don't already have a fresh token waiting, refresh Turnstile now.
@@ -405,7 +411,7 @@ const Login = () => {
         }
 
         let activeToken = isLocalhost ? 'local-bypass' : (turnstileTokenRef.current || turnstileToken);
-        if (!isLocalhost && !activeToken && (!otpSent || timeLeft === 0)) {
+        if (!isLocalhost && !activeToken) {
             // Auto-wait up to 4.0 seconds for Turnstile to finish resolving without restarting an active check
             setIsVerifying(true);
             if (loginFailedRef.current) {
@@ -422,8 +428,13 @@ const Login = () => {
             setIsVerifying(false);
         }
         
-        if (!isLocalhost && !activeToken && (!otpSent || timeLeft === 0)) {
-            setError(isResendOtp ? 'Please complete the security check below to resend OTP.' : 'Please complete the security check below.');
+        if (!isLocalhost && !activeToken) {
+            const securityMsg = isVerifyStep
+                ? 'Please complete the security check below before verifying your OTP.'
+                : isResendOtp
+                    ? 'Please complete the security check below to resend OTP.'
+                    : 'Please complete the security check below to continue.';
+            setError(securityMsg);
             return;
         }
 
@@ -502,7 +513,7 @@ const Login = () => {
                 const otpString = otp.join('');
                 setIsVerifying(true);
                 
-                const res = await api.post('/auth/verify-otp', { userId, otp: otpString });
+                const res = await api.post('/auth/verify-otp', { userId, otp: otpString, turnstileToken: activeToken });
                 
                 if (res.data.success) {
                     completeAuthSession(res.data.token, res.data.user);

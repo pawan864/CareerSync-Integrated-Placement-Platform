@@ -1,5 +1,6 @@
-import React, { useState, useContext, useEffect } from 'react';
+import React, { useState, useContext, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Turnstile } from '@marsidev/react-turnstile';
 import { AuthContext } from '../context/AuthContext';
 import { ShieldCheck, Lock, Mail, ArrowLeft, Eye, EyeOff, X, AlertCircle, Loader2, Server, Activity } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,6 +18,25 @@ const AdminLogin = () => {
     const [devOtp, setDevOtp] = useState('');
     const [timeLeft, setTimeLeft] = useState(60);
     const [userId, setUserId] = useState(null);
+    const isLocalhost = typeof window !== 'undefined' && (
+        window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1' ||
+        import.meta.env.DEV
+    );
+    const [turnstileToken, setTurnstileToken] = useState('');
+    const [turnstileKey, setTurnstileKey] = useState(0);
+    const turnstileTokenRef = useRef('');
+    const turnstileRef = useRef(null);
+    const resetTurnstile = () => {
+        turnstileTokenRef.current = '';
+        setTurnstileToken('');
+        try {
+            if (typeof window !== 'undefined' && window.turnstile && turnstileRef.current) {
+                turnstileRef.current.reset();
+            }
+        } catch (e) {}
+        setTurnstileKey(prev => prev + 1);
+    };
     const handleOtpChange = (element, index) => {
         if (isNaN(element.value)) return false;
         setOtp([...otp.map((d, idx) => (idx === index ? element.value : d))]);
@@ -92,10 +112,44 @@ const AdminLogin = () => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+        const isVerifyStep = otpSent && timeLeft > 0;
+        const isResendOtp = otpSent && timeLeft === 0;
+
+        if (isVerifyStep && otp.join('').trim().length < 6) {
+            setError('Please enter the complete 6-digit OTP to continue.');
+            return;
+        }
+
+        let activeToken = isLocalhost ? 'local-bypass' : (turnstileTokenRef.current || turnstileToken);
+        if (!isLocalhost && !activeToken) {
+            setIsSubmitting(true);
+            for (let i = 0; i < 40; i++) {
+                await new Promise(res => setTimeout(res, 100));
+                if (turnstileTokenRef.current) {
+                    activeToken = turnstileTokenRef.current;
+                    break;
+                }
+            }
+            setIsSubmitting(false);
+        }
+
+        if (!isLocalhost && !activeToken) {
+            setError(
+                isVerifyStep
+                    ? 'Please complete the security check below before verifying your OTP.'
+                    : isResendOtp
+                        ? 'Please complete the security check below to resend OTP.'
+                        : 'Please complete the security check below to continue.'
+            );
+            return;
+        }
+
+        turnstileTokenRef.current = '';
+        setTurnstileToken('');
         setIsSubmitting(true);
         try {
             if (!otpSent || timeLeft === 0) {
-                const res = await login({ email: email.trim().toLowerCase(), password, portal: 'Admin' });
+                const res = await login({ email: email.trim().toLowerCase(), password, portal: 'Admin', turnstileToken: activeToken });
                 if (res.success && res.userId) {
                     setUserId(res.userId);
                     setOtpSent(true);
@@ -103,6 +157,7 @@ const AdminLogin = () => {
                     setOtp(['', '', '', '', '', '']); // clear old OTP
                     setSuccessMsg('OTP has been sent successfully to your registered mail id');
                     setIsSubmitting(false);
+                    resetTurnstile();
                     import('./admin/AdminDashboard').catch(() => {});
                     if (res.otp) {
                         setDevOtp(res.otp);
@@ -111,21 +166,24 @@ const AdminLogin = () => {
                 } else if (res.success) {
                     navigate('/admin-dashboard', { replace: true });
                 } else {
+                    resetTurnstile();
                     setError('Invalid Admin credentials');
                     setIsSubmitting(false);
                 }
             } else {
                 const otpString = otp.join('');
-                const res = await api.post('/auth/verify-otp', { userId, otp: otpString });
+                const res = await api.post('/auth/verify-otp', { userId, otp: otpString, turnstileToken: activeToken });
                 if (res.data.success) {
                     completeAuthSession(res.data.token, res.data.user);
                     navigate('/admin-dashboard', { replace: true });
                 } else {
+                    resetTurnstile();
                     setError(res.data?.error || 'Invalid OTP');
                     setIsSubmitting(false);
                 }
             }
         } catch (err) {
+            resetTurnstile();
             setError(err.response?.data?.error || 'Login failed. Please try again.');
             setIsSubmitting(false);
         }
@@ -317,6 +375,26 @@ const AdminLogin = () => {
                             </motion.div>
                         )}
                     </AnimatePresence>
+
+                    {!isLocalhost && (
+                        <div className="pt-2 flex justify-center w-full">
+                            <Turnstile
+                                key={turnstileKey}
+                                ref={turnstileRef}
+                                siteKey="0x4AAAAAAFRwCYnHjksWpzIg"
+                                onSuccess={(token) => {
+                                    turnstileTokenRef.current = token;
+                                    setTurnstileToken(token);
+                                    setError('');
+                                }}
+                                onError={() => {
+                                    turnstileTokenRef.current = '';
+                                    setTurnstileToken('');
+                                }}
+                                onExpire={resetTurnstile}
+                            />
+                        </div>
+                    )}
 
                     <motion.div variants={itemVariants} className="pt-4">
                         <button
