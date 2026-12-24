@@ -16,6 +16,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import NavbarCMSModule from './NavbarCMSModule';
 import FlashOffersModule from './FlashOffersModule';
+import PlacementShowcaseModule from './PlacementShowcaseModule';
 import {
     RolePermissionModule,
     DepartmentInstitutionModule,
@@ -8559,7 +8560,7 @@ const AccessControlModule = () => {
 };
 
 const VALID_ADMIN_TABS = [
-    'Overview', 'Navbar CMS', 'Flash Offers', 'User Verification',
+    'Overview', 'Navbar CMS', 'Flash Offers', 'Placement News & Updates', 'User Verification',
     'Role & Permission Management', 'Department & Institution Management',
     'User Activity Monitoring', 'Data Backup & Recovery',
     'Workflow & Approval Management', 'Master Data Management',
@@ -8749,6 +8750,7 @@ const AdminDashboard = () => {
         { name: 'Overview', icon: LayoutDashboard },
         { name: 'Navbar CMS', icon: Menu },
         { name: 'Flash Offers', icon: Flame },
+        { name: 'Placement News & Updates', icon: FileText },
         { name: 'User Verification', icon: UserCheck },
         { name: 'Role & Permission Management', icon: Shield },
         { name: 'Department & Institution Management', icon: Building2 },
@@ -8775,7 +8777,7 @@ const AdminDashboard = () => {
     ];
 
     const ALWAYS_VISIBLE_ADMIN_TABS = new Set([
-        'Overview', 'Navbar CMS', 'Flash Offers', 'Access Control',
+        'Overview', 'Navbar CMS', 'Flash Offers', 'Placement News & Updates', 'Access Control',
         'IGRS Grievance Redressal', 'Settings', 'Profile',
         'Role & Permission Management', 'Department & Institution Management',
         'User Activity Monitoring', 'Data Backup & Recovery',
@@ -8797,6 +8799,8 @@ const AdminDashboard = () => {
                 return <NavbarCMSModule />;
             case 'Flash Offers':
                 return <FlashOffersModule />;
+            case 'Placement News & Updates':
+                return <PlacementShowcaseModule />;
             case 'User Verification':
                 return <VerificationModule />;
             case 'Role & Permission Management':

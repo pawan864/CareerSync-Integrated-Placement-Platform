@@ -16,8 +16,186 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence, useInView } from 'framer-motion';
-import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, ArrowUpRight, Cookie, X, ChevronDown, ChevronRight, Search } from 'lucide-react';
+import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, ArrowUpRight, Cookie, X, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { roleWorkflows } from '../data/roleWorkflows';
+import api from '../services/api';
+
+const PLACEMENT_SHOWCASE_CACHE_KEY = 'careersync_placement_showcase_cache';
+const PLACEMENT_SHOWCASE_SYNC_KEY = 'careersync_placement_showcase_sync';
+
+const DEFAULT_PLACEMENT_SHOWCASE = {
+    eyebrow: 'Placement Highlights · Class of 2026',
+    heading: 'Notable Campus Placements',
+    subtitle: 'Graduates securing full-time roles across engineering, product, analytics, and consulting.',
+    ctaLabel: 'View placement drives',
+    ctaLink: '/jobs',
+    newsEyebrow: 'Campus Noticeboard',
+    newsHeading: 'Placement News and Updates',
+    newsDescription:
+        'Stay informed with real-time selection announcements, upcoming recruitment drive schedules, pre-placement talk circulars, and final offer clearances published directly from the placement cell.',
+    newsLinkLabel: 'View all notices',
+    newsLinkHref: '/support',
+    liveCardTitle: 'Placements',
+    liveStatusLabel: 'Live Updates',
+    scrollDurationSeconds: 20,
+    students: [
+        {
+            name: 'Rishabh Nair',
+            batch: '2026',
+            degree: 'B.Tech CSE',
+            college: 'DTU Delhi',
+            company: 'Microsoft',
+            role: 'Software Engineer',
+            ctc: '₹24 LPA',
+            photo: '/selection-rishabh.jpg',
+            isVisible: true
+        },
+        {
+            name: 'Ananya Kulkarni',
+            batch: '2026',
+            degree: 'B.Tech IT',
+            college: 'VIT Vellore',
+            company: 'Atlassian',
+            role: 'Product Analyst',
+            ctc: '₹19.5 LPA',
+            photo: '/selection-ananya.jpg',
+            isVisible: true
+        },
+        {
+            name: 'Karthik Subramanian',
+            batch: '2026',
+            degree: 'M.Tech ECE',
+            college: 'NIT Surathkal',
+            company: 'Qualcomm',
+            role: 'Embedded Engineer',
+            ctc: '₹16.8 LPA',
+            photo: '/selection-karthik.jpg',
+            isVisible: true
+        },
+        {
+            name: 'Megha Deshmukh',
+            batch: '2026',
+            degree: 'MCA',
+            college: 'Pune University',
+            company: 'Deloitte',
+            role: 'Tech Analyst',
+            ctc: '₹11.5 LPA',
+            photo: '/selection-megha.jpg',
+            isVisible: true
+        },
+        {
+            name: 'Vikramaditya Joshi',
+            batch: '2026',
+            degree: 'B.Tech CSE',
+            college: 'IIIT Hyderabad',
+            company: 'Google',
+            role: 'Software Engineer',
+            ctc: '₹28 LPA',
+            photo: '/selection-vikramaditya.jpg',
+            isVisible: true
+        },
+        {
+            name: 'Neha Sharma',
+            batch: '2026',
+            degree: 'B.Tech ECE',
+            college: 'BITS Pilani',
+            company: 'Adobe',
+            role: 'UI Engineer',
+            ctc: '₹21 LPA',
+            photo: '/selection-neha.jpg',
+            isVisible: true
+        },
+        {
+            name: 'Siddharth Rao',
+            batch: '2026',
+            degree: 'MBA Analytics',
+            college: 'IIM Indore',
+            company: 'Amazon',
+            role: 'Business Analyst',
+            ctc: '₹22 LPA',
+            photo: '/selection-siddharth.jpg',
+            isVisible: true
+        },
+        {
+            name: 'Pooja Iyer',
+            batch: '2026',
+            degree: 'B.Tech Data Sci.',
+            college: 'IIT Madras',
+            company: 'Uber',
+            role: 'Data Engineer',
+            ctc: '₹26 LPA',
+            photo: '/selection-pooja.jpg',
+            isVisible: true
+        }
+    ],
+    updates: [
+        {
+            text: 'Vikramaditya Joshi (B.Tech CSE, IIIT Hyderabad) selected at Google as Software Engineer — ₹28 LPA.',
+            badge: 'NEW',
+            isActive: true
+        },
+        {
+            text: 'Pooja Iyer (B.Tech Data Sci., IIT Madras) secured Data Engineer offer at Uber — ₹26 LPA.',
+            badge: 'NEW',
+            isActive: true
+        },
+        {
+            text: 'Rishabh Nair (B.Tech CSE, DTU Delhi) placed at Microsoft — Software Engineer (₹24 LPA).',
+            badge: 'FLASH',
+            isActive: true
+        },
+        {
+            text: 'Siddharth Rao (MBA Analytics, IIM Indore) selected as Business Analyst at Amazon — ₹22 LPA.',
+            badge: '',
+            isActive: true
+        },
+        {
+            text: 'Neha Sharma (B.Tech ECE, BITS Pilani) offered UI Engineer role at Adobe — ₹21 LPA.',
+            badge: '',
+            isActive: true
+        },
+        {
+            text: 'Ananya Kulkarni (B.Tech IT, VIT Vellore) selected at Atlassian — Product Analyst (₹19.5 LPA).',
+            badge: 'FLASH',
+            isActive: true
+        },
+        {
+            text: 'Karthik Subramanian (M.Tech ECE, NIT Surathkal) joined Qualcomm as Embedded Engineer — ₹16.8 LPA.',
+            badge: '',
+            isActive: true
+        },
+        {
+            text: 'Megha Deshmukh (MCA, Pune University) offered Tech Analyst position at Deloitte — ₹11.5 LPA.',
+            badge: '',
+            isActive: true
+        }
+    ]
+};
+
+const getPlacementBadgeClass = (badge = '') => {
+    const upper = String(badge).toUpperCase();
+    if (upper === 'NEW') return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+    if (upper === 'FLASH') return 'bg-amber-50 text-amber-800 border border-amber-200';
+    if (upper === 'URGENT') return 'bg-rose-50 text-rose-700 border border-rose-200';
+    return 'bg-blue-50 text-blue-700 border border-blue-200';
+};
+
+const loadCachedPlacementShowcase = () => {
+    try {
+        const raw = localStorage.getItem(PLACEMENT_SHOWCASE_CACHE_KEY);
+        if (!raw) return DEFAULT_PLACEMENT_SHOWCASE;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+            return {
+                ...DEFAULT_PLACEMENT_SHOWCASE,
+                ...parsed,
+                students: Array.isArray(parsed.students) ? parsed.students : DEFAULT_PLACEMENT_SHOWCASE.students,
+                updates: Array.isArray(parsed.updates) ? parsed.updates : DEFAULT_PLACEMENT_SHOWCASE.updates
+            };
+        }
+    } catch {}
+    return DEFAULT_PLACEMENT_SHOWCASE;
+};
 
 
 /**
@@ -243,6 +421,90 @@ const Home = () => {
     const [showWorkflowModal, setShowWorkflowModal] = useState(false);
     const [activeWorkflowRole, setActiveWorkflowRole] = useState('student');
     const [activeTestimonial, setActiveTestimonial] = useState(null);
+    const selectionsTrackRef = useRef(null);
+    const [canScrollSelectionsLeft, setCanScrollSelectionsLeft] = useState(false);
+    const [canScrollSelectionsRight, setCanScrollSelectionsRight] = useState(true);
+    const [placementShowcase, setPlacementShowcase] = useState(loadCachedPlacementShowcase);
+
+    const visibleStudents = (placementShowcase.students || []).filter((s) => s && s.isVisible !== false && s.name);
+    const activeUpdates = (placementShowcase.updates || []).filter((u) => u && u.isActive !== false && u.text);
+    const scrollDurationSec = Math.max(6, Math.min(90, Number(placementShowcase.scrollDurationSeconds) || 20));
+
+    useEffect(() => {
+        let isMounted = true;
+
+        const applyShowcaseData = (data) => {
+            if (!isMounted || !data || typeof data !== 'object') return;
+            const merged = {
+                ...DEFAULT_PLACEMENT_SHOWCASE,
+                ...data,
+                students: Array.isArray(data.students) ? data.students : DEFAULT_PLACEMENT_SHOWCASE.students,
+                updates: Array.isArray(data.updates) ? data.updates : DEFAULT_PLACEMENT_SHOWCASE.updates
+            };
+            setPlacementShowcase((prev) => {
+                if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
+                return merged;
+            });
+            try {
+                localStorage.setItem(PLACEMENT_SHOWCASE_CACHE_KEY, JSON.stringify(merged));
+            } catch {}
+        };
+
+        api.get('/placement-showcase')
+            .then((res) => {
+                if (res.data?.success && res.data?.data) {
+                    applyShowcaseData(res.data.data);
+                }
+            })
+            .catch(() => {
+                // Keep cached/default placement showcase quietly
+            });
+
+        const handleCustomUpdate = (e) => {
+            if (e?.detail) applyShowcaseData(e.detail);
+        };
+        const handleStorage = (e) => {
+            if (e.key === PLACEMENT_SHOWCASE_CACHE_KEY || e.key === PLACEMENT_SHOWCASE_SYNC_KEY) {
+                try {
+                    const cached = localStorage.getItem(PLACEMENT_SHOWCASE_CACHE_KEY);
+                    if (cached) applyShowcaseData(JSON.parse(cached));
+                } catch {}
+            }
+        };
+
+        window.addEventListener('careersync_placement_showcase_updated', handleCustomUpdate);
+        window.addEventListener('storage', handleStorage);
+        return () => {
+            isMounted = false;
+            window.removeEventListener('careersync_placement_showcase_updated', handleCustomUpdate);
+            window.removeEventListener('storage', handleStorage);
+        };
+    }, []);
+
+    const updateSelectionsScrollState = () => {
+        const el = selectionsTrackRef.current;
+        if (!el) return;
+        setCanScrollSelectionsLeft(el.scrollLeft > 4);
+        setCanScrollSelectionsRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    };
+
+    const scrollSelections = (direction) => {
+        const el = selectionsTrackRef.current;
+        if (!el) return;
+        const firstCard = el.querySelector('article');
+        const step = firstCard ? firstCard.getBoundingClientRect().width + 24 : el.clientWidth * 0.8;
+        el.scrollBy({ left: direction * step, behavior: 'smooth' });
+    };
+
+    useEffect(() => {
+        updateSelectionsScrollState();
+        const rafId = requestAnimationFrame(updateSelectionsScrollState);
+        window.addEventListener('resize', updateSelectionsScrollState);
+        return () => {
+            cancelAnimationFrame(rafId);
+            window.removeEventListener('resize', updateSelectionsScrollState);
+        };
+    }, [visibleStudents.length]);
 
     useEffect(() => {
         if (window.innerWidth >= 768) return;
@@ -831,6 +1093,290 @@ const Home = () => {
                     ))}
                 </div>
             </motion.div>
+
+            {/* Recent Student Selections (Editorial Placement Showcase) */}
+            <section className="bg-white border-t border-slate-200 py-16 lg:py-20 overflow-x-clip">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <motion.div
+                        initial={{ opacity: 0, x: -45 }}
+                        whileInView={{ opacity: 1, x: 0 }}
+                        viewport={{ once: true, amount: 0.2 }}
+                        transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                        className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-8 mb-10 border-b border-slate-200"
+                    >
+                        <div>
+                            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                                {placementShowcase.eyebrow}
+                            </p>
+                            <h2 className="mt-2 font-serif text-xl sm:text-2xl lg:text-[26px] font-bold tracking-tight text-slate-900">
+                                {placementShowcase.heading}
+                            </h2>
+                            <p className="mt-2 text-sm text-slate-600 max-w-xl">
+                                {placementShowcase.subtitle}
+                            </p>
+                        </div>
+                        {placementShowcase.ctaLabel && (
+                            /^https?:\/\//i.test(placementShowcase.ctaLink || '') ? (
+                                <a
+                                    href={placementShowcase.ctaLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-800 hover:text-blue-900 border-b border-slate-300 hover:border-blue-900 pb-1 w-fit transition-colors shrink-0"
+                                >
+                                    <span>{placementShowcase.ctaLabel}</span>
+                                    <ArrowUpRight className="w-3.5 h-3.5" />
+                                </a>
+                            ) : (
+                                <Link
+                                    to={placementShowcase.ctaLink || '/jobs'}
+                                    className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-800 hover:text-blue-900 border-b border-slate-300 hover:border-blue-900 pb-1 w-fit transition-colors shrink-0"
+                                >
+                                    <span>{placementShowcase.ctaLabel}</span>
+                                    <ArrowUpRight className="w-3.5 h-3.5" />
+                                </Link>
+                            )
+                        )}
+                    </motion.div>
+
+                    {visibleStudents.length > 0 && (
+                        <div className="relative sm:mx-8 xl:mx-0">
+                            {/* Left Arrow Button */}
+                            <button
+                                type="button"
+                                onClick={() => scrollSelections(-1)}
+                                disabled={!canScrollSelectionsLeft}
+                                aria-label="Previous selected students"
+                                title="Previous"
+                                className={`hidden sm:flex absolute -left-6 lg:-left-14 top-[38%] -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white border border-slate-300 shadow-md items-center justify-center transition-all duration-200 ${
+                                    canScrollSelectionsLeft
+                                        ? 'text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900 cursor-pointer hover:scale-105'
+                                        : 'text-slate-300 border-slate-200 opacity-50 cursor-not-allowed'
+                                }`}
+                            >
+                                <ChevronLeft className="w-5 h-5" />
+                            </button>
+
+                            {/* Right Arrow Button */}
+                            <button
+                                type="button"
+                                onClick={() => scrollSelections(1)}
+                                disabled={!canScrollSelectionsRight}
+                                aria-label="Next selected students"
+                                title="Next"
+                                className={`hidden sm:flex absolute -right-6 lg:-right-14 top-[38%] -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white border border-slate-300 shadow-md items-center justify-center transition-all duration-200 ${
+                                    canScrollSelectionsRight
+                                        ? 'text-slate-800 hover:bg-slate-900 hover:text-white hover:border-slate-900 cursor-pointer hover:scale-105'
+                                        : 'text-slate-300 border-slate-200 opacity-50 cursor-not-allowed'
+                                }`}
+                            >
+                                <ChevronRight className="w-5 h-5" />
+                            </button>
+
+                            <div
+                                ref={selectionsTrackRef}
+                                onScroll={updateSelectionsScrollState}
+                                className="flex gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2"
+                            >
+                                {visibleStudents.map((student, idx) => {
+                                    const batchText = String(student.batch || '').trim();
+                                    return (
+                                        <motion.article
+                                            key={student._id || `${student.name}-${idx}`}
+                                            initial={{ opacity: 0, y: 36, scale: 0.96 }}
+                                            whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                                            viewport={{ once: true, amount: 0.12 }}
+                                            transition={{ duration: 0.65, delay: Math.min(idx, 3) * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                                            className="group relative shrink-0 snap-start w-[82%] sm:w-[calc(50%-12px)] lg:w-[calc(25%-18px)] flex flex-col bg-white pb-3 border-b border-transparent transition-transform duration-300 ease-out hover:-translate-y-1.5"
+                                        >
+                                            <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100 rounded-sm border border-slate-200 group-hover:border-slate-400 group-hover:shadow-md transition-all duration-300">
+                                                <img
+                                                    src={student.photo || '/selection-rishabh.jpg'}
+                                                    alt={`${student.name}${student.company ? `, placed at ${student.company}` : ''}`}
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    className="w-full h-full object-cover object-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105"
+                                                />
+                                            </div>
+
+                                            <div className="pt-3.5 flex flex-col flex-1">
+                                                <div className="flex items-baseline justify-between gap-2">
+                                                    <h3 className="text-[15px] font-semibold text-slate-900 tracking-tight truncate group-hover:text-blue-950 transition-colors">
+                                                        {student.name}
+                                                    </h3>
+                                                    {batchText && (
+                                                        <span className="text-[11px] font-medium text-slate-400 tabular-nums shrink-0">
+                                                            &rsquo;{batchText.slice(-2)}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {(student.degree || student.college) && (
+                                                    <p className="mt-0.5 text-xs text-slate-500 truncate">
+                                                        {[student.degree, student.college].filter(Boolean).join(' · ')}
+                                                    </p>
+                                                )}
+
+                                                <div className="mt-3 pt-3 border-t border-slate-200 flex items-baseline justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <p className="text-xs font-semibold text-slate-900 truncate">
+                                                            {student.company}
+                                                        </p>
+                                                        <p className="text-[11px] text-slate-500 truncate">
+                                                            {student.role}
+                                                        </p>
+                                                    </div>
+                                                    {student.ctc && (
+                                                        <span className="text-xs font-semibold text-slate-800 tabular-nums shrink-0">
+                                                            {student.ctc}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* Subtle left-to-right hairline sweep on hover */}
+                                            <span
+                                                aria-hidden="true"
+                                                className="pointer-events-none absolute left-0 right-0 bottom-0 h-[2px] bg-slate-900 origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                            />
+                                        </motion.article>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Two-Column Editorial Section: Placement News and Updates Text (Left) + Live Upward-Scrolling Placements Card (Right) */}
+                    <div className="mt-14 pt-10 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
+                        <style>{`
+                            @keyframes placementScrollUp {
+                                0% { transform: translate3d(0, 0, 0); }
+                                100% { transform: translate3d(0, -50%, 0); }
+                            }
+                            .placement-scroll-track {
+                                animation: placementScrollUp 20s linear infinite;
+                                will-change: transform;
+                            }
+                            .placement-scroll-box:hover .placement-scroll-track {
+                                animation-play-state: paused;
+                            }
+                            @keyframes newsFlashBadge {
+                                0%, 49% { opacity: 1; }
+                                50%, 100% { opacity: 0.35; }
+                            }
+                            .placement-flash {
+                                animation: newsFlashBadge 1.4s ease-in-out infinite;
+                            }
+                        `}</style>
+
+                        {/* Left Side: Editorial Text (No Card) */}
+                        <motion.div
+                            initial={{ opacity: 0, x: -40 }}
+                            whileInView={{ opacity: 1, x: 0 }}
+                            viewport={{ once: true, amount: 0.15 }}
+                            transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                            className="flex flex-col justify-center space-y-4 lg:pr-10"
+                        >
+                            {placementShowcase.newsEyebrow && (
+                                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                                    {placementShowcase.newsEyebrow}
+                                </p>
+                            )}
+                            <h3 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 leading-tight">
+                                {placementShowcase.newsHeading}
+                            </h3>
+                            <p className="text-sm text-slate-600 leading-relaxed max-w-lg">
+                                {placementShowcase.newsDescription}
+                            </p>
+                            {placementShowcase.newsLinkLabel && (
+                                <div className="pt-2 flex flex-wrap items-center gap-6">
+                                    {/^https?:\/\//i.test(placementShowcase.newsLinkHref || '') ? (
+                                        <a
+                                            href={placementShowcase.newsLinkHref}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-900 hover:text-blue-900 border-b border-slate-300 hover:border-blue-900 pb-1 transition-colors"
+                                        >
+                                            <span>{placementShowcase.newsLinkLabel}</span>
+                                            <ArrowUpRight className="w-3.5 h-3.5" />
+                                        </a>
+                                    ) : (
+                                        <Link
+                                            to={placementShowcase.newsLinkHref || '/support'}
+                                            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-900 hover:text-blue-900 border-b border-slate-300 hover:border-blue-900 pb-1 transition-colors"
+                                        >
+                                            <span>{placementShowcase.newsLinkLabel}</span>
+                                            <ArrowUpRight className="w-3.5 h-3.5" />
+                                        </Link>
+                                    )}
+                                </div>
+                            )}
+                        </motion.div>
+
+                        {/* Right Card: Placements (Upward Scrolling Flashing Messages) */}
+                        <motion.div
+                            initial={{ opacity: 0, x: 40 }}
+                            whileInView={{ opacity: 1, x: 0 }}
+                            viewport={{ once: true, amount: 0.15 }}
+                            transition={{ duration: 0.75, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+                            className="bg-white border border-slate-300 rounded-sm shadow-sm flex flex-col overflow-hidden"
+                        >
+                            <div className="px-5 py-3 bg-[#1e3a8a] text-white flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-2">
+                                    <Briefcase className="w-4 h-4 text-amber-300 shrink-0" />
+                                    <h3 className="text-xs font-bold uppercase tracking-[0.16em]">
+                                        {placementShowcase.liveCardTitle || 'Placements'}
+                                    </h3>
+                                </div>
+                                {placementShowcase.liveStatusLabel && (
+                                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-amber-200">
+                                        <span className="w-2 h-2 rounded-full bg-amber-400 placement-flash" />
+                                        {placementShowcase.liveStatusLabel}
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="placement-scroll-box relative h-[272px] overflow-hidden bg-slate-50/40">
+                                {/* Top & bottom subtle fade edges */}
+                                <div className="pointer-events-none absolute top-0 left-0 right-0 h-8 bg-gradient-to-b from-white to-transparent z-10" />
+                                <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-white to-transparent z-10" />
+
+                                {activeUpdates.length > 0 ? (
+                                    <div
+                                        className="placement-scroll-track"
+                                        style={{ animationDuration: `${scrollDurationSec}s` }}
+                                    >
+                                        {[...Array(2)].map((_, copyIdx) => (
+                                            <ul key={copyIdx} className="divide-y divide-slate-200">
+                                                {activeUpdates.map((update, idx) => (
+                                                    <li
+                                                        key={update._id ? `${copyIdx}-${update._id}` : `${copyIdx}-${idx}`}
+                                                        className="px-5 py-3.5 flex items-start gap-3 hover:bg-white transition-colors"
+                                                    >
+                                                        <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-blue-700 shrink-0 placement-flash" />
+                                                        <p className="text-[13px] text-slate-800 leading-relaxed flex-1">
+                                                            <span>{update.text}</span>
+                                                            {update.badge && (
+                                                                <span
+                                                                    className={`inline-block ml-2 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-xs align-middle placement-flash ${getPlacementBadgeClass(update.badge)}`}
+                                                                >
+                                                                    {update.badge}
+                                                                </span>
+                                                            )}
+                                                        </p>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="h-full flex items-center justify-center px-6 text-center text-xs text-slate-500">
+                                        No live placement announcements at the moment.
+                                    </div>
+                                )}
+                            </div>
+                        </motion.div>
+                    </div>
+                </div>
+            </section>
 
             {/* Our Partners Section (Infinite Marquee) */}
             <div id="tour-marquee" className="bg-gray-100 py-12 border-b border-gray-200 overflow-hidden relative flex flex-col items-center shadow-inner">
