@@ -1018,6 +1018,142 @@ const Home = () => {
                 </div>
             </section>
 
+            {/* Campus Noticeboard: Placement News and Updates Text (Left) + Live Upward-Scrolling Placements Card (Right) */}
+            <section className="bg-white border-t border-slate-200 py-14 lg:py-16 overflow-x-clip">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
+                        <style>{`
+                            @keyframes placementScrollUp {
+                                0% { transform: translate3d(0, 0, 0); }
+                                100% { transform: translate3d(0, -50%, 0); }
+                            }
+                            .placement-scroll-track {
+                                animation: placementScrollUp 20s linear infinite;
+                                will-change: transform;
+                            }
+                            .placement-scroll-box:hover .placement-scroll-track {
+                                animation-play-state: paused;
+                            }
+                            @keyframes newsFlashBadge {
+                                0%, 49% { opacity: 1; }
+                                50%, 100% { opacity: 0.35; }
+                            }
+                            .placement-flash {
+                                animation: newsFlashBadge 1.4s ease-in-out infinite;
+                            }
+                        `}</style>
+
+                        {/* Left Side: Editorial Text (No Card) */}
+                        <motion.div
+                            initial={{ opacity: 0, x: -40 }}
+                            whileInView={{ opacity: 1, x: 0 }}
+                            viewport={{ once: true, amount: 0.15 }}
+                            transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                            className="flex flex-col justify-center space-y-4 lg:pr-10"
+                        >
+                            {placementShowcase.newsEyebrow && (
+                                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                                    {placementShowcase.newsEyebrow}
+                                </p>
+                            )}
+                            <h3 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 leading-tight">
+                                {placementShowcase.newsHeading}
+                            </h3>
+                            <p className="text-sm text-slate-600 leading-relaxed max-w-lg">
+                                {placementShowcase.newsDescription}
+                            </p>
+                            {placementShowcase.newsLinkLabel && (
+                                <div className="pt-2 flex flex-wrap items-center gap-6">
+                                    {/^https?:\/\//i.test(placementShowcase.newsLinkHref || '') ? (
+                                        <a
+                                            href={placementShowcase.newsLinkHref}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-900 hover:text-blue-900 border-b border-slate-300 hover:border-blue-900 pb-1 transition-colors"
+                                        >
+                                            <span>{placementShowcase.newsLinkLabel}</span>
+                                            <ArrowUpRight className="w-3.5 h-3.5" />
+                                        </a>
+                                    ) : (
+                                        <Link
+                                            to={placementShowcase.newsLinkHref || '/support'}
+                                            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-900 hover:text-blue-900 border-b border-slate-300 hover:border-blue-900 pb-1 transition-colors"
+                                        >
+                                            <span>{placementShowcase.newsLinkLabel}</span>
+                                            <ArrowUpRight className="w-3.5 h-3.5" />
+                                        </Link>
+                                    )}
+                                </div>
+                            )}
+                        </motion.div>
+
+                        {/* Right Card: Placements (Upward Scrolling Flashing Messages) */}
+                        <motion.div
+                            initial={{ opacity: 0, x: 40 }}
+                            whileInView={{ opacity: 1, x: 0 }}
+                            viewport={{ once: true, amount: 0.15 }}
+                            transition={{ duration: 0.75, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+                            className="bg-white border border-slate-300 rounded-sm shadow-sm flex flex-col overflow-hidden"
+                        >
+                            <div className="px-5 py-3 bg-[#1e3a8a] text-white flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-2">
+                                    <Briefcase className="w-4 h-4 text-amber-300 shrink-0" />
+                                    <h3 className="text-xs font-bold uppercase tracking-[0.16em]">
+                                        {placementShowcase.liveCardTitle || 'Placements'}
+                                    </h3>
+                                </div>
+                                {placementShowcase.liveStatusLabel && (
+                                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-amber-200">
+                                        <span className="w-2 h-2 rounded-full bg-amber-400 placement-flash" />
+                                        {placementShowcase.liveStatusLabel}
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="placement-scroll-box relative h-[272px] overflow-hidden bg-slate-50/40">
+                                {/* Top & bottom subtle fade edges */}
+                                <div className="pointer-events-none absolute top-0 left-0 right-0 h-8 bg-gradient-to-b from-white to-transparent z-10" />
+                                <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-white to-transparent z-10" />
+
+                                {activeUpdates.length > 0 ? (
+                                    <div
+                                        className="placement-scroll-track"
+                                        style={{ animationDuration: `${scrollDurationSec}s` }}
+                                    >
+                                        {[...Array(2)].map((_, copyIdx) => (
+                                            <ul key={copyIdx} className="divide-y divide-slate-200">
+                                                {activeUpdates.map((update, idx) => (
+                                                    <li
+                                                        key={update._id ? `${copyIdx}-${update._id}` : `${copyIdx}-${idx}`}
+                                                        className="px-5 py-3.5 flex items-start gap-3 hover:bg-white transition-colors"
+                                                    >
+                                                        <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-blue-700 shrink-0 placement-flash" />
+                                                        <p className="text-[13px] text-slate-800 leading-relaxed flex-1">
+                                                            <span>{update.text}</span>
+                                                            {update.badge && (
+                                                                <span
+                                                                    className={`inline-block ml-2 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-xs align-middle placement-flash ${getPlacementBadgeClass(update.badge)}`}
+                                                                >
+                                                                    {update.badge}
+                                                                </span>
+                                                            )}
+                                                        </p>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="h-full flex items-center justify-center px-6 text-center text-xs text-slate-500">
+                                        No live placement announcements at the moment.
+                                    </div>
+                                )}
+                            </div>
+                        </motion.div>
+                    </div>
+                </div>
+            </section>
+
             {/* Features Workflow Section */}
 
             <motion.div initial={{ opacity: 0, y: 95 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.1 }} transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }} id="tour-features" className="bg-gray-50 py-16">
@@ -1243,138 +1379,6 @@ const Home = () => {
                             </div>
                         </div>
                     )}
-
-                    {/* Two-Column Editorial Section: Placement News and Updates Text (Left) + Live Upward-Scrolling Placements Card (Right) */}
-                    <div className="mt-14 pt-10 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
-                        <style>{`
-                            @keyframes placementScrollUp {
-                                0% { transform: translate3d(0, 0, 0); }
-                                100% { transform: translate3d(0, -50%, 0); }
-                            }
-                            .placement-scroll-track {
-                                animation: placementScrollUp 20s linear infinite;
-                                will-change: transform;
-                            }
-                            .placement-scroll-box:hover .placement-scroll-track {
-                                animation-play-state: paused;
-                            }
-                            @keyframes newsFlashBadge {
-                                0%, 49% { opacity: 1; }
-                                50%, 100% { opacity: 0.35; }
-                            }
-                            .placement-flash {
-                                animation: newsFlashBadge 1.4s ease-in-out infinite;
-                            }
-                        `}</style>
-
-                        {/* Left Side: Editorial Text (No Card) */}
-                        <motion.div
-                            initial={{ opacity: 0, x: -40 }}
-                            whileInView={{ opacity: 1, x: 0 }}
-                            viewport={{ once: true, amount: 0.15 }}
-                            transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                            className="flex flex-col justify-center space-y-4 lg:pr-10"
-                        >
-                            {placementShowcase.newsEyebrow && (
-                                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                                    {placementShowcase.newsEyebrow}
-                                </p>
-                            )}
-                            <h3 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 leading-tight">
-                                {placementShowcase.newsHeading}
-                            </h3>
-                            <p className="text-sm text-slate-600 leading-relaxed max-w-lg">
-                                {placementShowcase.newsDescription}
-                            </p>
-                            {placementShowcase.newsLinkLabel && (
-                                <div className="pt-2 flex flex-wrap items-center gap-6">
-                                    {/^https?:\/\//i.test(placementShowcase.newsLinkHref || '') ? (
-                                        <a
-                                            href={placementShowcase.newsLinkHref}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-900 hover:text-blue-900 border-b border-slate-300 hover:border-blue-900 pb-1 transition-colors"
-                                        >
-                                            <span>{placementShowcase.newsLinkLabel}</span>
-                                            <ArrowUpRight className="w-3.5 h-3.5" />
-                                        </a>
-                                    ) : (
-                                        <Link
-                                            to={placementShowcase.newsLinkHref || '/support'}
-                                            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-900 hover:text-blue-900 border-b border-slate-300 hover:border-blue-900 pb-1 transition-colors"
-                                        >
-                                            <span>{placementShowcase.newsLinkLabel}</span>
-                                            <ArrowUpRight className="w-3.5 h-3.5" />
-                                        </Link>
-                                    )}
-                                </div>
-                            )}
-                        </motion.div>
-
-                        {/* Right Card: Placements (Upward Scrolling Flashing Messages) */}
-                        <motion.div
-                            initial={{ opacity: 0, x: 40 }}
-                            whileInView={{ opacity: 1, x: 0 }}
-                            viewport={{ once: true, amount: 0.15 }}
-                            transition={{ duration: 0.75, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-                            className="bg-white border border-slate-300 rounded-sm shadow-sm flex flex-col overflow-hidden"
-                        >
-                            <div className="px-5 py-3 bg-[#1e3a8a] text-white flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-2">
-                                    <Briefcase className="w-4 h-4 text-amber-300 shrink-0" />
-                                    <h3 className="text-xs font-bold uppercase tracking-[0.16em]">
-                                        {placementShowcase.liveCardTitle || 'Placements'}
-                                    </h3>
-                                </div>
-                                {placementShowcase.liveStatusLabel && (
-                                    <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-amber-200">
-                                        <span className="w-2 h-2 rounded-full bg-amber-400 placement-flash" />
-                                        {placementShowcase.liveStatusLabel}
-                                    </span>
-                                )}
-                            </div>
-
-                            <div className="placement-scroll-box relative h-[272px] overflow-hidden bg-slate-50/40">
-                                {/* Top & bottom subtle fade edges */}
-                                <div className="pointer-events-none absolute top-0 left-0 right-0 h-8 bg-gradient-to-b from-white to-transparent z-10" />
-                                <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-white to-transparent z-10" />
-
-                                {activeUpdates.length > 0 ? (
-                                    <div
-                                        className="placement-scroll-track"
-                                        style={{ animationDuration: `${scrollDurationSec}s` }}
-                                    >
-                                        {[...Array(2)].map((_, copyIdx) => (
-                                            <ul key={copyIdx} className="divide-y divide-slate-200">
-                                                {activeUpdates.map((update, idx) => (
-                                                    <li
-                                                        key={update._id ? `${copyIdx}-${update._id}` : `${copyIdx}-${idx}`}
-                                                        className="px-5 py-3.5 flex items-start gap-3 hover:bg-white transition-colors"
-                                                    >
-                                                        <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-blue-700 shrink-0 placement-flash" />
-                                                        <p className="text-[13px] text-slate-800 leading-relaxed flex-1">
-                                                            <span>{update.text}</span>
-                                                            {update.badge && (
-                                                                <span
-                                                                    className={`inline-block ml-2 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-xs align-middle placement-flash ${getPlacementBadgeClass(update.badge)}`}
-                                                                >
-                                                                    {update.badge}
-                                                                </span>
-                                                            )}
-                                                        </p>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="h-full flex items-center justify-center px-6 text-center text-xs text-slate-500">
-                                        No live placement announcements at the moment.
-                                    </div>
-                                )}
-                            </div>
-                        </motion.div>
-                    </div>
                 </div>
             </section>
 
