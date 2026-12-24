@@ -1,9 +1,10 @@
 import React, { useContext, useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext, PORTAL_TAB_STORAGE_KEYS } from '../context/AuthContext';
-import { GraduationCap, Menu, X, ChevronDown, Eye, User, LayoutDashboard, Settings, LogOut } from 'lucide-react';
+import { GraduationCap, Menu, X, ChevronDown, Eye, EyeOff, User, LayoutDashboard, Settings, LogOut } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import NavShowcaseModal from './NavShowcaseModal';
+import QuickSocialPanel from './QuickSocialPanel';
 import { navCardsData } from '../data/navCardsData';
 import api from '../services/api';
 
@@ -39,6 +40,7 @@ const Navbar = () => {
     const [activeShowcaseCard, setActiveShowcaseCard] = useState(null);
     const [activeNavDropdown, setActiveNavDropdown] = useState(null);
     const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+    const [showQuickPanel, setShowQuickPanel] = useState(false);
     const [customNavItems, setCustomNavItems] = useState(() => readCachedNavbarConfig());
 
     useEffect(() => {
@@ -1119,7 +1121,7 @@ const Navbar = () => {
                                 ))}
                             </div>
                         </div>                    </div>
-                    <div className="flex items-center space-x-2 xl:space-x-4 shrink-0">
+                    <div className="relative flex items-center space-x-2 xl:space-x-4 shrink-0">
                         {user ? (
                             <div className="relative user-menu-wrapper">
                                 <button
@@ -1209,6 +1211,25 @@ const Navbar = () => {
                                 </Link>
                             </>
                         )}
+                        {/* Desktop Quick Social & Links Eye Toggle (anchored right next to Sign up without shifting flex layout) */}
+                        <button
+                            type="button"
+                            onClick={() => setShowQuickPanel((prev) => !prev)}
+                            aria-label={showQuickPanel ? 'Hide social and quick links' : 'Show social and quick links'}
+                            aria-pressed={showQuickPanel}
+                            title={showQuickPanel ? 'Hide quick links' : 'Show quick links'}
+                            className={`hidden lg:flex absolute left-full ml-3 top-1/2 -translate-y-1/2 z-50 w-8 h-8 rounded-full items-center justify-center border transition-all duration-200 cursor-pointer ${
+                                showQuickPanel
+                                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-[0_0_12px_rgba(79,70,229,0.65)] ring-2 ring-indigo-300/80 scale-105'
+                                    : 'bg-white/85 text-slate-600 border-slate-300 hover:bg-white hover:text-slate-900'
+                            }`}
+                        >
+                            {showQuickPanel ? (
+                                <Eye className="w-4 h-4" strokeWidth={2.3} />
+                            ) : (
+                                <EyeOff className="w-4 h-4" strokeWidth={2.1} />
+                            )}
+                        </button>
                         {/* Mobile Hamburger Icon */}
                         <button 
                             className="lg:hidden ml-2 md:ml-4 w-8 h-8 flex items-center justify-center text-gray-700 hover:text-black rounded-none md:rounded-md border border-gray-300 md:border-none md:w-auto md:h-auto hover:bg-black/5 transition"
@@ -1366,6 +1387,18 @@ const Navbar = () => {
             isOpen={Boolean(activeShowcaseCard)}
             onClose={() => setActiveShowcaseCard(null)}
             cardData={activeShowcaseCard}
+        />
+
+        {/* Collapsible Social Icons & Quick Links Panel (left side on Homepage only, right elsewhere) */}
+        <QuickSocialPanel
+            isOpen={showQuickPanel}
+            onClose={() => setShowQuickPanel(false)}
+            surface="light"
+            side={
+                location.pathname === '/' || location.pathname === '/home' || location.pathname === '/careersync'
+                    ? 'left'
+                    : 'right'
+            }
         />
         </>
     );

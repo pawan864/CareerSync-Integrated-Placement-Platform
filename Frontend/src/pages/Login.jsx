@@ -14,11 +14,12 @@ import { AuthContext } from '../context/AuthContext';
 import { useGoogleLogin } from '@react-oauth/google';
 import api from '../services/api';
 import { 
-    ArrowLeft, Loader2, Home, MessageSquare, Send, CheckCircle2, ArrowRight, Mail, Eye, EyeOff, X, 
+    ArrowLeft, Loader2, Home, HelpCircle, Headphones, MessageSquare, Send, CheckCircle2, ArrowRight, Mail, Eye, EyeOff, X, 
     Users, Search, BarChart2, Handshake, 
     Building, Lock, ShieldCheck, UserPlus, GraduationCap
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import QuickSocialPanel from '../components/QuickSocialPanel';
 
 const Login = () => {
     const location = useLocation();
@@ -124,6 +125,7 @@ const Login = () => {
     const [timeLeft, setTimeLeft] = useState(60);
     const [userId, setUserId] = useState(null);
     const [showSupport, setShowSupport] = useState(location.state?.openSupport || false);
+    const [showRightPanel, setShowRightPanel] = useState(true);
 
     const resetLoginFormState = () => {
         setEmail('');
@@ -577,15 +579,58 @@ const Login = () => {
         {/* Interactive Dark Overlay */}
         <div className="absolute inset-0 hidden md:block bg-[#0B1B33]/50 backdrop-blur-sm z-0"></div>
         
-        {/* Return to Home Button */}
-        <Link 
-            to="/" 
-            className="absolute top-4 right-6 md:top-6 md:right-8 z-50 p-2.5 rounded-full bg-slate-100 md:bg-white/10 backdrop-blur-md border border-slate-200 md:border-white/20 text-slate-800 md:text-white hover:bg-slate-200 md:hover:bg-white/20 hover:scale-110 transition-all duration-300 shadow-[0_4px_15px_rgba(0,0,0,0.3)] hidden md:flex items-center justify-center group"
-            title="Return to Homepage"
-        >
-            <Home className="w-5 h-5 md:w-6 md:h-6" strokeWidth={2.5} />
-            <span className="absolute top-full right-1/2 translate-x-1/2 mt-2 bg-gray-900/90 text-white text-[10px] font-bold px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">Home</span>
-        </Link>
+        {/* Top-Right Quick Links (Home, Help, Contact Us) */}
+        <div className="absolute top-2.5 right-6 md:top-3.5 md:right-8 z-50 hidden md:flex items-center gap-6">
+            <Link
+                to="/"
+                className="flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white transition-colors whitespace-nowrap"
+                title="Return to Homepage"
+            >
+                <Home className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                <span>Home</span>
+            </Link>
+            <Link
+                to="/faq"
+                className="flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white transition-colors whitespace-nowrap"
+                title="Help & FAQs"
+            >
+                <HelpCircle className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                <span>Help</span>
+            </Link>
+            <Link
+                to="/contact"
+                className="flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white transition-colors whitespace-nowrap"
+                title="Contact Us"
+            >
+                <Headphones className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                <span>Contact Us</span>
+            </Link>
+            <button
+                type="button"
+                onClick={() => setShowRightPanel((prev) => !prev)}
+                aria-label={showRightPanel ? 'Hide social and quick links' : 'Show social and quick links'}
+                aria-pressed={showRightPanel}
+                title={showRightPanel ? 'Hide social & quick links' : 'Show social & quick links'}
+                className={`flex items-center justify-center transition-all duration-200 cursor-pointer ${
+                    showRightPanel
+                        ? 'text-amber-300 drop-shadow-[0_0_8px_rgba(252,211,77,0.95)] scale-110'
+                        : 'text-white/70 hover:text-white'
+                }`}
+            >
+                {showRightPanel ? (
+                    <Eye className="w-4 h-4 shrink-0" strokeWidth={2.4} />
+                ) : (
+                    <EyeOff className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                )}
+            </button>
+        </div>
+
+        {/* Right-Side Collapsible Social Icons & Quick Links Panel */}
+        <QuickSocialPanel
+            isOpen={showRightPanel}
+            onClose={() => setShowRightPanel(false)}
+            surface="dark"
+        />
 
             
             {/* Absolute Top-Left Rotating CareerSync Logo */}

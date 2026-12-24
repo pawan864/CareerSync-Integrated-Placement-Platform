@@ -14,7 +14,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { AuthContext } from '../context/AuthContext';
 import { useGoogleLogin } from '@react-oauth/google';
 
-import { GraduationCap, ArrowLeft, User, Building, Briefcase, BookOpen, Sun, Moon, X } from 'lucide-react';
+import { GraduationCap, ArrowLeft, User, Building, Briefcase, BookOpen, Sun, Moon, X, Eye, EyeOff } from 'lucide-react';
+import QuickSocialPanel from '../components/QuickSocialPanel';
 
 const Register = () => {
     const location = useLocation();
@@ -39,6 +40,7 @@ const Register = () => {
     const [showTermsModal, setShowTermsModal] = useState(false);
     const [modalType, setModalType] = useState('terms');
     const [isDarkMode, setIsDarkMode] = useState(false);
+    const [showQuickPanel, setShowQuickPanel] = useState(false);
     const [turnstileToken, setTurnstileToken] = useState('');
     const turnstileRef = useRef(null);
 
@@ -246,12 +248,33 @@ const Register = () => {
                     <ArrowLeft className="w-4 h-4 mr-2" /> Back
                 </Link>
 
-                <button 
-                    onClick={() => setIsDarkMode(!isDarkMode)} 
-                    className={`absolute top-8 right-8 p-2 rounded-full transition-colors z-50 ${isDarkMode ? 'bg-gray-800 text-yellow-400 hover:bg-gray-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
-                >
-                    {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                </button>
+                <div className="absolute top-8 right-8 flex items-center gap-2 z-50">
+                    <button
+                        type="button"
+                        onClick={() => setShowQuickPanel((prev) => !prev)}
+                        aria-label={showQuickPanel ? 'Hide social and quick links' : 'Show social and quick links'}
+                        aria-pressed={showQuickPanel}
+                        title={showQuickPanel ? 'Hide quick links' : 'Show quick links'}
+                        className={`hidden lg:flex p-2 rounded-full transition-all duration-200 cursor-pointer border ${
+                            showQuickPanel
+                                ? 'bg-indigo-600 text-white border-indigo-500 shadow-[0_0_12px_rgba(79,70,229,0.65)] ring-2 ring-indigo-300/80 scale-105'
+                                : isDarkMode
+                                    ? 'bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700 hover:text-white'
+                                    : 'bg-gray-100 text-gray-600 border-gray-200 hover:bg-gray-200 hover:text-gray-900'
+                        }`}
+                    >
+                        {showQuickPanel ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                    </button>
+                    <button 
+                        type="button"
+                        onClick={() => setIsDarkMode(!isDarkMode)} 
+                        aria-label="Toggle dark mode"
+                        title={isDarkMode ? 'Light mode' : 'Dark mode'}
+                        className={`p-2 rounded-full transition-colors cursor-pointer ${isDarkMode ? 'bg-gray-800 text-yellow-400 hover:bg-gray-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                    >
+                        {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                    </button>
+                </div>
 
                 <div className="flex-1 flex flex-col justify-center max-w-md w-full mx-auto mt-4 lg:mt-0">
                     
@@ -663,6 +686,13 @@ const Register = () => {
                     </div>
                 )}
             </AnimatePresence>
+
+            {/* Right-Side Collapsible Social Icons & Quick Links Panel */}
+            <QuickSocialPanel
+                isOpen={showQuickPanel}
+                onClose={() => setShowQuickPanel(false)}
+                surface={isDarkMode ? 'dark' : 'light'}
+            />
         </motion.div>
     );
 };
