@@ -11,7 +11,7 @@ import {
     Phone, Mail, Calendar, CheckSquare, Square, RotateCcw, Filter, UserX, UserPlus, Info, CheckCheck,
     ArrowRight, ExternalLink, MapPin, Flag, Server, Download, Copy, HardDrive,
     Lock, Unlock, ChevronRight, ChevronDown, Sliders, ToggleLeft, ToggleRight, PlusCircle, EyeOff, Layers, Shield, Play, Sparkles, Monitor, Smartphone, HelpCircle,
-    Sun, Moon, User, Save, AlertTriangle, Upload
+    Sun, Moon, User, Save, AlertTriangle, Upload, Star
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import NavbarCMSModule from './NavbarCMSModule';
@@ -4514,6 +4514,7 @@ const IgrsModule = () => {
     const [loading, setLoading] = React.useState(true);
     const [filterStatus, setFilterStatus] = React.useState('All');
     const [filterRole, setFilterRole] = React.useState('All');
+    const [filterSource, setFilterSource] = React.useState('All');
     const [searchQuery, setSearchQuery] = React.useState('');
 
     // Modals
@@ -4538,13 +4539,15 @@ const IgrsModule = () => {
     const [detailModalTicket, setDetailModalTicket] = React.useState(null);
     const [actionMessage, setActionMessage] = React.useState({ text: '', type: '' });
 
-    const fetchTickets = async () => {
+    const fetchTickets = async (silent = false, signal) => {
         try {
-            setLoading(true);
+            if (!silent) setLoading(true);
             const res = await api.get('/igrs/admin/tickets', {
+                signal,
                 params: {
                     status: filterStatus,
                     role: filterRole,
+                    source: filterSource,
                     search: searchQuery
                 }
             });
@@ -4556,19 +4559,26 @@ const IgrsModule = () => {
                     underReviewCount: 0,
                     forwardedCount: 0,
                     resolvedCount: 0,
+                    feedbackCount: 0,
+                    supportCount: 0,
                     breakdown: { studentCount: 0, facultyCount: 0, recruiterCount: 0 }
                 });
             }
         } catch (err) {
-            console.error('Error fetching admin IGRS tickets:', err);
+            if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
+                console.error('Error fetching admin IGRS tickets:', err);
+            }
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     };
 
     React.useEffect(() => {
-        fetchTickets();
-    }, [filterStatus, filterRole]);
+        fetchTickets(false);
+    }, [filterStatus, filterRole, filterSource]);
+
+    // Real-time live polling every 5 seconds
+    usePolling((signal) => fetchTickets(true, signal), 5000, true, [filterStatus, filterRole, filterSource, searchQuery]);
 
     const handleSearchSubmit = (e) => {
         e.preventDefault();
@@ -4657,14 +4667,20 @@ const IgrsModule = () => {
                         Triage student, faculty, and recruiter queries with sequential tracking codes, multi-tier forwarding, and resolution workflows.
                     </p>
                 </div>
-                <button
-                    onClick={fetchTickets}
-                    className="p-2.5 bg-white/5 hover:bg-white/10 text-gray-300 rounded-xl border border-gray-800 transition-colors flex items-center gap-2 text-xs font-semibold"
-                    title="Refresh Records"
-                >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                    <span>Sync Live</span>
-                </button>
+                <div className="flex items-center gap-2.5">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold uppercase tracking-wider">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        Live
+                    </span>
+                    <button
+                        onClick={() => fetchTickets(false)}
+                        className="p-2.5 bg-white/5 hover:bg-white/10 text-gray-300 rounded-xl border border-gray-800 transition-colors flex items-center gap-2 text-xs font-semibold"
+                        title="Refresh Records"
+                    >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                        <span>Sync Live</span>
+                    </button>
+                </div>
             </div>
 
             {/* Notification alert */}
@@ -4742,6 +4758,17 @@ const IgrsModule = () => {
                         ))}
                     </div>
 
+                    {/* Source Filter */}
+                    <select
+                        value={filterSource}
+                        onChange={e => setFilterSource(e.target.value)}
+                        className="bg-[#0a0a0a] border border-gray-800 text-gray-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-red-500/60"
+                    >
+                        <option value="All">All Support &amp; IGRS</option>
+                        <option value="support">Support Page ({stats.supportCount || 0})</option>
+                        <option value="igrs">IGRS Portal</option>
+                    </select>
+
                     {/* Role Filter */}
                     <select
                         value={filterRole}
@@ -4752,6 +4779,7 @@ const IgrsModule = () => {
                         <option value="student">Students ({stats.breakdown?.studentCount || 0})</option>
                         <option value="faculty">Faculty ({stats.breakdown?.facultyCount || 0})</option>
                         <option value="recruiter">Recruiters ({stats.breakdown?.recruiterCount || 0})</option>
+                        <option value="other">Visitors</option>
                     </select>
                 </div>
             </div>
@@ -5130,48 +5158,490 @@ const IgrsModule = () => {
     );
 };
 
-const FeedbackModule = () => (
-    <div className="bg-[#121212]/80 backdrop-blur-md border border-gray-800/60 rounded-2xl p-6">
-        <h3 className="text-lg font-bold text-white mb-6">UC-36/37/38: Feedback & Continuous Improvement</h3>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-[#0a0a0a] border border-gray-800 rounded-xl p-5">
-                <h4 className="text-gray-300 font-semibold text-sm mb-4 border-b border-gray-800 pb-2">Student &rarr; Industry Feedback</h4>
-                <div className="space-y-3">
-                    <div className="flex justify-between items-center text-xs">
-                        <span className="text-gray-400">Mentorship Quality</span>
-                        <span className="text-green-400 font-bold">4.8/5.0</span>
+const FeedbackModule = () => {
+    const [items, setItems] = React.useState([]);
+    const [stats, setStats] = React.useState({ total: 0, pending: 0, reviewed: 0, resolved: 0, avgRating: 0 });
+    const [loading, setLoading] = React.useState(true);
+    const [filterStatus, setFilterStatus] = React.useState('All');
+    const [searchQuery, setSearchQuery] = React.useState('');
+    const [updatingId, setUpdatingId] = React.useState(null);
+    const [actionMsg, setActionMsg] = React.useState({ text: '', type: '' });
+
+    const fetchFeedback = async (silent = false, signal) => {
+        try {
+            if (!silent) setLoading(true);
+            const res = await api.get('/engagement/feedback', {
+                signal,
+                params: {
+                    status: filterStatus,
+                    search: searchQuery
+                }
+            });
+            if (res.data?.success) {
+                setItems(res.data.data || []);
+                if (res.data.stats) setStats(res.data.stats);
+            }
+        } catch (err) {
+            if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
+                console.error('Error fetching feedback:', err);
+            }
+        } finally {
+            if (!silent) setLoading(false);
+        }
+    };
+
+    React.useEffect(() => {
+        fetchFeedback(false);
+    }, [filterStatus]);
+
+    // Real-time live polling every 5 seconds
+    usePolling((signal) => fetchFeedback(true, signal), 5000, true, [filterStatus, searchQuery]);
+
+    const handleQuickStatus = async (item, nextStatus) => {
+        setUpdatingId(item._id);
+        try {
+            const res = await api.patch(`/engagement/feedback/${item._id}/status`, { status: nextStatus });
+            if (res.data?.success) {
+                setActionMsg({ text: `Feedback from ${item.name} marked as ${nextStatus}.`, type: 'success' });
+                fetchFeedback(true);
+            }
+        } catch (err) {
+            setActionMsg({ text: err.response?.data?.error || 'Failed to update status.', type: 'error' });
+        } finally {
+            setUpdatingId(null);
+            setTimeout(() => setActionMsg({ text: '', type: '' }), 3500);
+        }
+    };
+
+    return (
+        <div className="space-y-6">
+            {/* Header */}
+            <div className="bg-[#121212]/90 backdrop-blur-md border border-gray-800/80 rounded-2xl p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 text-[11px] font-bold uppercase tracking-wider mb-2">
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>Live User Feedback</span>
                     </div>
-                    <div className="flex justify-between items-center text-xs">
-                        <span className="text-gray-400">Work Environment</span>
-                        <span className="text-green-400 font-bold">4.6/5.0</span>
-                    </div>
+                    <h2 className="text-2xl font-bold text-white tracking-tight">Feedback &amp; Growth</h2>
+                    <p className="text-gray-400 text-xs mt-1">
+                        Dedicated feedback database — completely separate from IGRS tickets.
+                    </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold uppercase tracking-wider">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        Live
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => fetchFeedback(false)}
+                        className="p-2.5 bg-white/5 hover:bg-white/10 text-gray-300 rounded-xl border border-gray-800 transition-colors flex items-center gap-2 text-xs font-semibold cursor-pointer"
+                    >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                        <span>Refresh</span>
+                    </button>
                 </div>
             </div>
 
-            <div className="bg-[#0a0a0a] border border-gray-800 rounded-xl p-5">
-                <h4 className="text-gray-300 font-semibold text-sm mb-4 border-b border-gray-800 pb-2">Industry &rarr; Student Feedback</h4>
-                <div className="space-y-3">
-                    <div className="flex justify-between items-center text-xs">
-                        <span className="text-gray-400">Technical Skills</span>
-                        <span className="text-blue-400 font-bold">4.2/5.0</span>
-                    </div>
-                    <div className="flex justify-between items-center text-xs">
-                        <span className="text-gray-400">Problem Solving</span>
-                        <span className="text-blue-400 font-bold">4.5/5.0</span>
+            {actionMsg.text && (
+                <div className={`p-3 rounded-xl text-xs font-semibold border ${
+                    actionMsg.type === 'success'
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                        : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                }`}>
+                    {actionMsg.text}
+                </div>
+            )}
+
+            {/* KPI Summary */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-[#121212]/80 border border-gray-800/80 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">Total Feedback</span>
+                    <div className="text-2xl font-extrabold text-white">{stats.total}</div>
+                </div>
+                <div className="bg-[#121212]/80 border border-amber-500/30 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block mb-1">Average Rating</span>
+                    <div className="text-2xl font-extrabold text-amber-400 flex items-center gap-1.5">
+                        <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+                        <span>{stats.avgRating > 0 ? stats.avgRating.toFixed(1) : '—'}</span>
                     </div>
                 </div>
+                <div className="bg-[#121212]/80 border border-purple-500/30 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-400 block mb-1">Pending Review</span>
+                    <div className="text-2xl font-extrabold text-purple-400">{stats.pending}</div>
+                </div>
+                <div className="bg-[#121212]/80 border border-emerald-500/30 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block mb-1">Resolved</span>
+                    <div className="text-2xl font-extrabold text-emerald-400">{stats.resolved}</div>
+                </div>
+            </div>
+
+            {/* Search & Status Filters */}
+            <div className="bg-[#121212]/80 border border-gray-800/80 rounded-2xl p-4 flex flex-col md:flex-row gap-3 justify-between items-center">
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        fetchFeedback(false);
+                    }}
+                    className="relative w-full md:w-80"
+                >
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                    <input
+                        type="text"
+                        placeholder="Search by name, email, or message..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-full bg-[#0a0a0a] border border-gray-800 text-gray-200 text-xs rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:border-indigo-500/60"
+                    />
+                </form>
+
+                <div className="flex bg-[#0a0a0a] border border-gray-800 rounded-xl p-1 overflow-x-auto max-w-full">
+                    {['All', 'Pending', 'Reviewed', 'Resolved'].map((st) => (
+                        <button
+                            key={st}
+                            type="button"
+                            onClick={() => setFilterStatus(st)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                                filterStatus === st
+                                    ? 'bg-indigo-600 text-white shadow-sm'
+                                    : 'text-gray-400 hover:text-white'
+                            }`}
+                        >
+                            {st}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            {/* Feedback List */}
+            {loading ? (
+                <div className="bg-[#121212]/80 border border-gray-800/60 rounded-2xl p-12 text-center text-gray-400 space-y-3">
+                    <div className="animate-spin w-7 h-7 border-4 border-indigo-500 border-t-transparent rounded-full mx-auto" />
+                    <p className="text-xs">Loading live feedback from database...</p>
+                </div>
+            ) : items.length === 0 ? (
+                <div className="bg-[#121212]/80 border border-gray-800/60 rounded-2xl p-12 text-center text-gray-500">
+                    <MessageSquare className="w-10 h-10 text-gray-600 mx-auto mb-3" />
+                    <h4 className="text-sm font-bold text-gray-300">No feedback submissions yet</h4>
+                    <p className="text-xs text-gray-500 mt-1">
+                        Submissions from the homepage Feedback button will appear here automatically.
+                    </p>
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {items.map((item) => {
+                        const stars = Number(item.rating) || 0;
+                        return (
+                            <div
+                                key={item._id}
+                                className="bg-[#121212]/90 border border-gray-800/80 rounded-2xl p-5 flex flex-col gap-3 hover:border-indigo-500/40 transition-colors"
+                            >
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="text-sm font-bold text-white truncate">
+                                                {item.name}
+                                            </span>
+                                            {item.category && (
+                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-800 text-gray-300 border border-gray-700">
+                                                    {item.category}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-gray-400 mt-0.5 truncate">{item.email}</p>
+                                    </div>
+                                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                                        item.status === 'Resolved'
+                                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                            : item.status === 'Reviewed'
+                                                ? 'bg-purple-500/10 text-purple-400 border-purple-500/30'
+                                                : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                                    }`}>
+                                        {item.status}
+                                    </span>
+                                </div>
+
+                                {stars > 0 && (
+                                    <div className="flex items-center gap-1">
+                                        {[1, 2, 3, 4, 5].map((s) => (
+                                            <Star
+                                                key={s}
+                                                className={`w-4 h-4 ${
+                                                    s <= stars ? 'fill-amber-400 text-amber-400' : 'text-gray-700'
+                                                }`}
+                                            />
+                                        ))}
+                                        <span className="text-xs font-semibold text-amber-400 ml-1">{stars}/5</span>
+                                    </div>
+                                )}
+
+                                <p className="text-xs text-gray-300 leading-relaxed whitespace-pre-line bg-[#0a0a0a] border border-gray-800/80 rounded-xl p-3">
+                                    {item.message}
+                                </p>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 mt-auto">
+                                    <span className="text-[11px] text-gray-500">
+                                        {item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        {item.status === 'Pending' && (
+                                            <button
+                                                type="button"
+                                                disabled={updatingId === item._id}
+                                                onClick={() => handleQuickStatus(item, 'Reviewed')}
+                                                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border border-purple-500/30 transition-colors disabled:opacity-50 cursor-pointer"
+                                            >
+                                                Mark Reviewed
+                                            </button>
+                                        )}
+                                        {item.status !== 'Resolved' && (
+                                            <button
+                                                type="button"
+                                                disabled={updatingId === item._id}
+                                                onClick={() => handleQuickStatus(item, 'Resolved')}
+                                                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 transition-colors disabled:opacity-50 cursor-pointer"
+                                            >
+                                                Mark Resolved
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
+    );
+};
+
+const ContactRequestsModule = () => {
+    const [items, setItems] = React.useState([]);
+    const [stats, setStats] = React.useState({ total: 0, newCount: 0, contacted: 0, closed: 0 });
+    const [loading, setLoading] = React.useState(true);
+    const [filterStatus, setFilterStatus] = React.useState('All');
+    const [searchQuery, setSearchQuery] = React.useState('');
+    const [updatingId, setUpdatingId] = React.useState(null);
+    const [actionMsg, setActionMsg] = React.useState({ text: '', type: '' });
+
+    const fetchContacts = async (silent = false, signal) => {
+        try {
+            if (!silent) setLoading(true);
+            const res = await api.get('/engagement/contact', {
+                signal,
+                params: {
+                    status: filterStatus,
+                    search: searchQuery
+                }
+            });
+            if (res.data?.success) {
+                setItems(res.data.data || []);
+                if (res.data.stats) setStats(res.data.stats);
+            }
+        } catch (err) {
+            if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
+                console.error('Error fetching contact requests:', err);
+            }
+        } finally {
+            if (!silent) setLoading(false);
+        }
+    };
+
+    React.useEffect(() => {
+        fetchContacts(false);
+    }, [filterStatus]);
+
+    usePolling((signal) => fetchContacts(true, signal), 5000, true, [filterStatus, searchQuery]);
+
+    const handleStatus = async (item, nextStatus) => {
+        setUpdatingId(item._id);
+        try {
+            const res = await api.patch(`/engagement/contact/${item._id}/status`, { status: nextStatus });
+            if (res.data?.success) {
+                setActionMsg({ text: `${item.name} marked as ${nextStatus}.`, type: 'success' });
+                fetchContacts(true);
+            }
+        } catch (err) {
+            setActionMsg({ text: err.response?.data?.error || 'Failed to update status.', type: 'error' });
+        } finally {
+            setUpdatingId(null);
+            setTimeout(() => setActionMsg({ text: '', type: '' }), 3500);
+        }
+    };
+
+    return (
+        <div className="space-y-6">
+            <div className="bg-[#121212]/90 backdrop-blur-md border border-gray-800/80 rounded-2xl p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-400 text-[11px] font-bold uppercase tracking-wider mb-2">
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>Live Callback Leads</span>
+                    </div>
+                    <h2 className="text-2xl font-bold text-white tracking-tight">Contact Requests</h2>
+                    <p className="text-gray-400 text-xs mt-1">
+                        Dedicated Contact Us database — completely separate from IGRS tickets.
+                    </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold uppercase tracking-wider">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        Live
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => fetchContacts(false)}
+                        className="p-2.5 bg-white/5 hover:bg-white/10 text-gray-300 rounded-xl border border-gray-800 transition-colors flex items-center gap-2 text-xs font-semibold cursor-pointer"
+                    >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                        <span>Refresh</span>
+                    </button>
+                </div>
+            </div>
+
+            {actionMsg.text && (
+                <div className={`p-3 rounded-xl text-xs font-semibold border ${
+                    actionMsg.type === 'success'
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                        : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                }`}>
+                    {actionMsg.text}
+                </div>
+            )}
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-[#121212]/80 border border-gray-800/80 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block mb-1">Total Requests</span>
+                    <div className="text-2xl font-extrabold text-white">{stats.total}</div>
+                </div>
+                <div className="bg-[#121212]/80 border border-amber-500/30 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block mb-1">New</span>
+                    <div className="text-2xl font-extrabold text-amber-400">{stats.newCount}</div>
+                </div>
+                <div className="bg-[#121212]/80 border border-blue-500/30 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400 block mb-1">Contacted</span>
+                    <div className="text-2xl font-extrabold text-blue-400">{stats.contacted}</div>
+                </div>
+                <div className="bg-[#121212]/80 border border-emerald-500/30 rounded-xl p-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block mb-1">Closed</span>
+                    <div className="text-2xl font-extrabold text-emerald-400">{stats.closed}</div>
+                </div>
+            </div>
+
+            <div className="bg-[#121212]/80 border border-gray-800/80 rounded-2xl p-4 flex flex-col md:flex-row gap-3 justify-between items-center">
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        fetchContacts(false);
+                    }}
+                    className="relative w-full md:w-80"
+                >
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                    <input
+                        type="text"
+                        placeholder="Search by name, email, or phone..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-full bg-[#0a0a0a] border border-gray-800 text-gray-200 text-xs rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:border-blue-500/60"
+                    />
+                </form>
+
+                <div className="flex bg-[#0a0a0a] border border-gray-800 rounded-xl p-1 overflow-x-auto max-w-full">
+                    {['All', 'New', 'Contacted', 'Closed'].map((st) => (
+                        <button
+                            key={st}
+                            type="button"
+                            onClick={() => setFilterStatus(st)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                                filterStatus === st
+                                    ? 'bg-blue-600 text-white shadow-sm'
+                                    : 'text-gray-400 hover:text-white'
+                            }`}
+                        >
+                            {st}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            <div className="bg-[#121212]/80 border border-gray-800/80 rounded-2xl overflow-hidden shadow-xl">
+                {loading ? (
+                    <div className="p-12 text-center text-gray-400 space-y-3">
+                        <div className="animate-spin w-7 h-7 border-4 border-blue-500 border-t-transparent rounded-full mx-auto" />
+                        <p className="text-xs">Loading contact requests from database...</p>
+                    </div>
+                ) : items.length === 0 ? (
+                    <div className="p-12 text-center text-gray-500">
+                        <Phone className="w-10 h-10 text-gray-600 mx-auto mb-3" />
+                        <h4 className="text-sm font-bold text-gray-300">No contact requests yet</h4>
+                        <p className="text-xs text-gray-500 mt-1">
+                            Submissions from the Contact Us card will appear here automatically.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                            <thead className="bg-[#0a0a0a] border-b border-gray-800 text-gray-400 uppercase tracking-wider text-[10px]">
+                                <tr>
+                                    <th className="px-5 py-3.5">Name</th>
+                                    <th className="px-5 py-3.5">Email</th>
+                                    <th className="px-5 py-3.5">Contact Number</th>
+                                    <th className="px-5 py-3.5">Submitted</th>
+                                    <th className="px-5 py-3.5">Status</th>
+                                    <th className="px-5 py-3.5 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-800/60">
+                                {items.map((item) => (
+                                    <tr key={item._id} className="hover:bg-white/[0.02] transition-colors">
+                                        <td className="px-5 py-4 font-semibold text-white whitespace-nowrap">{item.name}</td>
+                                        <td className="px-5 py-4 text-gray-300 whitespace-nowrap">{item.email}</td>
+                                        <td className="px-5 py-4 font-mono text-blue-300 whitespace-nowrap">{item.phone}</td>
+                                        <td className="px-5 py-4 text-gray-400 whitespace-nowrap">
+                                            {item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}
+                                        </td>
+                                        <td className="px-5 py-4 whitespace-nowrap">
+                                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                item.status === 'Closed'
+                                                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                                    : item.status === 'Contacted'
+                                                        ? 'bg-blue-500/10 text-blue-400 border-blue-500/30'
+                                                        : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                                            }`}>
+                                                {item.status}
+                                            </span>
+                                        </td>
+                                        <td className="px-5 py-4 text-right whitespace-nowrap space-x-2">
+                                            {item.status === 'New' && (
+                                                <button
+                                                    type="button"
+                                                    disabled={updatingId === item._id}
+                                                    onClick={() => handleStatus(item, 'Contacted')}
+                                                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 border border-blue-500/30 transition-colors disabled:opacity-50 cursor-pointer"
+                                                >
+                                                    Mark Contacted
+                                                </button>
+                                            )}
+                                            {item.status !== 'Closed' && (
+                                                <button
+                                                    type="button"
+                                                    disabled={updatingId === item._id}
+                                                    onClick={() => handleStatus(item, 'Closed')}
+                                                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 transition-colors disabled:opacity-50 cursor-pointer"
+                                                >
+                                                    Close
+                                                </button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </div>
         </div>
-
-        <div className="mt-6 bg-[#0a0a0a] border border-gray-800 rounded-xl p-5">
-            <h4 className="text-gray-300 font-semibold text-sm mb-2">Automated Skill Profile Updating </h4>
-            <p className="text-gray-500 text-xs">
-                System tracking updates: <span className="text-white font-medium">Skill Profile → Gap → Learning → Internship → Experience → Updated Profile</span>
-            </p>
-        </div>
-    </div>
-);
+    );
+};
 
 
 const AUDIENCE_OPTIONS = [
@@ -8567,7 +9037,7 @@ const VALID_ADMIN_TABS = [
     'System Health Monitoring', 'Data Import & Export',
     'IGRS Grievance Redressal', 'Notifications', 'Content Moderation',
     'Database Management', 'Analytics & Reports', 'AI Engine',
-    'Access Control', 'API Integrations', 'Billing', 'Feedback & Growth',
+    'Access Control', 'API Integrations', 'Billing', 'Feedback & Growth', 'Contact Requests',
     'Security Audit', 'System Logs', 'Settings', 'Profile'
 ];
 
@@ -8770,6 +9240,7 @@ const AdminDashboard = () => {
         { name: 'API Integrations', icon: Link2 },
         { name: 'Billing', icon: CreditCard },
         { name: 'Feedback & Growth', icon: MessageSquare },
+        { name: 'Contact Requests', icon: Phone },
         { name: 'Security Audit', icon: ShieldCheck },
         { name: 'System Logs', icon: Activity },
         { name: 'Settings', icon: Settings },
@@ -8778,7 +9249,7 @@ const AdminDashboard = () => {
 
     const ALWAYS_VISIBLE_ADMIN_TABS = new Set([
         'Overview', 'Navbar CMS', 'Flash Offers', 'Placement News & Updates', 'Access Control',
-        'IGRS Grievance Redressal', 'Settings', 'Profile',
+        'IGRS Grievance Redressal', 'Feedback & Growth', 'Contact Requests', 'Settings', 'Profile',
         'Role & Permission Management', 'Department & Institution Management',
         'User Activity Monitoring', 'Data Backup & Recovery',
         'Workflow & Approval Management', 'Master Data Management',
@@ -8835,6 +9306,8 @@ const AdminDashboard = () => {
                 return <AccessControlModule />;
             case 'Feedback & Growth':
                 return <FeedbackModule />;
+            case 'Contact Requests':
+                return <ContactRequestsModule />;
             case 'Settings':
                 return <AdminSettingsModule />;
             case 'Profile':

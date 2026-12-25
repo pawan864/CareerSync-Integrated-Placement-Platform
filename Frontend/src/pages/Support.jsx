@@ -26,9 +26,16 @@ import { motion, AnimatePresence } from 'framer-motion';
 const Support = ({ defaultType }) => {
     const location = useLocation();
     
+    const params = new URLSearchParams(location.search);
+    const viewParam = params.get('view');
+    const isContactOnlyMode = viewParam === 'contact';
+    const hasExplicitTab = Boolean(params.get('type') || defaultType);
+    const isSupportOnlyMode = viewParam === 'support' || (!isContactOnlyMode && !hasExplicitTab);
+
     // Parse query parameter or prop
     const getInitialTab = () => {
-        const params = new URLSearchParams(location.search);
+        if (viewParam === 'contact') return 'contact';
+        if (viewParam === 'support') return 'helpdesk';
         const type = params.get('type') || defaultType;
         if (type === 'partnerships') return 'partnerships';
         if (type === 'sales') return 'sales';
@@ -40,12 +47,57 @@ const Support = ({ defaultType }) => {
 
     // Sync with query param updates
     useEffect(() => {
-        const params = new URLSearchParams(location.search);
-        const type = params.get('type') || defaultType;
+        const currentParams = new URLSearchParams(location.search);
+        const currentView = currentParams.get('view');
+        if (currentView === 'contact') {
+            setActiveTab('contact');
+            return;
+        }
+        if (currentView === 'support') {
+            setActiveTab('helpdesk');
+            return;
+        }
+        const type = currentParams.get('type') || defaultType;
         if (type) {
             setActiveTab(type);
+        } else {
+            setActiveTab('helpdesk');
         }
     }, [location.search, defaultType]);
+
+    // -------------------------------------------------------------------------
+    // CONTACT US CALLBACK FORM (Name, Email, Contact Number only)
+    // -------------------------------------------------------------------------
+    const [contactData, setContactData] = useState({
+        name: '',
+        email: '',
+        phone: ''
+    });
+    const [contactStatus, setContactStatus] = useState('idle');
+    const [contactError, setContactError] = useState('');
+
+    const handleContactSubmit = async (e) => {
+        e.preventDefault();
+        setContactError('');
+        setContactStatus('submitting');
+        try {
+            const res = await api.post('/engagement/contact', {
+                name: contactData.name.trim(),
+                email: contactData.email.trim(),
+                phone: contactData.phone.trim()
+            });
+            if (res.data?.success) {
+                setContactStatus('success');
+                setContactData({ name: '', email: '', phone: '' });
+            } else {
+                setContactStatus('idle');
+                setContactError(res.data?.error || 'Could not submit your request. Please try again.');
+            }
+        } catch (err) {
+            setContactStatus('idle');
+            setContactError(err.response?.data?.error || 'Unable to reach server. Please try again.');
+        }
+    };
 
     // -------------------------------------------------------------------------
     // FORM 1: TECHNICAL SUPPORT HELPDESK
@@ -58,28 +110,35 @@ const Support = ({ defaultType }) => {
         description: ''
     });
     const [helpdeskStatus, setHelpdeskStatus] = useState('idle');
+    const [helpdeskError, setHelpdeskError] = useState('');
     const [raisedTicketInfo, setRaisedTicketInfo] = useState(null);
 
     const handleHelpdeskSubmit = async (e) => {
         e.preventDefault();
+        setHelpdeskError('');
         setHelpdeskStatus('submitting');
         try {
             const res = await api.post('/igrs/tickets', {
-                userName: helpdeskData.name,
-                userEmail: helpdeskData.email,
+                userName: helpdeskData.name.trim(),
+                userEmail: helpdeskData.email.trim(),
                 userRole: helpdeskData.role,
+                source: 'support',
                 category: helpdeskData.category,
                 subject: `Support Query: ${helpdeskData.category.toUpperCase()}`,
-                description: helpdeskData.description
+                description: helpdeskData.description.trim()
             });
-            if (res.data?.success) {
+            if (res.data?.success && res.data?.data) {
                 setRaisedTicketInfo(res.data.data);
                 setHelpdeskStatus('success');
                 setHelpdeskData({ name: '', email: '', role: 'student', category: 'login', description: '' });
+            } else {
+                setHelpdeskStatus('idle');
+                setHelpdeskError(res.data?.error || 'Failed to save your support ticket. Please try again.');
             }
         } catch (err) {
             console.error('Error submitting helpdesk ticket:', err);
-            setHelpdeskStatus('success');
+            setHelpdeskStatus('idle');
+            setHelpdeskError(err.response?.data?.error || 'Unable to reach the server. Please check your connection and try again.');
         }
     };
 
@@ -189,19 +248,32 @@ const Support = ({ defaultType }) => {
             <div className="max-w-6xl mx-auto">
                 {/* Header Banner */}
                 <div className="text-center mb-10">
-                    <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-xs font-bold uppercase tracking-wider mb-3">
-                        <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                        <span>Central Communications & Assistance Hub</span>
-                    </div>
-                    <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-900 sm:leading-none">
-                        How Can We <span className="text-blue-600">Help You Today?</span>
+                    {!isSupportOnlyMode && !isContactOnlyMode && (
+                        <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-xs font-bold uppercase tracking-wider mb-3">
+                            <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                            <span>Central Communications & Assistance Hub</span>
+                        </div>
+                    )}
+                    <h1 className={`${(isSupportOnlyMode || isContactOnlyMode) ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'} font-extrabold tracking-tight text-gray-900 sm:leading-none`}>
+                        {isContactOnlyMode ? (
+                            <>Contact <span className="text-blue-600">Us</span></>
+                        ) : isSupportOnlyMode ? (
+                            <>Support <span className="text-blue-600">Center</span></>
+                        ) : (
+                            <>How Can We <span className="text-blue-600">Help You Today?</span></>
+                        )}
                     </h1>
-                    <p className="mt-3 text-base text-gray-500 max-w-2xl mx-auto">
-                        Whether you need immediate technical help, wish to partner with our campus placement network, or want to explore enterprise solutions, we are here for you.
+                    <p className="mt-3 text-sm sm:text-base text-gray-500 max-w-2xl mx-auto">
+                        {isContactOnlyMode
+                            ? 'Share your contact details below and our team will get back to you shortly.'
+                            : isSupportOnlyMode
+                                ? 'Need help with your account, campus placement drives, or technical issues? Reach out to our support team below.'
+                                : 'Whether you need immediate technical help, wish to partner with our campus placement network, or want to explore enterprise solutions, we are here for you.'}
                     </p>
                 </div>
 
-                {/* 4 Interactive Section Tabs */}
+                {/* 4 Interactive Section Tabs (hidden in Support-only or Contact-only view) */}
+                {!isSupportOnlyMode && !isContactOnlyMode && (
                 <div className="flex flex-wrap justify-center gap-2 mb-10 bg-white p-2 rounded-2xl shadow-sm border border-gray-200/80 max-w-3xl mx-auto">
                     <button
                         onClick={() => setActiveTab('helpdesk')}
@@ -251,6 +323,112 @@ const Support = ({ defaultType }) => {
                         <span>Frequently Asked Questions</span>
                     </button>
                 </div>
+                )}
+
+                {/* =============================================================
+                    CONTACT US CARD (Name, Email & Contact Number only)
+                   ============================================================= */}
+                {activeTab === 'contact' && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.3 }}
+                        className="max-w-lg mx-auto"
+                    >
+                        <div className="bg-white rounded-none p-6 sm:p-8 shadow-sm border border-gray-300">
+                            <div className="flex items-center space-x-3 mb-6">
+                                <div className="w-10 h-10 rounded-sm bg-blue-50 text-blue-600 flex items-center justify-center">
+                                    <Phone className="w-5 h-5" />
+                                </div>
+                                <div>
+                                    <h2 className="text-lg font-bold text-gray-900">Get in Touch</h2>
+                                    <p className="text-xs text-gray-500">Leave your details and we will reach out to you.</p>
+                                </div>
+                            </div>
+
+                            {contactStatus === 'success' ? (
+                                <div className="text-center py-8 px-4">
+                                    <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+                                        <CheckCircle2 className="w-7 h-7" />
+                                    </div>
+                                    <h3 className="text-lg font-bold text-gray-900 mb-1.5">
+                                        Request Received!
+                                    </h3>
+                                    <p className="text-xs text-gray-600 max-w-xs mx-auto mb-5 leading-relaxed">
+                                        Our team has saved your contact details and will reach out to you soon.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={() => setContactStatus('idle')}
+                                        className="px-5 py-2.5 rounded-sm bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+                                    >
+                                        Submit Another Request
+                                    </button>
+                                </div>
+                            ) : (
+                                <form onSubmit={handleContactSubmit} className="space-y-4">
+                                    {contactError && (
+                                        <div className="flex items-start gap-2.5 p-3 rounded-sm bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                                            <span>{contactError}</span>
+                                        </div>
+                                    )}
+
+                                    <div>
+                                        <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">
+                                            Name <span className="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="Enter your full name"
+                                            value={contactData.name}
+                                            onChange={(e) => setContactData({ ...contactData, name: e.target.value })}
+                                            className="w-full px-3.5 py-2.5 rounded-sm border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">
+                                            Email <span className="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            type="email"
+                                            required
+                                            placeholder="Enter your email address"
+                                            value={contactData.email}
+                                            onChange={(e) => setContactData({ ...contactData, email: e.target.value })}
+                                            className="w-full px-3.5 py-2.5 rounded-sm border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">
+                                            Contact Number <span className="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            type="tel"
+                                            required
+                                            placeholder="Enter your phone number"
+                                            value={contactData.phone}
+                                            onChange={(e) => setContactData({ ...contactData, phone: e.target.value })}
+                                            className="w-full px-3.5 py-2.5 rounded-sm border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
+                                        />
+                                    </div>
+
+                                    <button
+                                        type="submit"
+                                        disabled={contactStatus === 'submitting' || !contactData.name.trim() || !contactData.email.trim() || !contactData.phone.trim()}
+                                        className="w-full py-3 rounded-sm bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm flex items-center justify-center space-x-2 shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        <Send className="w-4 h-4" />
+                                        <span>{contactStatus === 'submitting' ? 'Submitting...' : 'Submit'}</span>
+                                    </button>
+                                </form>
+                            )}
+                        </div>
+                    </motion.div>
+                )}
 
                 {/* =============================================================
                     TAB 1: SUPPORT HELPDESK
@@ -260,12 +438,12 @@ const Support = ({ defaultType }) => {
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.3 }}
-                        className="grid grid-cols-1 lg:grid-cols-3 gap-8"
+                        className="max-w-3xl mx-auto"
                     >
-                        {/* Left 2 Columns: Ticket Form */}
-                        <div className="lg:col-span-2 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-gray-200/80">
+                        {/* Ticket Form */}
+                        <div className="bg-white rounded-none p-6 sm:p-8 shadow-sm border border-gray-300">
                             <div className="flex items-center space-x-3 mb-6">
-                                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                                <div className="w-10 h-10 rounded-sm bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
                                     <MessageSquare className="w-5 h-5" />
                                 </div>
                                 <div>
@@ -290,13 +468,19 @@ const Support = ({ defaultType }) => {
                                             setHelpdeskStatus('idle');
                                             setRaisedTicketInfo(null);
                                         }}
-                                        className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-md shadow-blue-500/25 transition-all cursor-pointer"
+                                        className="px-5 py-2.5 rounded-sm bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer"
                                     >
                                         Submit Another Inquiry
                                     </button>
                                 </div>
                             ) : (
                                 <form onSubmit={handleHelpdeskSubmit} className="space-y-4">
+                                    {helpdeskError && (
+                                        <div className="flex items-start gap-2.5 p-3 rounded-sm bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                                            <span>{helpdeskError}</span>
+                                        </div>
+                                    )}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div>
                                             <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">Full Name</label>
@@ -306,7 +490,7 @@ const Support = ({ defaultType }) => {
                                                 placeholder="e.g. Rahul Sharma"
                                                 value={helpdeskData.name}
                                                 onChange={(e) => setHelpdeskData({ ...helpdeskData, name: e.target.value })}
-                                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
+                                                className="w-full px-3.5 py-2.5 rounded-sm border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
                                             />
                                         </div>
                                         <div>
@@ -317,7 +501,7 @@ const Support = ({ defaultType }) => {
                                                 placeholder="rahul@example.com"
                                                 value={helpdeskData.email}
                                                 onChange={(e) => setHelpdeskData({ ...helpdeskData, email: e.target.value })}
-                                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
+                                                className="w-full px-3.5 py-2.5 rounded-sm border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
                                             />
                                         </div>
                                     </div>
@@ -328,7 +512,7 @@ const Support = ({ defaultType }) => {
                                             <select
                                                 value={helpdeskData.role}
                                                 onChange={(e) => setHelpdeskData({ ...helpdeskData, role: e.target.value })}
-                                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
+                                                className="w-full px-3.5 py-2.5 rounded-sm border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
                                             >
                                                 <option value="student">Student / Candidate</option>
                                                 <option value="faculty">Faculty Member</option>
@@ -342,7 +526,7 @@ const Support = ({ defaultType }) => {
                                             <select
                                                 value={helpdeskData.category}
                                                 onChange={(e) => setHelpdeskData({ ...helpdeskData, category: e.target.value })}
-                                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
+                                                className="w-full px-3.5 py-2.5 rounded-sm border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50"
                                             >
                                                 <option value="login">Login & Authentication</option>
                                                 <option value="registration">Registration & Verification</option>
@@ -362,83 +546,20 @@ const Support = ({ defaultType }) => {
                                             placeholder="Please describe what happened, steps to reproduce, or any error message you encountered..."
                                             value={helpdeskData.description}
                                             onChange={(e) => setHelpdeskData({ ...helpdeskData, description: e.target.value })}
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50 resize-none"
+                                            className="w-full px-3.5 py-2.5 rounded-sm border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all bg-gray-50/50 resize-none"
                                         />
                                     </div>
 
                                     <button
                                         type="submit"
                                         disabled={helpdeskStatus === 'submitting'}
-                                        className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-98 text-white font-semibold text-sm flex items-center justify-center space-x-2 shadow-md shadow-blue-500/25 transition-all cursor-pointer disabled:opacity-50"
+                                        className="w-full py-3 rounded-sm bg-blue-600 hover:bg-blue-700 active:scale-98 text-white font-semibold text-sm flex items-center justify-center space-x-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
                                     >
                                         <Send className="w-4 h-4" />
                                         <span>{helpdeskStatus === 'submitting' ? 'Submitting Ticket...' : 'Dispatch Ticket to Support'}</span>
                                     </button>
                                 </form>
                             )}
-                        </div>
-
-                        {/* Right Column: Contact Channels & Live Status */}
-                        <div className="space-y-6">
-                            {/* Live System Status Card */}
-                            <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-200/80">
-                                <div className="flex items-center justify-between mb-4">
-                                    <h3 className="text-sm font-bold text-gray-900">Platform Systems Status</h3>
-                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                        All Systems Operational
-                                    </span>
-                                </div>
-                                <div className="space-y-2.5 text-xs">
-                                    <div className="flex justify-between items-center py-1.5 border-b border-gray-100">
-                                        <span className="text-gray-600">Authentication & SSO</span>
-                                        <span className="text-emerald-600 font-semibold">100% Uptime</span>
-                                    </div>
-                                    <div className="flex justify-between items-center py-1.5 border-b border-gray-100">
-                                        <span className="text-gray-600">AI Skill Diagnostic Engine</span>
-                                        <span className="text-emerald-600 font-semibold">Operational (120ms)</span>
-                                    </div>
-                                    <div className="flex justify-between items-center py-1.5 border-b border-gray-100">
-                                        <span className="text-gray-600">TPO Portal & Drive Broadcasts</span>
-                                        <span className="text-emerald-600 font-semibold">Operational</span>
-                                    </div>
-                                    <div className="flex justify-between items-center py-1.5">
-                                        <span className="text-gray-600">Recruiter ATS & Video API</span>
-                                        <span className="text-emerald-600 font-semibold">Operational</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Direct Support Points */}
-                            <div className="bg-gradient-to-br from-slate-900 to-blue-950 text-white rounded-3xl p-6 shadow-sm">
-                                <h3 className="text-base font-bold mb-4 flex items-center space-x-2">
-                                    <Phone className="w-4 h-4 text-blue-400" />
-                                    <span>Direct Contact Channels</span>
-                                </h3>
-                                <div className="space-y-4 text-xs text-slate-300">
-                                    <div className="flex items-start space-x-3">
-                                        <Mail className="w-4 h-4 text-blue-400 mt-0.5 shrink-0" />
-                                        <div>
-                                            <div className="text-white font-semibold">Email Technical Desk</div>
-                                            <div className="text-blue-300 font-mono mt-0.5">support@careersync.com</div>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-start space-x-3">
-                                        <Phone className="w-4 h-4 text-blue-400 mt-0.5 shrink-0" />
-                                        <div>
-                                            <div className="text-white font-semibold">National Support Helpline</div>
-                                            <div className="text-blue-300 font-mono mt-0.5">+91 (0) 120-456-7890</div>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-start space-x-3">
-                                        <Clock className="w-4 h-4 text-blue-400 mt-0.5 shrink-0" />
-                                        <div>
-                                            <div className="text-white font-semibold">Live Operational Hours</div>
-                                            <div className="mt-0.5 text-slate-400">Monday to Saturday: 9:00 AM – 7:00 PM IST</div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
                     </motion.div>
                 )}

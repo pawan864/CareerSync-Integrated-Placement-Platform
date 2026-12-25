@@ -590,15 +590,15 @@ const Login = () => {
                 <span>Home</span>
             </Link>
             <Link
-                to="/faq"
+                to="/support?view=support"
                 className="flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white transition-colors whitespace-nowrap"
-                title="Help & FAQs"
+                title="Help & Support"
             >
                 <HelpCircle className="w-4 h-4 shrink-0" strokeWidth={2.2} />
                 <span>Help</span>
             </Link>
             <Link
-                to="/contact"
+                to="/support?view=contact"
                 className="flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white transition-colors whitespace-nowrap"
                 title="Contact Us"
             >

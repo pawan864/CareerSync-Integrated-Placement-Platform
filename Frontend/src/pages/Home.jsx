@@ -16,7 +16,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence, useInView } from 'framer-motion';
-import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, ArrowUpRight, Cookie, X, ChevronDown, ChevronLeft, ChevronRight, Search, Mail } from 'lucide-react';
+import { Bot, BookOpen, GraduationCap, Briefcase, Users, CheckCircle, BarChart, UserPlus, FileText, ArrowRight, ArrowUpRight, Cookie, X, ChevronDown, ChevronLeft, ChevronRight, Search, Mail, Settings, Star, Send } from 'lucide-react';
 import { roleWorkflows } from '../data/roleWorkflows';
 import api from '../services/api';
 
@@ -418,6 +418,44 @@ const Home = () => {
     const [openFaq, setOpenFaq] = useState(null);
     const [isPaused, setIsPaused] = useState(false);
     const [isChatOpen, setIsChatOpen] = useState(false);
+    const [showQuickSettings, setShowQuickSettings] = useState(false);
+    const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+    const [feedbackRating, setFeedbackRating] = useState(0);
+    const [feedbackData, setFeedbackData] = useState({
+        name: '',
+        email: '',
+        category: 'General Feedback',
+        message: ''
+    });
+    const [feedbackStatus, setFeedbackStatus] = useState('idle');
+    const [feedbackError, setFeedbackError] = useState('');
+
+    const handleFeedbackSubmit = async (e) => {
+        e.preventDefault();
+        if (!feedbackData.name.trim() || !feedbackData.email.trim() || !feedbackData.message.trim()) return;
+        setFeedbackError('');
+        setFeedbackStatus('submitting');
+        try {
+            const res = await api.post('/engagement/feedback', {
+                name: feedbackData.name.trim(),
+                email: feedbackData.email.trim(),
+                category: feedbackData.category,
+                rating: feedbackRating,
+                message: feedbackData.message.trim()
+            });
+            if (res.data?.success) {
+                setFeedbackStatus('success');
+                setFeedbackData({ name: '', email: '', category: 'General Feedback', message: '' });
+                setFeedbackRating(0);
+            } else {
+                setFeedbackStatus('idle');
+                setFeedbackError(res.data?.error || 'Could not save feedback. Please try again.');
+            }
+        } catch (err) {
+            setFeedbackStatus('idle');
+            setFeedbackError(err.response?.data?.error || 'Unable to reach server. Please try again.');
+        }
+    };
     const [showWorkflowModal, setShowWorkflowModal] = useState(false);
     const [activeWorkflowRole, setActiveWorkflowRole] = useState('student');
     const [activeTestimonial, setActiveTestimonial] = useState(null);
@@ -2069,23 +2107,309 @@ const Home = () => {
                     )}
                 </AnimatePresence>
 
-                {/* Hero Chatbot Icon (Bottom Right) */}
+                {/* On-Screen Feedback Card */}
+                <AnimatePresence>
+                    {isFeedbackOpen && (
+                        <motion.div
+                            initial={{ opacity: 0, y: 18, scale: 0.94 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 18, scale: 0.94 }}
+                            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                            className="fixed bottom-16 sm:bottom-20 md:bottom-24 right-4 sm:right-6 md:right-24 w-[calc(100vw-2rem)] sm:w-[360px] max-h-[calc(100dvh-7rem)] bg-white rounded-2xl shadow-[0_24px_60px_-12px_rgba(15,23,42,0.35)] border border-slate-200 overflow-hidden z-[160] flex flex-col"
+                        >
+                            {/* Card Header */}
+                            <div className="px-5 py-4 bg-[#374151] text-white flex items-center justify-between gap-3">
+                                <div>
+                                    <h3 className="text-sm font-bold tracking-tight">Share Your Feedback</h3>
+                                    <p className="text-[11px] text-slate-300 mt-0.5">Help us make CareerSync better for you.</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsFeedbackOpen(false);
+                                        if (feedbackStatus === 'success') setFeedbackStatus('idle');
+                                    }}
+                                    aria-label="Close feedback card"
+                                    className="p-1.5 rounded-full hover:bg-white/15 transition-colors cursor-pointer"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+
+                            {/* Card Body */}
+                            <div className="p-5 overflow-y-auto">
+                                {feedbackStatus === 'success' ? (
+                                    <div className="py-6 text-center space-y-3">
+                                        <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
+                                            <CheckCircle className="w-6 h-6 text-emerald-600" />
+                                        </div>
+                                        <h4 className="text-base font-bold text-slate-900">Thank you for your feedback!</h4>
+                                        <p className="text-xs text-slate-500 leading-relaxed max-w-[260px] mx-auto">
+                                            We appreciate you taking the time to share your thoughts with the CareerSync team.
+                                        </p>
+                                        <div className="pt-2 flex items-center justify-center gap-2.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => setFeedbackStatus('idle')}
+                                                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                                            >
+                                                Send Another
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setIsFeedbackOpen(false);
+                                                    setFeedbackStatus('idle');
+                                                }}
+                                                className="px-4 py-2 text-xs font-semibold text-white bg-[#4034be] hover:bg-[#352aa3] rounded-lg transition-colors cursor-pointer"
+                                            >
+                                                Done
+                                            </button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <form onSubmit={handleFeedbackSubmit} className="space-y-3.5">
+                                        {feedbackError && (
+                                            <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium">
+                                                {feedbackError}
+                                            </div>
+                                        )}
+                                        {/* Rating */}
+                                        <div>
+                                            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                                                Rate your experience
+                                            </label>
+                                            <div className="flex items-center gap-1.5">
+                                                {[1, 2, 3, 4, 5].map((star) => (
+                                                    <button
+                                                        key={star}
+                                                        type="button"
+                                                        onClick={() => setFeedbackRating(star)}
+                                                        aria-label={`Rate ${star} stars`}
+                                                        className="p-1 transition-transform hover:scale-110 cursor-pointer"
+                                                    >
+                                                        <Star
+                                                            className={`w-5 h-5 ${
+                                                                star <= feedbackRating
+                                                                    ? 'fill-amber-400 text-amber-400'
+                                                                    : 'text-slate-300'
+                                                            }`}
+                                                        />
+                                                    </button>
+                                                ))}
+                                                <span className="ml-1 text-xs font-semibold text-slate-500">
+                                                    {feedbackRating > 0 ? `${feedbackRating}/5` : 'Tap to rate'}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        {/* Category Pills */}
+                                        <div>
+                                            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                                                Category
+                                            </label>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {['General Feedback', 'Bug Report', 'Feature Request', 'UI / Design'].map((cat) => (
+                                                    <button
+                                                        key={cat}
+                                                        type="button"
+                                                        onClick={() => setFeedbackData((prev) => ({ ...prev, category: cat }))}
+                                                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                                            feedbackData.category === cat
+                                                                ? 'bg-[#374151] text-white border-[#374151]'
+                                                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300'
+                                                        }`}
+                                                    >
+                                                        {cat}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {/* Name & Email (Required) */}
+                                        <div className="grid grid-cols-2 gap-2.5">
+                                            <div>
+                                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                                    Name <span className="text-rose-500">*</span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={feedbackData.name}
+                                                    onChange={(e) => setFeedbackData((prev) => ({ ...prev, name: e.target.value }))}
+                                                    placeholder="Your name"
+                                                    className="w-full px-3 py-2 text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                                    Email <span className="text-rose-500">*</span>
+                                                </label>
+                                                <input
+                                                    type="email"
+                                                    required
+                                                    value={feedbackData.email}
+                                                    onChange={(e) => setFeedbackData((prev) => ({ ...prev, email: e.target.value }))}
+                                                    placeholder="Your email"
+                                                    className="w-full px-3 py-2 text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        {/* Message */}
+                                        <div>
+                                            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                                Message <span className="text-rose-500">*</span>
+                                            </label>
+                                            <textarea
+                                                rows={3}
+                                                required
+                                                value={feedbackData.message}
+                                                onChange={(e) => setFeedbackData((prev) => ({ ...prev, message: e.target.value }))}
+                                                placeholder="Tell us what you think or what we can improve..."
+                                                className="w-full px-3 py-2 text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                                            />
+                                        </div>
+
+                                        <button
+                                            type="submit"
+                                            disabled={feedbackStatus === 'submitting' || !feedbackData.name.trim() || !feedbackData.email.trim() || !feedbackData.message.trim()}
+                                            className="w-full py-2.5 px-4 rounded-xl bg-[#4034be] hover:bg-[#352aa3] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
+                                        >
+                                            <Send className="w-3.5 h-3.5" />
+                                            <span>{feedbackStatus === 'submitting' ? 'Submitting...' : 'Submit Feedback'}</span>
+                                        </button>
+                                    </form>
+                                )}
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
+                {/* Hero Floating Action Stack (Bottom Right) */}
                 <AnimatePresence>
                 {!isChatOpen && (
-                    <motion.button 
-                        initial={{ scale: 0, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0, opacity: 0 }}
-                        transition={{ delay: 0.1, type: "spring", stiffness: 200 }}
-                        className={`fixed bottom-4 sm:bottom-6 md:bottom-24 right-4 sm:right-6 md:right-12 z-[150] p-3.5 rounded-full bg-white shadow-[0_10px_25px_-5px_rgba(0,0,0,0.3)] hover:shadow-2xl focus:shadow-2xl border-2 border-transparent hover:border-gray-100 transition-all duration-300 hover:scale-110 flex items-center justify-center group`}
-                        onClick={() => {
-                            setIsChatOpen(true);
-                            setIsPaused(true);
-                        }}
+                    <motion.div
+                        initial={{ scale: 0.85, opacity: 0, y: 16 }}
+                        animate={{ scale: 1, opacity: 1, y: 0 }}
+                        exit={{ scale: 0.85, opacity: 0, y: 16 }}
+                        transition={{ delay: 0.1, type: "spring", stiffness: 220, damping: 20 }}
+                        className="fixed bottom-16 sm:bottom-20 md:bottom-24 right-4 sm:right-6 md:right-8 z-[150] flex flex-col items-center gap-3"
                     >
-                        <span className="absolute bottom-full right-1/2 translate-x-1/2 mb-4 bg-gray-800 text-white text-[10px] font-semibold px-2.5 py-1 rounded-md opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-lg">CareerSync Assistant</span>
-                        <Bot className={`w-7 h-7 transition-colors duration-500 ${['text-[#020817]', 'text-[#431407]', 'text-blue-800'][currentSlide]}`} />
-                    </motion.button>
+                        {/* 1. Top: Dark Slate Feedback Icon (opens on-screen card) */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setShowQuickSettings(false);
+                                setIsFeedbackOpen((prev) => !prev);
+                            }}
+                            aria-label="Send Feedback"
+                            aria-expanded={isFeedbackOpen}
+                            className={`relative w-12 h-12 sm:w-[50px] sm:h-[50px] rounded-full bg-[#4b5563] hover:bg-[#3e4754] text-white shadow-[0_6px_18px_-2px_rgba(75,85,99,0.45)] hover:shadow-[0_10px_24px_-2px_rgba(75,85,99,0.55)] transition-all duration-300 hover:scale-110 flex items-center justify-center group cursor-pointer ${isFeedbackOpen ? 'ring-2 ring-offset-2 ring-[#4b5563]' : ''}`}
+                        >
+                            {!isFeedbackOpen && (
+                                <span className="absolute right-full mr-3 top-1/2 -translate-y-1/2 bg-gray-900 text-white text-[11px] font-medium px-2.5 py-1 rounded-md opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-lg">
+                                    Feedback
+                                </span>
+                            )}
+                            <svg className="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-4 3.2V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />
+                                <circle cx="8.5" cy="11" r="0.9" fill="currentColor" stroke="none" />
+                                <circle cx="12" cy="11" r="0.9" fill="currentColor" stroke="none" />
+                                <circle cx="15.5" cy="11" r="0.9" fill="currentColor" stroke="none" />
+                            </svg>
+                        </button>
+
+                        {/* 2. Middle: Blue Settings Gear Icon */}
+                        <div className="relative">
+                            <AnimatePresence>
+                                {showQuickSettings && (
+                                    <motion.div
+                                        initial={{ opacity: 0, x: 10, scale: 0.95 }}
+                                        animate={{ opacity: 1, x: 0, scale: 1 }}
+                                        exit={{ opacity: 0, x: 10, scale: 0.95 }}
+                                        transition={{ duration: 0.18 }}
+                                        className="absolute right-full mr-3 top-1/2 -translate-y-1/2 w-48 bg-white border border-slate-200 rounded-xl shadow-xl p-2 z-20"
+                                    >
+                                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                            Quick Settings
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setIsPaused((prev) => !prev);
+                                                setShowQuickSettings(false);
+                                            }}
+                                            className="w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                                        >
+                                            {isPaused ? 'Resume Hero Slides' : 'Pause Hero Slides'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setShowCookieConsent(true);
+                                                setShowQuickSettings(false);
+                                            }}
+                                            className="w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                                        >
+                                            Cookie Preferences
+                                        </button>
+                                        <Link
+                                            to="/support?view=support"
+                                            onClick={() => setShowQuickSettings(false)}
+                                            className="block w-full text-left px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                                        >
+                                            Help Center
+                                        </Link>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsFeedbackOpen(false);
+                                    setShowQuickSettings((prev) => !prev);
+                                }}
+                                aria-label="Quick Settings"
+                                aria-expanded={showQuickSettings}
+                                className="relative w-12 h-12 sm:w-[50px] sm:h-[50px] rounded-full bg-[#0084cf] hover:bg-[#0071b3] text-white shadow-[0_6px_18px_-2px_rgba(0,132,207,0.45)] hover:shadow-[0_10px_24px_-2px_rgba(0,132,207,0.55)] transition-all duration-300 hover:scale-110 flex items-center justify-center group"
+                            >
+                                {!showQuickSettings && (
+                                    <span className="absolute right-full mr-3 top-1/2 -translate-y-1/2 bg-gray-900 text-white text-[11px] font-medium px-2.5 py-1 rounded-md opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-lg">
+                                        Quick Settings
+                                    </span>
+                                )}
+                                <Settings className={`w-[23px] h-[23px] stroke-[1.85] transition-transform duration-300 ${showQuickSettings ? 'rotate-90' : 'group-hover:rotate-45'}`} />
+                            </button>
+                        </div>
+
+                        {/* 3. Bottom: Indigo-Violet CareerSync AI Assistant Icon */}
+                        <button
+                            type="button"
+                            aria-label="CareerSync AI Assistant"
+                            onClick={() => {
+                                setShowQuickSettings(false);
+                                setIsFeedbackOpen(false);
+                                setIsChatOpen(true);
+                                setIsPaused(true);
+                            }}
+                            className="relative w-12 h-12 sm:w-[52px] sm:h-[52px] rounded-full bg-[#4034be] hover:bg-[#352aa3] text-white shadow-[0_8px_22px_-2px_rgba(64,52,190,0.55)] hover:shadow-[0_12px_28px_-2px_rgba(64,52,190,0.65)] transition-all duration-300 hover:scale-110 flex items-center justify-center group"
+                        >
+                            <span className="absolute right-full mr-3 top-1/2 -translate-y-1/2 bg-gray-900 text-white text-[11px] font-medium px-2.5 py-1 rounded-md opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-lg">
+                                CareerSync Assistant
+                            </span>
+                            <svg className="w-[26px] h-[26px]" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                                {/* Top handle arc */}
+                                <path d="M10.5 7.5V6.2C10.5 4.98 11.48 4 12.7 4h2.6c1.22 0 2.2.98 2.2 2.2v1.3" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+                                {/* Filled rounded bot speech bubble */}
+                                <path d="M8.5 7.5h11a4.5 4.5 0 0 1 4.5 4.5v4.5a4.5 4.5 0 0 1-4.5 4.5h-6.6l-4.2 3.1a.6.6 0 0 1-.95-.48V20.8A4.5 4.5 0 0 1 4 16.5V12a4.5 4.5 0 0 1 4.5-4.5z" fill="currentColor" />
+                                {/* Two vertical pill eyes matching the reference icon */}
+                                <rect x="10.2" y="12" width="2.4" height="4.5" rx="1.2" fill="#4034be" />
+                                <rect x="15.4" y="12" width="2.4" height="4.5" rx="1.2" fill="#4034be" />
+                            </svg>
+                        </button>
+                    </motion.div>
                 )}
                 </AnimatePresence>
 

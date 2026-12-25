@@ -60,6 +60,7 @@ app.use('/api/recruiter', require('./routes/recruiterRoutes'));
 app.use('/api/navbar-config', require('./routes/navbarConfigRoutes'));
 app.use('/api/flash-offers', require('./routes/flashOfferRoutes'));
 app.use('/api/placement-showcase', require('./routes/placementShowcaseRoutes'));
+app.use('/api/engagement', require('./routes/engagementRoutes'));
 
 app.get('/', (req, res) => {
     res.send('API is running...');

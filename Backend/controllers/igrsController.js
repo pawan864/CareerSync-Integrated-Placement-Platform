@@ -16,6 +16,9 @@ exports.createTicket = async (req, res, next) => {
     try {
         const {
             category,
+            source,
+            rating,
+            feedbackCategory,
             subject,
             description,
             priority,
@@ -31,17 +34,32 @@ exports.createTicket = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'Subject and detailed message are required.' });
         }
 
+        const VALID_ROLES = ['student', 'faculty', 'recruiter', 'tpo', 'admin', 'other'];
+        const VALID_SOURCES = ['igrs', 'support', 'feedback'];
+
         // Determine user identity
         const userId = req.user ? req.user.id : null;
-        const name = req.user ? req.user.name : (userName || 'Anonymous User');
-        const email = req.user ? req.user.email : (userEmail || 'support-guest@careersync.edu');
-        const role = req.user ? req.user.role : (userRole || 'other');
+        const name = (req.user ? req.user.name : (userName || 'Anonymous User')).trim();
+        const email = (req.user ? req.user.email : (userEmail || 'support-guest@careersync.edu')).trim().toLowerCase();
+        const rawRole = String(req.user ? req.user.role : (userRole || 'other')).toLowerCase();
+        const role = VALID_ROLES.includes(rawRole) ? rawRole : 'other';
         const userCol = req.user ? (req.user.college || '') : (college || '');
         const userDept = req.user ? (req.user.branch || req.user.department || '') : (department || '');
         const userPh = req.user ? (req.user.phone || '') : (userPhone || '');
 
+        const normalizedSource = VALID_SOURCES.includes(String(source || '').toLowerCase())
+            ? String(source).toLowerCase()
+            : (String(category || '').toLowerCase() === 'feedback' ? 'feedback' : 'igrs');
+        const numericRating = Math.max(0, Math.min(5, Number(rating) || 0));
+
         // Fetch serial ticket number starting from 1
         const { ticketNumber, ticketCode } = await GrievanceTicket.getNextTicketNumber();
+
+        const sourceLabel = normalizedSource === 'feedback'
+            ? 'Feedback'
+            : normalizedSource === 'support'
+                ? 'Support Request'
+                : 'Grievance';
 
         const ticket = await GrievanceTicket.create({
             ticketNumber,
@@ -53,31 +71,40 @@ exports.createTicket = async (req, res, next) => {
             userPhone: userPh,
             college: userCol,
             department: userDept,
-            category: category || 'General Inquiry',
+            category: category || (normalizedSource === 'feedback' ? 'feedback' : 'General Inquiry'),
+            source: normalizedSource,
+            rating: numericRating,
+            feedbackCategory: typeof feedbackCategory === 'string' ? feedbackCategory.trim() : '',
             subject: subject.trim(),
             description: description.trim(),
             priority: priority || 'Medium',
             status: 'Pending',
             timeline: [{
-                action: 'Ticket Logged',
+                action: normalizedSource === 'feedback' ? 'Feedback Submitted' : 'Ticket Logged',
                 updatedBy: name,
-                notes: `Grievance registered in IGRS with tracking number ${ticketCode}.`,
+                notes: `${sourceLabel} registered in database with tracking number ${ticketCode}.`,
                 timestamp: new Date()
             }]
         });
 
         // Notify Admins in real-time
         try {
+            const notifTitle = normalizedSource === 'feedback'
+                ? `[Feedback #${ticket.ticketNumber}] ${name}${numericRating > 0 ? ` (${numericRating}/5★)` : ''}`
+                : normalizedSource === 'support'
+                    ? `[Support #${ticket.ticketNumber}] ${subject.slice(0, 45)}`
+                    : `[IGRS #${ticket.ticketNumber}] New Grievance: ${subject.slice(0, 45)}`;
+
             await Notification.create({
-                title: `[IGRS #${ticket.ticketNumber}] New Grievance: ${subject.slice(0, 45)}`,
-                description: `${name} (${role.toUpperCase()}) submitted a new grievance. Tracking: ${ticketCode}. Category: ${category}`,
+                title: notifTitle,
+                description: `${name} (${role.toUpperCase()}) submitted a ${sourceLabel.toLowerCase()}. Tracking: ${ticketCode}. ${description.slice(0, 90)}`,
                 category: 'igrs',
                 sender: name,
                 senderRole: role.charAt(0).toUpperCase() + role.slice(1),
                 priority: priority === 'Urgent' || priority === 'High' ? 'high' : 'normal',
                 visibleTo: ['admin'],
-                targetTab: 'IGRS Grievance Redressal',
-                actionText: 'View in IGRS',
+                targetTab: normalizedSource === 'feedback' ? 'Feedback & Growth' : 'IGRS Grievance Redressal',
+                actionText: normalizedSource === 'feedback' ? 'View Feedback' : 'View in IGRS',
                 isTicker: false
             });
         } catch (errNotif) {
@@ -150,8 +177,12 @@ exports.getMyTickets = async (req, res, next) => {
 // @access  Private (Admin)
 exports.getAdminTickets = async (req, res, next) => {
     try {
-        const { status, role, category, search } = req.query;
-        let filter = {};
+        const { status, role, category, source, search } = req.query;
+        // IGRS is strictly for Support & Grievance tickets (never Feedback or Contact Us)
+        let filter = {
+            source: { $ne: 'feedback' },
+            category: { $nin: ['feedback', 'contact-us'] }
+        };
 
         if (status && status !== 'All') {
             filter.status = status;
@@ -163,6 +194,10 @@ exports.getAdminTickets = async (req, res, next) => {
 
         if (category && category !== 'All') {
             filter.category = category;
+        }
+
+        if (source && source !== 'All') {
+            filter.source = source.toLowerCase();
         }
 
         if (search && search.trim() !== '') {
@@ -189,13 +224,19 @@ exports.getAdminTickets = async (req, res, next) => {
             .sort({ ticketNumber: -1 })
             .populate('user', 'name email role department branch college');
 
-        // Overall statistics across the platform
-        const allTickets = await GrievanceTicket.find().select('status userRole priority');
+        // Overall statistics across Support & Grievance tickets only
+        const allTickets = await GrievanceTicket.find({
+            source: { $ne: 'feedback' },
+            category: { $nin: ['feedback', 'contact-us'] }
+        }).select('status userRole priority source category rating');
         const totalCount = allTickets.length;
         const pendingCount = allTickets.filter(t => t.status === 'Pending').length;
         const underReviewCount = allTickets.filter(t => t.status === 'Under Review').length;
         const forwardedCount = allTickets.filter(t => t.status === 'Forwarded').length;
         const resolvedCount = allTickets.filter(t => t.status === 'Resolved' || t.status === 'Closed').length;
+        const feedbackTickets = allTickets.filter(t => t.source === 'feedback' || t.category === 'feedback');
+        const supportCount = allTickets.filter(t => t.source === 'support').length;
+        const feedbackCount = feedbackTickets.length;
 
         // Role breakdown
         const studentCount = allTickets.filter(t => t.userRole === 'student').length;
@@ -210,6 +251,8 @@ exports.getAdminTickets = async (req, res, next) => {
                 underReviewCount,
                 forwardedCount,
                 resolvedCount,
+                feedbackCount,
+                supportCount,
                 breakdown: {
                     studentCount,
                     facultyCount,

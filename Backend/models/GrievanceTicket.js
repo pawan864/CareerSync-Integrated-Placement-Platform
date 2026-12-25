@@ -66,6 +66,23 @@ const GrievanceTicketSchema = new mongoose.Schema({
         required: [true, 'Please select grievance category'],
         default: 'Technical Bug'
     },
+    source: {
+        type: String,
+        enum: ['igrs', 'support', 'feedback'],
+        default: 'igrs',
+        index: true
+    },
+    rating: {
+        type: Number,
+        min: 0,
+        max: 5,
+        default: 0
+    },
+    feedbackCategory: {
+        type: String,
+        default: '',
+        trim: true
+    },
     subject: {
         type: String,
         required: [true, 'Please specify grievance subject'],
