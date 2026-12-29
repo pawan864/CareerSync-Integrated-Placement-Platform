@@ -951,133 +951,6 @@ const Home = () => {
                 </div>
             </div>
 
-            {/* Editorial Platform Film Showcase (Below Hero Impact Numbers) */}
-            <section className="bg-[#f8f9fb] pt-6 pb-5 lg:pt-8 lg:pb-6 border-b border-slate-200 overflow-x-clip">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <motion.div
-                        initial={{ opacity: 0, x: -65 }}
-                        whileInView={{ opacity: 1, x: 0 }}
-                        viewport={{ once: true, amount: 0.2 }}
-                        transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
-                        className="flex flex-col md:flex-row md:items-end md:justify-between gap-2 mb-3.5 pb-3 border-b border-slate-200"
-                    >
-                        <div>
-                            <h2 className="font-serif text-xl sm:text-2xl font-normal tracking-tight text-slate-900">
-                                Inside CareerSync
-                            </h2>
-                        </div>
-                        <p className="text-xs sm:text-sm text-slate-600 max-w-md md:text-right leading-relaxed">
-                            A quick look at how students, placement cells, and recruiters work together on one campus platform.
-                        </p>
-                    </motion.div>
-
-                    <motion.div
-                        initial={{ opacity: 0, y: 85, scale: 0.92, clipPath: 'inset(10% 0% 0% 0%)' }}
-                        whileInView={{ opacity: 1, y: 0, scale: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
-                        viewport={{ once: true, amount: 0.12 }}
-                        transition={{ duration: 1.05, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-                        className="group relative w-full h-[220px] sm:h-[300px] md:h-[380px] lg:h-[460px] bg-slate-950 border border-slate-300/90 shadow-[0_20px_50px_-24px_rgba(15,23,42,0.35)] overflow-hidden flex items-center justify-center transition-shadow duration-500 hover:shadow-[0_30px_70px_-20px_rgba(15,23,42,0.45)]"
-                    >
-                        {/* Inner exact 16:9 wrapper so overlays lock tightly onto the actual video frame */}
-                        <div className="relative h-full max-w-full aspect-video">
-                            <video
-                                ref={promoVideoRef}
-                                src="/careersync-promo.mp4"
-                                autoPlay
-                                muted={isVideoMuted}
-                                loop
-                                playsInline
-                                preload="metadata"
-                                onPlay={() => setIsVideoPlaying(true)}
-                                onPause={() => setIsVideoPlaying(false)}
-                                onTimeUpdate={handleVideoTimeUpdate}
-                                onClick={toggleVideoPlay}
-                                className="w-full h-full object-contain bg-slate-950 cursor-pointer"
-                                aria-label="CareerSync promotional overview video"
-                            />
-
-                            {/* CareerSync "C" brand bug placed squarely over the bottom-right corner watermark */}
-                            <div
-                                title="CareerSync"
-                                aria-hidden="true"
-                                className="pointer-events-none absolute bottom-6 right-6 sm:bottom-8 sm:right-8 md:bottom-9 md:right-9 w-11 h-11 sm:w-14 sm:h-14 md:w-16 md:h-16 bg-[#0B1B33] border border-white/15 rounded-xs shadow-md flex items-center justify-center z-20"
-                            >
-                                <span className="font-serif text-xl sm:text-2xl md:text-3xl font-bold text-white leading-none tracking-tight select-none">
-                                    C
-                                </span>
-                            </div>
-                        </div>
-
-                        {/* Subtle bottom gradient strictly for crisp control contrast */}
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/50 via-black/15 to-transparent" />
-
-                        {/* Center play cue shown only when paused */}
-                        {!isVideoPlaying && (
-                            <button
-                                type="button"
-                                onClick={toggleVideoPlay}
-                                aria-label="Play video"
-                                className="absolute inset-0 m-auto w-14 h-14 bg-white/95 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center transition-transform duration-200 hover:scale-105 cursor-pointer"
-                            >
-                                <Play className="w-6 h-6 ml-0.5 fill-slate-900" />
-                            </button>
-                        )}
-
-                        {/* Always-accessible minimal bottom-left control bar */}
-                        <div className="absolute bottom-3.5 left-3.5 sm:left-5 flex items-center gap-1.5 z-10">
-                            <button
-                                type="button"
-                                onClick={toggleVideoPlay}
-                                aria-label={isVideoPlaying ? 'Pause video' : 'Play video'}
-                                title={isVideoPlaying ? 'Pause' : 'Play'}
-                                className="w-9 h-9 bg-slate-950/75 hover:bg-slate-950 text-white backdrop-blur-sm border border-white/15 flex items-center justify-center transition-colors cursor-pointer"
-                            >
-                                {isVideoPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={toggleVideoMute}
-                                aria-label={isVideoMuted ? 'Unmute video' : 'Mute video'}
-                                title={isVideoMuted ? 'Unmute' : 'Mute'}
-                                className="h-9 px-3 bg-slate-950/75 hover:bg-slate-950 text-white backdrop-blur-sm border border-white/15 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer"
-                            >
-                                {isVideoMuted ? (
-                                    <>
-                                        <VolumeX className="w-4 h-4" />
-                                        <span className="hidden sm:inline">Unmute</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Volume2 className="w-4 h-4" />
-                                        <span className="hidden sm:inline">Sound On</span>
-                                    </>
-                                )}
-                            </button>
-                        </div>
-
-                        {/* Hairline bottom progress bar */}
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/25 z-10">
-                            <div
-                                className="h-full bg-white transition-[width] duration-150 ease-linear"
-                                style={{ width: `${videoProgress}%` }}
-                            />
-                        </div>
-                    </motion.div>
-
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.14em] text-slate-500">
-                        <span>CareerSync Integrated Campus Hiring</span>
-                        <button
-                            type="button"
-                            onClick={toggleVideoMute}
-                            className="inline-flex items-center gap-1.5 hover:text-slate-900 transition-colors cursor-pointer"
-                        >
-                            {isVideoMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                            <span>{isVideoMuted ? 'Sound Off — Click to Unmute' : 'Sound On'}</span>
-                        </button>
-                    </div>
-                </div>
-            </section>
-
             {/* Integrated Platform Showcase (Below 500+ Top Companies & 50+ Universities) */}
             <section className="bg-white py-16 lg:py-24 border-b border-gray-200 overflow-x-clip">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1274,6 +1147,133 @@ const Home = () => {
                                 ))}
                             </div>
                         </motion.div>
+                    </div>
+                </div>
+            </section>
+
+            {/* Editorial Platform Film Showcase (Below Building Smarter Careers Tomorrow) */}
+            <section className="bg-[#f8f9fb] pt-6 pb-5 lg:pt-8 lg:pb-6 border-b border-slate-200 overflow-x-clip">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <motion.div
+                        initial={{ opacity: 0, x: -65 }}
+                        whileInView={{ opacity: 1, x: 0 }}
+                        viewport={{ once: true, amount: 0.2 }}
+                        transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                        className="flex flex-col md:flex-row md:items-end md:justify-between gap-2 mb-3.5 pb-3 border-b border-slate-200"
+                    >
+                        <div>
+                            <h2 className="font-serif text-xl sm:text-2xl font-normal tracking-tight text-slate-900">
+                                Inside CareerSync
+                            </h2>
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-600 max-w-md md:text-right leading-relaxed">
+                            A quick look at how students, placement cells, and recruiters work together on one campus platform.
+                        </p>
+                    </motion.div>
+
+                    <motion.div
+                        initial={{ opacity: 0, y: 85, scale: 0.92, clipPath: 'inset(10% 0% 0% 0%)' }}
+                        whileInView={{ opacity: 1, y: 0, scale: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
+                        viewport={{ once: true, amount: 0.12 }}
+                        transition={{ duration: 1.05, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+                        className="group relative w-full h-[220px] sm:h-[300px] md:h-[380px] lg:h-[460px] bg-slate-950 border border-slate-300/90 shadow-[0_20px_50px_-24px_rgba(15,23,42,0.35)] overflow-hidden flex items-center justify-center transition-shadow duration-500 hover:shadow-[0_30px_70px_-20px_rgba(15,23,42,0.45)]"
+                    >
+                        {/* Inner exact 16:9 wrapper so overlays lock tightly onto the actual video frame */}
+                        <div className="relative h-full max-w-full aspect-video">
+                            <video
+                                ref={promoVideoRef}
+                                src="/careersync-promo.mp4"
+                                autoPlay
+                                muted={isVideoMuted}
+                                loop
+                                playsInline
+                                preload="metadata"
+                                onPlay={() => setIsVideoPlaying(true)}
+                                onPause={() => setIsVideoPlaying(false)}
+                                onTimeUpdate={handleVideoTimeUpdate}
+                                onClick={toggleVideoPlay}
+                                className="w-full h-full object-contain bg-slate-950 cursor-pointer"
+                                aria-label="CareerSync promotional overview video"
+                            />
+
+                            {/* CareerSync "C" brand bug placed squarely over the bottom-right corner watermark */}
+                            <div
+                                title="CareerSync"
+                                aria-hidden="true"
+                                className="pointer-events-none absolute bottom-6 right-6 sm:bottom-8 sm:right-8 md:bottom-9 md:right-9 w-11 h-11 sm:w-14 sm:h-14 md:w-16 md:h-16 bg-[#0B1B33] border border-white/15 rounded-xs shadow-md flex items-center justify-center z-20"
+                            >
+                                <span className="font-serif text-xl sm:text-2xl md:text-3xl font-bold text-white leading-none tracking-tight select-none">
+                                    C
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* Subtle bottom gradient strictly for crisp control contrast */}
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/50 via-black/15 to-transparent" />
+
+                        {/* Center play cue shown only when paused */}
+                        {!isVideoPlaying && (
+                            <button
+                                type="button"
+                                onClick={toggleVideoPlay}
+                                aria-label="Play video"
+                                className="absolute inset-0 m-auto w-14 h-14 bg-white/95 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center transition-transform duration-200 hover:scale-105 cursor-pointer"
+                            >
+                                <Play className="w-6 h-6 ml-0.5 fill-slate-900" />
+                            </button>
+                        )}
+
+                        {/* Always-accessible minimal bottom-left control bar */}
+                        <div className="absolute bottom-3.5 left-3.5 sm:left-5 flex items-center gap-1.5 z-10">
+                            <button
+                                type="button"
+                                onClick={toggleVideoPlay}
+                                aria-label={isVideoPlaying ? 'Pause video' : 'Play video'}
+                                title={isVideoPlaying ? 'Pause' : 'Play'}
+                                className="w-9 h-9 bg-slate-950/75 hover:bg-slate-950 text-white backdrop-blur-sm border border-white/15 flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                                {isVideoPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={toggleVideoMute}
+                                aria-label={isVideoMuted ? 'Unmute video' : 'Mute video'}
+                                title={isVideoMuted ? 'Unmute' : 'Mute'}
+                                className="h-9 px-3 bg-slate-950/75 hover:bg-slate-950 text-white backdrop-blur-sm border border-white/15 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+                            >
+                                {isVideoMuted ? (
+                                    <>
+                                        <VolumeX className="w-4 h-4" />
+                                        <span className="hidden sm:inline">Unmute</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Volume2 className="w-4 h-4" />
+                                        <span className="hidden sm:inline">Sound On</span>
+                                    </>
+                                )}
+                            </button>
+                        </div>
+
+                        {/* Hairline bottom progress bar */}
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/25 z-10">
+                            <div
+                                className="h-full bg-white transition-[width] duration-150 ease-linear"
+                                style={{ width: `${videoProgress}%` }}
+                            />
+                        </div>
+                    </motion.div>
+
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.14em] text-slate-500">
+                        <span>CareerSync Integrated Campus Hiring</span>
+                        <button
+                            type="button"
+                            onClick={toggleVideoMute}
+                            className="inline-flex items-center gap-1.5 hover:text-slate-900 transition-colors cursor-pointer"
+                        >
+                            {isVideoMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                            <span>{isVideoMuted ? 'Sound Off — Click to Unmute' : 'Sound On'}</span>
+                        </button>
                     </div>
                 </div>
             </section>
